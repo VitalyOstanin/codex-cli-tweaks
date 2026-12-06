@@ -1617,243 +1617,6 @@ index 3ebb924..3d3808c 100644
  dependencies = [
   "anyhow",
   "assert_cmd",
-diff --git a/codex-rs/app-server/src/request_processors/thread_lifecycle.rs b/codex-rs/app-server/src/request_processors/thread_lifecycle.rs
-index 4f4e8ec..847633e 100644
---- a/codex-rs/app-server/src/request_processors/thread_lifecycle.rs
-+++ b/codex-rs/app-server/src/request_processors/thread_lifecycle.rs
-@@ -1312,8 +1312,20 @@ async fn handle_pending_thread_resume_request(
-     let session_id = conversation.startup_metadata().session_id.to_string();
-     thread.session_id = session_id;
- 
-+    let last_update_plan = match conversation.load_history(/*include_archived*/ true).await {
-+        Ok(history) => super::thread_processor::last_successful_update_plan(&history.items),
-+        Err(error) => {
-+            tracing::warn!(
-+                %conversation_id,
-+                %error,
-+                "failed to load update plan for resumed thread"
-+            );
-+            None
-+        }
-+    };
-     let response = ThreadResumeResponse {
-         thread,
-+        last_update_plan,
-         disabled_plugin_ids,
-         model,
-         model_provider: model_provider_id,
-diff --git a/codex-rs/app-server/src/request_processors/thread_processor.rs b/codex-rs/app-server/src/request_processors/thread_processor.rs
-index 40bc00f..754f35e 100644
---- a/codex-rs/app-server/src/request_processors/thread_processor.rs
-+++ b/codex-rs/app-server/src/request_processors/thread_processor.rs
-@@ -53,6 +53,8 @@ use codex_protocol::config_types::MultiAgentMode;
- use codex_protocol::error::CodexErrorDetails;
- use codex_protocol::mcp::ClientMcpExtensions;
- use codex_protocol::mcp::plain_output_text;
-+use codex_protocol::plan_tool::UpdatePlanArgs;
-+use codex_protocol::protocol::EventMsg;
- use codex_protocol::protocol::ThreadHistoryMode;
- use codex_thread_store::LocalHistoryAccount;
- use codex_thread_store::PendingDaybreakPreference;
-@@ -3259,6 +3261,13 @@ impl ThreadRequestProcessor {
-         let thread_uuid = ThreadId::from_string(&thread_id)
-             .map_err(|err| invalid_request(format!("invalid thread id: {err}")))?;
- 
-+        let last_update_plan = if include_turns {
-+            self.last_update_plan_for_thread(thread_uuid)
-+                .await
-+                .map_err(thread_read_view_error)?
-+        } else {
-+            None
-+        };
-         let thread = self
-             .read_thread_view(thread_uuid, include_turns)
-             .await
-@@ -3269,7 +3278,35 @@ impl ThreadRequestProcessor {
-         )
-         .await
-         .and_then(|mut states| states.remove(&thread.id));
--        Ok(ThreadReadResponse { thread, read_state })
-+        Ok(ThreadReadResponse {
-+            thread,
-+            last_update_plan,
-+            read_state,
-+        })
-+    }
-+
-+    async fn last_update_plan_for_thread(
-+        &self,
-+        thread_id: ThreadId,
-+    ) -> Result<Option<UpdatePlanArgs>, ThreadReadViewError> {
-+        let items = if let Ok(loaded_thread) = self.thread_manager.get_thread(thread_id).await {
-+            loaded_thread
-+                .load_history(/*include_archived*/ true)
-+                .await
-+                .map_err(|err| {
-+                    ThreadReadViewError::Internal(format!(
-+                        "failed to read thread history for {thread_id}: {err}"
-+                    ))
-+                })?
-+                .items
-+        } else {
-+            self.read_stored_thread_for_read(thread_id, /*include_history*/ true)
-+                .await?
-+                .and_then(|stored_thread| stored_thread.history)
-+                .map(|history| history.items)
-+                .unwrap_or_default()
-+        };
-+        Ok(last_successful_update_plan(&items))
-     }
- 
-     /// Builds the API view for `thread/read` from persisted metadata plus optional live state.
-@@ -4706,6 +4743,9 @@ impl ThreadRequestProcessor {
-                 let thread_originator = config_snapshot.originator.clone();
-                 let response = ThreadResumeResponse {
-                     thread,
-+                    last_update_plan: last_successful_update_plan(
-+                        response_history.get_rollout_items(),
-+                    ),
-                     disabled_plugin_ids: config_snapshot.disabled_plugin_ids,
-                     model: session_configured.model,
-                     model_provider: session_configured.model_provider_id,
-@@ -6611,6 +6651,137 @@ pub(super) fn thread_read_view_error(err: ThreadReadViewError) -> JSONRPCErrorEr
-     }
- }
- 
-+pub(super) fn last_successful_update_plan(
-+    items: &[codex_rollout::RolloutItem],
-+) -> Option<UpdatePlanArgs> {
-+    let mut pending = std::collections::HashMap::new();
-+    let mut latest = None;
-+    let mut latest_snapshot_index = None;
-+
-+    for (index, item) in items.iter().enumerate() {
-+        if let Some(EventMsg::PlanUpdate(plan)) = item.event_msg() {
-+            latest = Some(plan.clone());
-+            latest_snapshot_index = Some(index);
-+        }
-+        let codex_rollout::RolloutItem::ResponseItem(envelope) = item else {
-+            continue;
-+        };
-+        match &envelope.item {
-+            codex_protocol::models::ResponseItem::FunctionCall {
-+                name,
-+                arguments,
-+                call_id,
-+                ..
-+            } if name == "update_plan" => {
-+                if let Ok(plan) = serde_json::from_str::<UpdatePlanArgs>(arguments) {
-+                    pending.insert(call_id.clone(), (plan, index));
-+                } else {
-+                    pending.remove(call_id);
-+                }
-+            }
-+            codex_protocol::models::ResponseItem::FunctionCallOutput {
-+                call_id: Some(call_id),
-+                output,
-+                ..
-+            } => {
-+                let plan = pending.remove(call_id);
-+                let is_success = output.body.to_text().as_deref() == Some("Plan updated");
-+                if is_success
-+                    && let Some((plan, call_index)) = plan
-+                    && latest_snapshot_index
-+                        .is_none_or(|snapshot_index| call_index > snapshot_index)
-+                {
-+                    latest = Some(plan);
-+                }
-+            }
-+            _ => {}
-+        }
-+    }
-+
-+    latest
-+}
-+
-+#[cfg(test)]
-+mod last_update_plan_tests {
-+    use super::last_successful_update_plan;
-+    use codex_rollout::ResponseItemEnvelope;
-+    use codex_rollout::RolloutItem;
-+    use serde_json::json;
-+
-+    fn response_item(value: serde_json::Value) -> RolloutItem {
-+        let item = serde_json::from_value(value).expect("valid response item");
-+        RolloutItem::ResponseItem(ResponseItemEnvelope {
-+            item,
-+            metadata: None,
-+        })
-+    }
-+
-+    fn call(call_id: &str, plan: serde_json::Value) -> RolloutItem {
-+        response_item(json!({
-+            "type": "function_call",
-+            "name": "update_plan",
-+            "call_id": call_id,
-+            "arguments": plan.to_string(),
-+        }))
-+    }
-+
-+    fn output(call_id: &str, success: bool, text: &str) -> RolloutItem {
-+        response_item(json!({
-+            "type": "function_call_output",
-+            "call_id": call_id,
-+            "output": if success { text } else { "Tool failed" },
-+        }))
-+    }
-+
-+    fn sample_plan(step: &str) -> serde_json::Value {
-+        json!({
-+            "plan": [{ "step": step, "status": "in_progress" }],
-+        })
-+    }
-+
-+    #[test]
-+    fn latest_successful_call_wins_and_unfinished_calls_are_ignored() {
-+        let items = vec![
-+            call("first", sample_plan("first")),
-+            output("first", true, "Plan updated"),
-+            call("unfinished", sample_plan("unfinished")),
-+            call("second", sample_plan("second")),
-+            output("second", true, "Plan updated"),
-+        ];
-+
-+        let plan = last_successful_update_plan(&items).expect("latest successful plan");
-+        assert_eq!(plan.plan[0].step, "second");
-+    }
-+
-+    #[test]
-+    fn empty_successful_plan_clears_previous_plan() {
-+        let items = vec![
-+            call("first", sample_plan("first")),
-+            output("first", true, "Plan updated"),
-+            call("clear", json!({ "plan": [] })),
-+            output("clear", true, "Plan updated"),
-+        ];
-+
-+        let plan = last_successful_update_plan(&items).expect("empty plan is a tombstone");
-+        assert!(plan.plan.is_empty());
-+    }
-+
-+    #[test]
-+    fn failed_or_unmatched_outputs_do_not_replace_latest_plan() {
-+        let items = vec![
-+            call("first", sample_plan("first")),
-+            output("first", true, "Plan updated"),
-+            call("failed", sample_plan("failed")),
-+            output("failed", false, "Plan updated"),
-+            call("wrong-output", sample_plan("wrong output")),
-+            output("other-call", true, "Plan updated"),
-+        ];
-+
-+        let plan = last_successful_update_plan(&items).expect("prior successful plan");
-+        assert_eq!(plan.plan[0].step, "first");
-+    }
-+}
-+
- fn paginated_history_list_error(err: ThreadStoreError) -> JSONRPCErrorError {
-     match err {
-         ThreadStoreError::InvalidRequest { message } => invalid_request(message),
 diff --git a/codex-rs/app-server-protocol/schema/json/codex_app_server_protocol.v2.schemas.json b/codex-rs/app-server-protocol/schema/json/codex_app_server_protocol.v2.schemas.json
 index 75f7d4b..8aec108 100644
 --- a/codex-rs/app-server-protocol/schema/json/codex_app_server_protocol.v2.schemas.json
@@ -2314,6 +2077,377 @@ index 63637e3..baf8f3c 100644
      /// Local receipt. Null means this thread's durable read state is unavailable.
      #[experimental("thread/read.readState")]
      pub read_state: Option<ThreadReadState>,
+diff --git a/codex-rs/app-server/src/request_processors/thread_lifecycle.rs b/codex-rs/app-server/src/request_processors/thread_lifecycle.rs
+index 4f4e8ec..847633e 100644
+--- a/codex-rs/app-server/src/request_processors/thread_lifecycle.rs
++++ b/codex-rs/app-server/src/request_processors/thread_lifecycle.rs
+@@ -1312,8 +1312,20 @@ async fn handle_pending_thread_resume_request(
+     let session_id = conversation.startup_metadata().session_id.to_string();
+     thread.session_id = session_id;
+ 
++    let last_update_plan = match conversation.load_history(/*include_archived*/ true).await {
++        Ok(history) => super::thread_processor::last_successful_update_plan(&history.items),
++        Err(error) => {
++            tracing::warn!(
++                %conversation_id,
++                %error,
++                "failed to load update plan for resumed thread"
++            );
++            None
++        }
++    };
+     let response = ThreadResumeResponse {
+         thread,
++        last_update_plan,
+         disabled_plugin_ids,
+         model,
+         model_provider: model_provider_id,
+diff --git a/codex-rs/app-server/src/request_processors/thread_processor.rs b/codex-rs/app-server/src/request_processors/thread_processor.rs
+index 40bc00f..1cb5244 100644
+--- a/codex-rs/app-server/src/request_processors/thread_processor.rs
++++ b/codex-rs/app-server/src/request_processors/thread_processor.rs
+@@ -53,6 +53,8 @@ use codex_protocol::config_types::MultiAgentMode;
+ use codex_protocol::error::CodexErrorDetails;
+ use codex_protocol::mcp::ClientMcpExtensions;
+ use codex_protocol::mcp::plain_output_text;
++use codex_protocol::plan_tool::UpdatePlanArgs;
++use codex_protocol::protocol::EventMsg;
+ use codex_protocol::protocol::ThreadHistoryMode;
+ use codex_thread_store::LocalHistoryAccount;
+ use codex_thread_store::PendingDaybreakPreference;
+@@ -3259,7 +3261,7 @@ impl ThreadRequestProcessor {
+         let thread_uuid = ThreadId::from_string(&thread_id)
+             .map_err(|err| invalid_request(format!("invalid thread id: {err}")))?;
+ 
+-        let thread = self
++        let (thread, last_update_plan) = self
+             .read_thread_view(thread_uuid, include_turns)
+             .await
+             .map_err(thread_read_view_error)?;
+@@ -3269,7 +3271,11 @@ impl ThreadRequestProcessor {
+         )
+         .await
+         .and_then(|mut states| states.remove(&thread.id));
+-        Ok(ThreadReadResponse { thread, read_state })
++        Ok(ThreadReadResponse {
++            thread,
++            last_update_plan,
++            read_state,
++        })
+     }
+ 
+     /// Builds the API view for `thread/read` from persisted metadata plus optional live state.
+@@ -3277,7 +3283,7 @@ impl ThreadRequestProcessor {
+         &self,
+         thread_id: ThreadId,
+         include_turns: bool,
+-    ) -> Result<Thread, ThreadReadViewError> {
++    ) -> Result<(Thread, Option<UpdatePlanArgs>), ThreadReadViewError> {
+         let pending_preference =
+             PendingDaybreakPreference::read(self.thread_store.as_ref(), thread_id)
+                 .await
+@@ -3287,7 +3293,7 @@ impl ThreadRequestProcessor {
+                     ))
+                 })?;
+         let loaded_thread = self.thread_manager.get_thread(thread_id).await.ok();
+-        let mut thread = if let Some(loaded_thread) = loaded_thread.as_ref() {
++        let (mut thread, last_update_plan) = if let Some(loaded_thread) = loaded_thread.as_ref() {
+             self.load_live_thread_view(thread_id, include_turns, loaded_thread)
+                 .await?
+         } else {
+@@ -3316,31 +3322,39 @@ impl ThreadRequestProcessor {
+             thread_status,
+             has_live_in_progress_turn,
+         );
+-        Ok(thread)
++        Ok((thread, last_update_plan))
+     }
+ 
+     async fn load_persisted_thread_for_read(
+         &self,
+         thread_id: ThreadId,
+         include_turns: bool,
+-    ) -> Result<Option<Thread>, ThreadReadViewError> {
++    ) -> Result<Option<(Thread, Option<UpdatePlanArgs>)>, ThreadReadViewError> {
+         let fallback_provider = self.config.model_provider_id.as_str();
+         if include_turns {
+-            let Some(stored_thread) = self
++            let Some(metadata) = self
+                 .read_stored_thread_for_read(thread_id, /*include_history*/ false)
+                 .await?
+             else {
+                 return Ok(None);
+             };
+-            if matches!(stored_thread.history_mode, ThreadHistoryMode::Paginated) {
++            if matches!(metadata.history_mode, ThreadHistoryMode::Paginated) {
+                 let (mut thread, _) =
+-                    thread_from_stored_thread(stored_thread, fallback_provider, &self.config.cwd)
++                    thread_from_stored_thread(metadata, fallback_provider, &self.config.cwd)
+                         .map_err(ThreadReadViewError::JsonRpc)?;
+                 thread.turns = self
+                     .paginated_thread_full_turns(thread_id)
+                     .await
+                     .map_err(ThreadReadViewError::JsonRpc)?;
+-                return Ok(Some(thread));
++                let last_update_plan = self
++                    .read_stored_thread_for_read(thread_id, /*include_history*/ true)
++                    .await
++                    .ok()
++                    .flatten()
++                    .and_then(|stored_thread| stored_thread.history)
++                    .map(|history| last_successful_update_plan(&history.items))
++                    .unwrap_or_default();
++                return Ok(Some((thread, last_update_plan)));
+             }
+         }
+         let Some(stored_thread) = self
+@@ -3352,10 +3366,14 @@ impl ThreadRequestProcessor {
+         let (mut thread, history) =
+             thread_from_stored_thread(stored_thread, fallback_provider, &self.config.cwd)
+                 .map_err(ThreadReadViewError::JsonRpc)?;
++        let last_update_plan = history
++            .as_ref()
++            .map(|history| last_successful_update_plan(&history.items))
++            .unwrap_or_default();
+         if include_turns && let Some(history) = history {
+             thread.turns = build_legacy_api_turns_from_rollout_items(&history.items);
+         }
+-        Ok(Some(thread))
++        Ok(Some((thread, last_update_plan)))
+     }
+ 
+     async fn read_stored_thread_for_read(
+@@ -3392,10 +3410,11 @@ impl ThreadRequestProcessor {
+         thread_id: ThreadId,
+         include_turns: bool,
+         loaded_thread: &CodexThread,
+-    ) -> Result<Thread, ThreadReadViewError> {
++    ) -> Result<(Thread, Option<UpdatePlanArgs>), ThreadReadViewError> {
+         let persisted = self
+             .load_persisted_thread_for_read(thread_id, /*include_turns*/ false)
+-            .await?;
++            .await?
++            .map(|(thread, _)| thread);
+         let config_snapshot = loaded_thread.configured_snapshot().await;
+         if include_turns && config_snapshot.ephemeral {
+             return Err(ThreadReadViewError::InvalidRequest(
+@@ -3422,7 +3441,7 @@ impl ThreadRequestProcessor {
+                 ) {
+                     thread.name = Some(title.to_owned());
+                 }
+-                return Ok(thread);
++                return Ok((thread, None));
+             }
+             thread
+         } else {
+@@ -3430,27 +3449,38 @@ impl ThreadRequestProcessor {
+                 .map_err(ThreadReadViewError::JsonRpc)?
+         };
+         self.attach_thread_name(thread_id, &mut thread).await;
+-        if include_turns {
+-            thread.turns = match thread.history_mode {
++        let last_update_plan = if include_turns {
++            match thread.history_mode {
+                 ApiThreadHistoryMode::Paginated => {
++                    let plan = loaded_thread
++                        .load_history(/*include_archived*/ true)
++                        .await
++                        .ok()
++                        .map(|history| last_successful_update_plan(&history.items));
+                     self.thread_store
+                         .persist_thread(thread_id, PersistContext::Standard)
+                         .await
+                         .map_err(|err| thread_read_history_load_error(thread_id, err))?;
+-                    self.paginated_thread_full_turns(thread_id)
++                    thread.turns = self
++                        .paginated_thread_full_turns(thread_id)
+                         .await
+-                        .map_err(ThreadReadViewError::JsonRpc)?
++                        .map_err(ThreadReadViewError::JsonRpc)?;
++                    plan.unwrap_or_default()
+                 }
+                 ApiThreadHistoryMode::Legacy => {
+                     let history = loaded_thread
+                         .load_history(/*include_archived*/ true)
+                         .await
+                         .map_err(|err| thread_read_history_load_error(thread_id, err))?;
+-                    build_legacy_api_turns_from_rollout_items(&history.items)
++                    let plan = last_successful_update_plan(&history.items);
++                    thread.turns = build_legacy_api_turns_from_rollout_items(&history.items);
++                    plan
+                 }
+-            };
+-        }
+-        Ok(thread)
++            }
++        } else {
++            None
++        };
++        Ok((thread, last_update_plan))
+     }
+ 
+     async fn thread_turns_list_response_inner(
+@@ -4706,6 +4736,9 @@ impl ThreadRequestProcessor {
+                 let thread_originator = config_snapshot.originator.clone();
+                 let response = ThreadResumeResponse {
+                     thread,
++                    last_update_plan: last_successful_update_plan(
++                        response_history.get_rollout_items(),
++                    ),
+                     disabled_plugin_ids: config_snapshot.disabled_plugin_ids,
+                     model: session_configured.model,
+                     model_provider: session_configured.model_provider_id,
+@@ -6611,6 +6644,137 @@ pub(super) fn thread_read_view_error(err: ThreadReadViewError) -> JSONRPCErrorEr
+     }
+ }
+ 
++pub(super) fn last_successful_update_plan(
++    items: &[codex_rollout::RolloutItem],
++) -> Option<UpdatePlanArgs> {
++    let mut pending = std::collections::HashMap::new();
++    let mut latest = None;
++    let mut latest_snapshot_index = None;
++
++    for (index, item) in items.iter().enumerate() {
++        if let Some(EventMsg::PlanUpdate(plan)) = item.event_msg() {
++            latest = Some(plan.clone());
++            latest_snapshot_index = Some(index);
++        }
++        let codex_rollout::RolloutItem::ResponseItem(envelope) = item else {
++            continue;
++        };
++        match &envelope.item {
++            codex_protocol::models::ResponseItem::FunctionCall {
++                name,
++                arguments,
++                call_id,
++                ..
++            } if name == "update_plan" => {
++                if let Ok(plan) = serde_json::from_str::<UpdatePlanArgs>(arguments) {
++                    pending.insert(call_id.clone(), (plan, index));
++                } else {
++                    pending.remove(call_id);
++                }
++            }
++            codex_protocol::models::ResponseItem::FunctionCallOutput {
++                call_id: Some(call_id),
++                output,
++                ..
++            } => {
++                let plan = pending.remove(call_id);
++                let is_success = output.body.to_text().as_deref() == Some("Plan updated");
++                if is_success
++                    && let Some((plan, call_index)) = plan
++                    && latest_snapshot_index
++                        .is_none_or(|snapshot_index| call_index > snapshot_index)
++                {
++                    latest = Some(plan);
++                }
++            }
++            _ => {}
++        }
++    }
++
++    latest
++}
++
++#[cfg(test)]
++mod last_update_plan_tests {
++    use super::last_successful_update_plan;
++    use codex_rollout::ResponseItemEnvelope;
++    use codex_rollout::RolloutItem;
++    use serde_json::json;
++
++    fn response_item(value: serde_json::Value) -> RolloutItem {
++        let item = serde_json::from_value(value).expect("valid response item");
++        RolloutItem::ResponseItem(ResponseItemEnvelope {
++            item,
++            metadata: None,
++        })
++    }
++
++    fn call(call_id: &str, plan: serde_json::Value) -> RolloutItem {
++        response_item(json!({
++            "type": "function_call",
++            "name": "update_plan",
++            "call_id": call_id,
++            "arguments": plan.to_string(),
++        }))
++    }
++
++    fn output(call_id: &str, success: bool, text: &str) -> RolloutItem {
++        response_item(json!({
++            "type": "function_call_output",
++            "call_id": call_id,
++            "output": if success { text } else { "Tool failed" },
++        }))
++    }
++
++    fn sample_plan(step: &str) -> serde_json::Value {
++        json!({
++            "plan": [{ "step": step, "status": "in_progress" }],
++        })
++    }
++
++    #[test]
++    fn latest_successful_call_wins_and_unfinished_calls_are_ignored() {
++        let items = vec![
++            call("first", sample_plan("first")),
++            output("first", true, "Plan updated"),
++            call("unfinished", sample_plan("unfinished")),
++            call("second", sample_plan("second")),
++            output("second", true, "Plan updated"),
++        ];
++
++        let plan = last_successful_update_plan(&items).expect("latest successful plan");
++        assert_eq!(plan.plan[0].step, "second");
++    }
++
++    #[test]
++    fn empty_successful_plan_clears_previous_plan() {
++        let items = vec![
++            call("first", sample_plan("first")),
++            output("first", true, "Plan updated"),
++            call("clear", json!({ "plan": [] })),
++            output("clear", true, "Plan updated"),
++        ];
++
++        let plan = last_successful_update_plan(&items).expect("empty plan is a tombstone");
++        assert!(plan.plan.is_empty());
++    }
++
++    #[test]
++    fn failed_or_unmatched_outputs_do_not_replace_latest_plan() {
++        let items = vec![
++            call("first", sample_plan("first")),
++            output("first", true, "Plan updated"),
++            call("failed", sample_plan("failed")),
++            output("failed", false, "Plan updated"),
++            call("wrong-output", sample_plan("wrong output")),
++            output("other-call", true, "Plan updated"),
++        ];
++
++        let plan = last_successful_update_plan(&items).expect("prior successful plan");
++        assert_eq!(plan.plan[0].step, "first");
++    }
++}
++
+ fn paginated_history_list_error(err: ThreadStoreError) -> JSONRPCErrorError {
+     match err {
+         ThreadStoreError::InvalidRequest { message } => invalid_request(message),
+diff --git a/codex-rs/app-server/src/request_processors/thread_read_state.rs b/codex-rs/app-server/src/request_processors/thread_read_state.rs
+index ebb5363..da8d46e 100644
+--- a/codex-rs/app-server/src/request_processors/thread_read_state.rs
++++ b/codex-rs/app-server/src/request_processors/thread_read_state.rs
+@@ -165,7 +165,7 @@ impl ThreadRequestProcessor {
+             .state_db
+             .as_ref()
+             .ok_or_else(|| method_not_found("durable thread read state unavailable"))?;
+-        let thread = self
++        let (thread, _) = self
+             .read_thread_view(id, /*include_turns*/ false)
+             .await
+             .map_err(super::thread_processor::thread_read_view_error)?;
 diff --git a/codex-rs/tui/src/app/agents_overview_discovery_tests.rs b/codex-rs/tui/src/app/agents_overview_discovery_tests.rs
 index 72fbf5e..40b1024 100644
 --- a/codex-rs/tui/src/app/agents_overview_discovery_tests.rs
@@ -2407,6 +2541,42 @@ index 5dadcfc..6379f5b 100644
              if started.blocks_direct_input {
                  app.mark_primary_thread_parent_owned(thread_id);
              }
+diff --git a/codex-rs/tui/src/app/tests.rs b/codex-rs/tui/src/app/tests.rs
+index 6dba806..ddbbff3 100644
+--- a/codex-rs/tui/src/app/tests.rs
++++ b/codex-rs/tui/src/app/tests.rs
+@@ -738,6 +738,7 @@ async fn enqueue_primary_thread_session_replays_buffered_approval_after_attach()
+             turns: Vec::new(),
+             blocks_direct_input: false,
+             task_tools_available: false,
++                last_update_plan: None,
+         },
+         session_lifecycle::ThreadAttachPresentation::SessionLineage,
+         /*initial_user_message*/ None,
+@@ -8434,6 +8435,7 @@ async fn primary_thread_ignores_child_mcp_startup_notifications() {
+             turns: Vec::new(),
+             blocks_direct_input: false,
+             task_tools_available: false,
++                last_update_plan: None,
+         },
+         &mut child_snapshot,
+     )
+@@ -9820,6 +9822,7 @@ async fn app_server_thread_replacement_clears_previous_transcript_before_replay(
+             )],
+             blocks_direct_input: false,
+             task_tools_available: false,
++                last_update_plan: None,
+         },
+         session_lifecycle::ThreadAttachPresentation::SessionLineage,
+         /*initial_user_message*/ None,
+@@ -12365,6 +12368,7 @@ async fn refreshed_snapshot_session_persists_resumed_turns() {
+             turns: resumed_turns.clone(),
+             blocks_direct_input: true,
+             task_tools_available: false,
++                last_update_plan: None,
+         },
+         &mut snapshot,
+     )
 diff --git a/codex-rs/tui/src/app/tests/backend_ownership_tests.rs b/codex-rs/tui/src/app/tests/backend_ownership_tests.rs
 index 58b58eb..793a3a5 100644
 --- a/codex-rs/tui/src/app/tests/backend_ownership_tests.rs
@@ -2523,44 +2693,8 @@ index 1f37cdf..2fbcb0b 100644
                  }),
              )
              .await?;
-diff --git a/codex-rs/tui/src/app/tests.rs b/codex-rs/tui/src/app/tests.rs
-index 6dba806..ddbbff3 100644
---- a/codex-rs/tui/src/app/tests.rs
-+++ b/codex-rs/tui/src/app/tests.rs
-@@ -738,6 +738,7 @@ async fn enqueue_primary_thread_session_replays_buffered_approval_after_attach()
-             turns: Vec::new(),
-             blocks_direct_input: false,
-             task_tools_available: false,
-+                last_update_plan: None,
-         },
-         session_lifecycle::ThreadAttachPresentation::SessionLineage,
-         /*initial_user_message*/ None,
-@@ -8434,6 +8435,7 @@ async fn primary_thread_ignores_child_mcp_startup_notifications() {
-             turns: Vec::new(),
-             blocks_direct_input: false,
-             task_tools_available: false,
-+                last_update_plan: None,
-         },
-         &mut child_snapshot,
-     )
-@@ -9820,6 +9822,7 @@ async fn app_server_thread_replacement_clears_previous_transcript_before_replay(
-             )],
-             blocks_direct_input: false,
-             task_tools_available: false,
-+                last_update_plan: None,
-         },
-         session_lifecycle::ThreadAttachPresentation::SessionLineage,
-         /*initial_user_message*/ None,
-@@ -12365,6 +12368,7 @@ async fn refreshed_snapshot_session_persists_resumed_turns() {
-             turns: resumed_turns.clone(),
-             blocks_direct_input: true,
-             task_tools_available: false,
-+                last_update_plan: None,
-         },
-         &mut snapshot,
-     )
 diff --git a/codex-rs/tui/src/app/thread_attachment.rs b/codex-rs/tui/src/app/thread_attachment.rs
-index fb091c3..890e5d3 100644
+index fb091c3..f7b44d3 100644
 --- a/codex-rs/tui/src/app/thread_attachment.rs
 +++ b/codex-rs/tui/src/app/thread_attachment.rs
 @@ -28,6 +28,7 @@ pub(crate) enum PreparedAttachment {
@@ -2571,18 +2705,54 @@ index fb091c3..890e5d3 100644
      },
  }
  
-@@ -224,8 +225,8 @@ pub(super) async fn prepare(
+@@ -224,28 +225,30 @@ pub(super) async fn prepare(
                  error = %resume_err,
                  "failed to resume live thread for selection; falling back to thread/read"
              );
 -            let mut thread = app_server
 -                .thread_read(thread_id, /*include_turns*/ false)
 +            let (mut thread, last_update_plan) = app_server
-+                .thread_read_with_plan(thread_id, /*include_turns*/ true)
++                .thread_read_with_plan(thread_id, /*include_turns*/ false)
                  .await?;
              if thread.ephemeral {
                  return Err(color_eyre::eyre::eyre!(
-@@ -266,6 +267,7 @@ pub(super) async fn prepare(
+                     "Agent thread {thread_id} is not yet available for replay or live attach."
+                 ));
+             }
+-            match app_server
+-                .hydrate_initial_thread_history(
+-                    &mut thread,
+-                    /*turn_cursor*/ None,
+-                    /*item_cursor*/ None,
+-                    Some(config),
+-                    Some(local_settings),
+-                    crate::app_server_session::HistoryHydrationScope::Initial,
+-                )
+-                .await
+-            {
+-                Ok(()) => {}
+-                Err(err) if App::can_fallback_from_include_turns_error(&err) => {}
+-                Err(err) => return Err(err),
++            if thread.turns.is_empty() {
++                match app_server
++                    .hydrate_initial_thread_history(
++                        &mut thread,
++                        /*turn_cursor*/ None,
++                        /*item_cursor*/ None,
++                        Some(config),
++                        Some(local_settings),
++                        crate::app_server_session::HistoryHydrationScope::Initial,
++                    )
++                    .await
++                {
++                    Ok(()) => {}
++                    Err(err) if App::can_fallback_from_include_turns_error(&err) => {}
++                    Err(err) => return Err(err),
++                }
+             }
+             if thread.turns.is_empty() {
+                 // A `thread/read` fallback without turns would create a blank local replay
+@@ -266,6 +269,7 @@ pub(super) async fn prepare(
              Ok(PreparedAttachment::ReplayOnly {
                  thread: Box::new(thread),
                  cwd,
@@ -2590,18 +2760,6 @@ index fb091c3..890e5d3 100644
                  read_only: if crate::session_start::is_archived_session_error(
                      &resume_err,
                      thread_id,
-diff --git a/codex-rs/tui/src/app_server_session/rollout_history.rs b/codex-rs/tui/src/app_server_session/rollout_history.rs
-index ffa5949..e14bcd3 100644
---- a/codex-rs/tui/src/app_server_session/rollout_history.rs
-+++ b/codex-rs/tui/src/app_server_session/rollout_history.rs
-@@ -110,6 +110,7 @@ impl AppServerSession {
-                 turns: thread.turns,
-                 blocks_direct_input: false,
-                 task_tools_available: false,
-+                last_update_plan: None,
-             },
-             history_notice,
-         ))
 diff --git a/codex-rs/tui/src/app_server_session.rs b/codex-rs/tui/src/app_server_session.rs
 index a568867..664f4aa 100644
 --- a/codex-rs/tui/src/app_server_session.rs
@@ -2681,6 +2839,18 @@ index a568867..664f4aa 100644
              thread: codex_app_server_protocol::Thread {
                  originator: None,
                  environments: Some(vec![codex_app_server_protocol::ThreadEnvironment {
+diff --git a/codex-rs/tui/src/app_server_session/rollout_history.rs b/codex-rs/tui/src/app_server_session/rollout_history.rs
+index ffa5949..e14bcd3 100644
+--- a/codex-rs/tui/src/app_server_session/rollout_history.rs
++++ b/codex-rs/tui/src/app_server_session/rollout_history.rs
+@@ -110,6 +110,7 @@ impl AppServerSession {
+                 turns: thread.turns,
+                 blocks_direct_input: false,
+                 task_tools_available: false,
++                last_update_plan: None,
+             },
+             history_notice,
+         ))
 diff --git a/codex-rs/tui/src/chatwidget/turn_runtime.rs b/codex-rs/tui/src/chatwidget/turn_runtime.rs
 index f9486a7..a74c38f 100644
 --- a/codex-rs/tui/src/chatwidget/turn_runtime.rs

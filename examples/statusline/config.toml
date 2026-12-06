@@ -1,13 +1,13 @@
 features.tui_extensions_statusline = true
 
 [tui]
-status_line_provider = { server = "example_statusline", tool = "statusline" }
+status_line_provider = { server = "personal_statusline", tool = "statusline" }
 status_line = [
     "thread-name", "model-with-reasoning", "task-progress", "context-used",
     "weekly-limit", "five-hour-limit", "current-dir", "git-branch",
     "codex-version", "branch-changes",
 ]
 
-[mcp_servers.example_statusline]
+[mcp_servers.personal_statusline]
 command = "python3"
 args = ["-u", "/absolute/path/to/statusline-provider.py"]

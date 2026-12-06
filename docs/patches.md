@@ -21,9 +21,9 @@ Apply the patches in the order listed in [the patch series](../patches/series). 
 
 ## 01 Wrapped local links
 
-All visible portions of a wrapped Markdown link resolve to the original destination. Local HTML links preserve the fragment; editor links preserve line and column.
+All visible portions of a wrapped Markdown link resolve to the original destination. Local HTML links preserve fragments such as `#details` and `#L12`. Editor links preserve line and column.
 
-**Acceptance check** — Render a long local link at 52 columns. Ctrl+Click each wrapped portion and compare the captured destination. Repeat with an HTML anchor and a source position.
+**Acceptance check** — Check plain HTML links, HTML fragments (including `#L12`), and source links with an explicit line and column at 52 and 180 columns. Ctrl+Click each visible row and compare the captured browser or editor destination.
 
 [Screenshot](screenshots.md#01-wrapped-local-links)
 
@@ -63,15 +63,15 @@ The TUI shows the retry attempt, the reason and HTTP code when available, and th
 
 A local notification hook can ask the TUI to open a target session through its local endpoint.
 
-**Acceptance check** — Start in one sample conversation and send a local open request for another. Check that the selected conversation changes in the same window.
+**Acceptance check** — Start in one sample conversation. Leave one local endpoint connection waiting for input and use a second connection to open another session. Check that the session changes in the same window and its current-session record is published while the first connection is still open.
 
 [Screenshot](screenshots.md#06-notification-session-routing)
 
 ## 07 Persist the latest plan
 
-The latest successful plan update is stored with the session and restored when resuming or forking. An empty plan clears an earlier plan.
+The latest successful plan update is stored with the session and restored when resuming or forking. The app server can also recover plans from older history with a matching successful tool call and result. An empty plan clears an earlier plan.
 
-**Acceptance check** — Publish a two-step plan, close the TUI, and reopen the same session. Check the restored counters and states. Clear the plan and repeat.
+**Acceptance check** — Publish a two-step plan, close the TUI, and reopen the same session. Check the restored counters and states. With a legacy history fixture, compare the turns and the latest plan returned by `thread/read` before and after removing the stored plan snapshot. Clear the plan and repeat.
 
 [Screenshot](screenshots.md#07-persist-the-latest-plan)
 

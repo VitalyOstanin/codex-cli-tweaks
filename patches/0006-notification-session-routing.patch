@@ -1,9 +1,74 @@
+diff --git a/codex-rs/tui/src/app.rs b/codex-rs/tui/src/app.rs
+index 7f39251..118a152 100644
+--- a/codex-rs/tui/src/app.rs
++++ b/codex-rs/tui/src/app.rs
+@@ -277,6 +277,8 @@ mod right_click_paste;
+ mod status_line_settings;
+ mod statusline_picker;
+ pub(crate) use right_click_paste::PasteEnvironment;
++#[cfg(target_os = "linux")]
++mod desktop_notifications;
+ mod pane_motion;
+ mod safety_buffering;
+ mod safety_recourse;
+@@ -578,6 +580,8 @@ pub(crate) struct App {
+     pub(crate) session_telemetry: SessionTelemetry,
+     terminal_size_tags: crate::terminal_size_telemetry::LaunchTags,
+     pub(crate) app_event_tx: AppEventSender,
++    #[cfg(target_os = "linux")]
++    desktop_notifications: Option<desktop_notifications::DesktopNotifications>,
+     backend_registry: backend_registry::BackendRegistry,
+     pub(crate) chat_widget: ChatWidget,
+     workspace_command_runner: Option<WorkspaceCommandRunner>,
+@@ -1161,7 +1165,21 @@ impl App {
+             && !tui.is_owned_screen()
+             && self.chat_widget.has_pending_stream_consolidation()
+             && !self.chat_widget.has_active_modal();
+-        if draws_history {
++        #[cfg(target_os = "linux")]
++        if matches!(event, TuiEvent::FocusLost)
++            && let Some(bridge) = &self.desktop_notifications
++        {
++            bridge.publish(desktop_notifications::View {
++                thread: self
++                    .current_displayed_thread_id()
++                    .filter(|_| !app_server.uses_remote_workspace()),
++                focused: false,
++            });
++        }
++        if !matches!(
++            &event,
++            TuiEvent::Key(_) | TuiEvent::Mouse(_) | TuiEvent::Paste(_) | TuiEvent::FocusLost
++        ) {
+             self.expire_pending_key_chord(tui);
+             if !defer_inline_draw {
+                 self.handle_draw_pre_render(tui, screen_size)?;
+@@ -1514,6 +1532,19 @@ impl App {
+             }
+         }
+         if draws_history {
++            #[cfg(target_os = "linux")]
++            if let Some(bridge) = &self.desktop_notifications {
++                let thread = self.current_displayed_thread_id().filter(|_| {
++                    !app_server.uses_remote_workspace()
++                        && !self.conversation_frame.panel_covers_transcript()
++                        && !self.chat_widget.active_view_is(AGENTS_OVERVIEW_VIEW_ID)
++                        && matches!(self.overlay, None | Some(Overlay::Transcript(_)))
++                });
++                bridge.publish(desktop_notifications::View {
++                    thread,
++                    focused: thread.is_some() && tui.is_terminal_focused(),
++                });
++            }
+             let frozen = self.chat_widget.is_external_writer_view();
+             let visible = self.current_displayed_thread_id().filter(|&id| {
+                 tui.is_terminal_focused()
 diff --git a/codex-rs/tui/src/app/desktop_notifications.rs b/codex-rs/tui/src/app/desktop_notifications.rs
 new file mode 100644
-index 0000000..ca2a5b6
+index 0000000..f6d8a7f
 --- /dev/null
 +++ b/codex-rs/tui/src/app/desktop_notifications.rs
-@@ -0,0 +1,203 @@
+@@ -0,0 +1,343 @@
 +//! Local Kitty routing for the user's desktop notification hooks.
 +
 +use super::*;
@@ -13,10 +78,12 @@ index 0000000..ca2a5b6
 +use std::os::unix::fs::DirBuilderExt;
 +use std::os::unix::fs::MetadataExt;
 +use std::path::Path;
++use std::sync::Arc;
 +use tokio::io::AsyncReadExt;
 +use tokio::io::AsyncWriteExt;
 +use tokio::net::UnixListener;
 +use tokio::net::UnixStream;
++use tokio::sync::Semaphore;
 +use tokio::sync::oneshot;
 +use tokio::sync::watch;
 +
@@ -142,6 +209,7 @@ index 0000000..ca2a5b6
 +    pane.os_window = kitty_os_window(&pane).await;
 +    let current = pane.endpoint.with_file_name("current.json");
 +    let mut previous = View::default();
++    let open_requests = Arc::new(Semaphore::new(8));
 +    loop {
 +        tokio::select! {
 +            changed = updates.changed() => {
@@ -149,26 +217,41 @@ index 0000000..ca2a5b6
 +                    break;
 +                }
 +                let view = *updates.borrow_and_update();
-+                let record = Record { pane: &pane, view };
-+                if let Err(error) = write_record(&current, &record) {
-+                    tracing::debug!(%error, "Could not publish current notification pane");
-+                }
-+                if let Some(thread) = view.thread
-+                    && (view.thread != previous.thread || (view.focused && !previous.focused))
-+                    && let Err(error) = write_record(&root.join(format!("{thread}.json")), &record)
-+                {
-+                    tracing::debug!(%error, %thread, "Could not record last notification pane");
-+                }
-+                previous = view;
++                publish_view(&pane, &root, &current, &mut previous, view);
 +            }
 +            accepted = listener.accept() => {
 +                let Ok((stream, _)) = accepted else {
 +                    break;
 +                };
-+                let _ = tokio::time::timeout(Duration::from_secs(12), open_thread(stream, &events)).await;
++                spawn_open_request(stream, events.clone(), Arc::clone(&open_requests));
 +            }
 +        }
 +    }
++}
++
++fn publish_view(pane: &Pane, root: &Path, current: &Path, previous: &mut View, view: View) {
++    let record = Record { pane, view };
++    if let Err(error) = write_record(current, &record) {
++        tracing::debug!(%error, "Could not publish current notification pane");
++    }
++    if let Some(thread) = view.thread
++        && (view.thread != previous.thread || (view.focused && !previous.focused))
++        && let Err(error) = write_record(&root.join(format!("{thread}.json")), &record)
++    {
++        tracing::debug!(%error, %thread, "Could not record last notification pane");
++    }
++    *previous = view;
++}
++
++fn spawn_open_request(stream: UnixStream, events: AppEventSender, open_requests: Arc<Semaphore>) {
++    let Ok(permit) = open_requests.try_acquire_owned() else {
++        let _ = stream.try_write(b"deferred");
++        return;
++    };
++    tokio::spawn(async move {
++        let _permit = permit;
++        let _ = tokio::time::timeout(Duration::from_secs(12), open_thread(stream, &events)).await;
++    });
 +}
 +
 +async fn kitty_os_window(pane: &Pane) -> Option<u32> {
@@ -206,6 +289,128 @@ index 0000000..ca2a5b6
 +            .await?;
 +    }
 +    Ok(())
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[tokio::test]
++    async fn open_request_wait_does_not_block_another_request_or_view_update() {
++        let (event_tx, mut event_rx) = tokio::sync::mpsc::unbounded_channel();
++        let events = AppEventSender::new(event_tx);
++        let requests = Arc::new(Semaphore::new(2));
++        let thread_id = ThreadId::from_string("00000000-0000-0000-0000-000000000001").unwrap();
++        let temp = tempfile::tempdir().unwrap();
++        let socket = temp.path().join("open");
++        let listener = UnixListener::bind(&socket).unwrap();
++
++        let mut first_client = UnixStream::connect(&socket).await.unwrap();
++        let (first_stream, _) = listener.accept().await.unwrap();
++        first_client
++            .write_all(thread_id.to_string().as_bytes())
++            .await
++            .unwrap();
++        first_client.shutdown().await.unwrap();
++        spawn_open_request(first_stream, events.clone(), Arc::clone(&requests));
++        let Some(AppEvent::OpenDesktopNotification {
++            reply: first_reply, ..
++        }) = event_rx.recv().await
++        else {
++            panic!("first request should reach the TUI");
++        };
++
++        let mut second_client = UnixStream::connect(&socket).await.unwrap();
++        let (second_stream, _) = listener.accept().await.unwrap();
++        second_client
++            .write_all(thread_id.to_string().as_bytes())
++            .await
++            .unwrap();
++        second_client.shutdown().await.unwrap();
++        spawn_open_request(second_stream, events, Arc::clone(&requests));
++        let Some(AppEvent::OpenDesktopNotification {
++            reply: second_reply,
++            ..
++        }) = tokio::time::timeout(Duration::from_secs(1), event_rx.recv())
++            .await
++            .expect("second request must not wait for the first TUI reply")
++        else {
++            panic!("second request should reach the TUI");
++        };
++        second_reply.send(true).unwrap();
++        let mut response = [0; 6];
++        second_client.read_exact(&mut response).await.unwrap();
++        assert_eq!(&response, b"opened");
++        assert!(!first_reply.is_closed());
++
++        let pane_temp = tempfile::tempdir().unwrap();
++        let pane = Pane {
++            home: pane_temp.path().to_path_buf(),
++            kitty_socket: String::new(),
++            kitty_pid: 1,
++            pane: 1,
++            os_window: None,
++            endpoint: pane_temp.path().join("open"),
++        };
++        let current = pane_temp.path().join("current.json");
++        let next_view = View {
++            thread: Some(thread_id),
++            focused: true,
++        };
++        publish_view(
++            &pane,
++            pane_temp.path(),
++            &current,
++            &mut View::default(),
++            next_view,
++        );
++        let saved: serde_json::Value = serde_json::from_slice(&fs::read(current).unwrap()).unwrap();
++        assert_eq!(saved["thread"], thread_id.to_string());
++        assert_eq!(saved["focused"], true);
++
++        first_reply.send(false).unwrap();
++    }
++
++    #[tokio::test]
++    async fn excess_open_requests_are_deferred_without_waiting_for_a_slot() {
++        let (event_tx, mut event_rx) = tokio::sync::mpsc::unbounded_channel();
++        let events = AppEventSender::new(event_tx);
++        let requests = Arc::new(Semaphore::new(1));
++        let thread_id = ThreadId::from_string("00000000-0000-0000-0000-000000000001").unwrap();
++        let temp = tempfile::tempdir().unwrap();
++        let socket = temp.path().join("open");
++        let listener = UnixListener::bind(&socket).unwrap();
++
++        let mut first_client = UnixStream::connect(&socket).await.unwrap();
++        let (first_stream, _) = listener.accept().await.unwrap();
++        first_client
++            .write_all(thread_id.to_string().as_bytes())
++            .await
++            .unwrap();
++        first_client.shutdown().await.unwrap();
++        spawn_open_request(first_stream, events.clone(), Arc::clone(&requests));
++        let Some(AppEvent::OpenDesktopNotification { reply, .. }) =
++            tokio::time::timeout(Duration::from_secs(1), event_rx.recv())
++                .await
++                .expect("first request must reach the TUI")
++        else {
++            panic!("first request should reach the TUI");
++        };
++
++        let mut second_client = UnixStream::connect(&socket).await.unwrap();
++        let (second_stream, _) = listener.accept().await.unwrap();
++        second_client
++            .write_all(thread_id.to_string().as_bytes())
++            .await
++            .unwrap();
++        second_client.shutdown().await.unwrap();
++        spawn_open_request(second_stream, events, requests);
++        let mut response = [0; 8];
++        second_client.read_exact(&mut response).await.unwrap();
++        assert_eq!(&response, b"deferred");
++        assert!(event_rx.try_recv().is_err());
++        reply.send(false).unwrap();
++    }
 +}
 diff --git a/codex-rs/tui/src/app/event_dispatch.rs b/codex-rs/tui/src/app/event_dispatch.rs
 index 254545a..73028ad 100644
@@ -284,71 +489,6 @@ index 84c5b7f..6dba806 100644
              last_subagent_backfill_attempt: None,
              primary_session_configured: None,
              pending_primary_events: VecDeque::new(),
-diff --git a/codex-rs/tui/src/app.rs b/codex-rs/tui/src/app.rs
-index 7f39251..118a152 100644
---- a/codex-rs/tui/src/app.rs
-+++ b/codex-rs/tui/src/app.rs
-@@ -277,6 +277,8 @@ mod right_click_paste;
- mod status_line_settings;
- mod statusline_picker;
- pub(crate) use right_click_paste::PasteEnvironment;
-+#[cfg(target_os = "linux")]
-+mod desktop_notifications;
- mod pane_motion;
- mod safety_buffering;
- mod safety_recourse;
-@@ -578,6 +580,8 @@ pub(crate) struct App {
-     pub(crate) session_telemetry: SessionTelemetry,
-     terminal_size_tags: crate::terminal_size_telemetry::LaunchTags,
-     pub(crate) app_event_tx: AppEventSender,
-+    #[cfg(target_os = "linux")]
-+    desktop_notifications: Option<desktop_notifications::DesktopNotifications>,
-     backend_registry: backend_registry::BackendRegistry,
-     pub(crate) chat_widget: ChatWidget,
-     workspace_command_runner: Option<WorkspaceCommandRunner>,
-@@ -1161,7 +1165,21 @@ impl App {
-             && !tui.is_owned_screen()
-             && self.chat_widget.has_pending_stream_consolidation()
-             && !self.chat_widget.has_active_modal();
--        if draws_history {
-+        #[cfg(target_os = "linux")]
-+        if matches!(event, TuiEvent::FocusLost)
-+            && let Some(bridge) = &self.desktop_notifications
-+        {
-+            bridge.publish(desktop_notifications::View {
-+                thread: self
-+                    .current_displayed_thread_id()
-+                    .filter(|_| !app_server.uses_remote_workspace()),
-+                focused: false,
-+            });
-+        }
-+        if !matches!(
-+            &event,
-+            TuiEvent::Key(_) | TuiEvent::Mouse(_) | TuiEvent::Paste(_) | TuiEvent::FocusLost
-+        ) {
-             self.expire_pending_key_chord(tui);
-             if !defer_inline_draw {
-                 self.handle_draw_pre_render(tui, screen_size)?;
-@@ -1514,6 +1532,19 @@ impl App {
-             }
-         }
-         if draws_history {
-+            #[cfg(target_os = "linux")]
-+            if let Some(bridge) = &self.desktop_notifications {
-+                let thread = self.current_displayed_thread_id().filter(|_| {
-+                    !app_server.uses_remote_workspace()
-+                        && !self.conversation_frame.panel_covers_transcript()
-+                        && !self.chat_widget.active_view_is(AGENTS_OVERVIEW_VIEW_ID)
-+                        && matches!(self.overlay, None | Some(Overlay::Transcript(_)))
-+                });
-+                bridge.publish(desktop_notifications::View {
-+                    thread,
-+                    focused: thread.is_some() && tui.is_terminal_focused(),
-+                });
-+            }
-             let frozen = self.chat_widget.is_external_writer_view();
-             let visible = self.current_displayed_thread_id().filter(|&id| {
-                 tui.is_terminal_focused()
 diff --git a/codex-rs/tui/src/app_event.rs b/codex-rs/tui/src/app_event.rs
 index cdda739..3568e76 100644
 --- a/codex-rs/tui/src/app_event.rs

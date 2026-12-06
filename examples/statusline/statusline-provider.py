@@ -3,13 +3,18 @@
 import json
 import os
 from pathlib import Path
+import selectors
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
+from threading import Thread
+import time
 
 
 SCRIPT = Path(__file__).resolve().with_name("statusline.sh")
 SCRIPT_TIMEOUT = 0.65
+RESET_REFRESH_SECONDS = 300
+RESET_READ_TIMEOUT = 8
 URI = "ui://personal-statusline/footer"
 STATE_KEY = "com.openai/codex-statusline-state"
 TOOL = {
@@ -21,14 +26,68 @@ TOOL = {
 }
 
 
+def read_reset_credits():
+    requests = (
+        {"id": 1, "method": "initialize", "params": {
+            "clientInfo": {"name": "personal-statusline", "version": "1.0"},
+        }},
+        {"method": "initialized"},
+        {"id": 2, "method": "account/rateLimits/read"},
+    )
+    with subprocess.Popen(
+        ["codex", "app-server"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL,
+    ) as client, selectors.DefaultSelector() as selector:
+        try:
+            client.stdin.write(("".join(json.dumps(request) + "\n" for request in requests)).encode())
+            client.stdin.flush()
+            selector.register(client.stdout, selectors.EVENT_READ)
+            deadline = time.monotonic() + RESET_READ_TIMEOUT
+            buffer = b""
+            while selector.select(max(0, deadline - time.monotonic())):
+                chunk = os.read(client.stdout.fileno(), 65536)
+                if not chunk:
+                    break
+                *lines, buffer = (buffer + chunk).split(b"\n")
+                for line in lines:
+                    response = json.loads(line)
+                    if response.get("id") == 2:
+                        return response.get("result", {}).get("rateLimitResetCredits")
+                if time.monotonic() >= deadline:
+                    break
+        finally:
+            client.kill()
+    return None
+
+
 class Provider:
     def __init__(self, cache_dir):
         self.script_env = dict(os.environ, CODEX_STATUSLINE_GIT_CACHE=str(Path(cache_dir) / "git.json"))
         self.thread_id = None
         self.last_tree = None
         self.script_failed = False
+        self.reset_summary = None
+        self.reset_refresh = None
+        self.reset_refresh_after = 0
+
+    def refresh_reset_summary(self):
+        try:
+            self.reset_summary = read_reset_credits()
+        except (OSError, ValueError):
+            self.reset_summary = None
+        self.reset_refresh_after = time.monotonic() + RESET_REFRESH_SECONDS
 
     def render(self, state):
+        account = state.get("account", {})
+        items = state.get("config", {}).get("statusline_items", ("weekly-limit",))
+        if ("weekly-limit" in items and "reset_credit_summary" not in account
+                and any(snapshot.get("limit_id") == "codex" for snapshot in account.get("rate_limits", []))):
+            if (self.reset_refresh is None or not self.reset_refresh.is_alive()) and (
+                time.monotonic() >= self.reset_refresh_after
+            ):
+                self.reset_refresh = Thread(target=self.refresh_reset_summary, daemon=True)
+                self.reset_refresh.start()
+            state = {**state, "account": {**account, "reset_credit_summary": self.reset_summary}}
         thread_id = state.get("thread", {}).get("id")
         if thread_id != self.thread_id:
             self.thread_id = thread_id

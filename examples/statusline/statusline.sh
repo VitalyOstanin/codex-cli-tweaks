@@ -111,35 +111,34 @@ def git_fields(cwd, clock=time.monotonic):
             return None
         return result.stdout.strip() if result.returncode == 0 else None
 
-    branch = git("rev-parse", "--abbrev-ref", "HEAD")
-    if branch is None:
+    status = git("status", "--porcelain=v2", "--branch", "--untracked-files=normal")
+    if status is None:
         return None, None, None
     remotes = sorted((git("remote") or "").splitlines(), key=lambda name: (name != "origin", name))
     url = next((url for name in remotes if (url := repository_url(git("remote", "get-url", name)))), None)
-    for remote in remotes:
-        ref = git("symbolic-ref", "--quiet", f"refs/remotes/{remote}/HEAD")
-        if ref and git("rev-parse", "--verify", "--quiet", ref):
-            break
-    else:
-        ref = next((f"refs/heads/{name}" for name in ("main", "master")
-                    if git("rev-parse", "--verify", "--quiet", f"refs/heads/{name}")), None)
-    base = git("merge-base", "HEAD", ref) if ref else None
-    diff = git("diff", "--no-ext-diff", "--numstat", f"{base}..HEAD") if base else None
-    if diff is None:
-        return branch, None, url
-    plus = minus = 0
-    for line in diff.split("\n") if diff else ():
-        added, removed, *_ = line.split("\t")
-        plus += int(added) if added.isdecimal() else 0
-        minus += int(removed) if removed.isdecimal() else 0
-    return branch, (plus, minus), url
+    branch = None
+    tracking = False
+    divergence = None
+    dirty = False
+    for line in status.splitlines():
+        if line.startswith("# branch.head "):
+            branch = line.removeprefix("# branch.head ")
+            if branch == "(detached)":
+                branch = "HEAD"
+        elif line.startswith("# branch.upstream "):
+            tracking = True
+        elif match := re.fullmatch(r"# branch\.ab \+(\d+) -(\d+)", line):
+            divergence = [int(value) for value in match.groups()]
+        elif not line.startswith("# "):
+            dirty = True
+    return branch, {"tracking": tracking, "divergence": divergence, "dirty": dirty}, url
 
 
 def cached_git_fields(cwd):
     cache_name = os.environ.get("CODEX_STATUSLINE_GIT_CACHE")
     if not cache_name or not cwd:
         return git_fields(cwd)
-    cache = Path(cache_name).with_suffix(".web.json")
+    cache = Path(cache_name).with_suffix(".tracking.json")
     now = time.monotonic()
     try:
         cached_at, cached_cwd, fields = json.loads(cache.read_text())
@@ -402,46 +401,80 @@ def git_line(fields, width):
     if branch:
         parts.append({**branch, "children": [fit_text(node_text(branch), 2)]})
     if changes:
-        diff = node_text(changes)
-        symbol = "=" if diff in ("No changes", "+0−0") else "±"
-        remaining = width - line_width(parts) - len(parts)
-        parts.append(changes if cell_width(diff) <= remaining else {**changes, "children": [symbol]})
+        parts.append(changes)
     return joined_line(parts, width, separator=" ")
 
 
-def resources_line(fields, width, compact, short_weekly):
+def add_saved_reset(weekly, reset_credit):
+    if not weekly or not node_text(weekly).endswith("]"):
+        return None
+    children = weekly["children"]
+    return {**weekly, "children": [*children[:-1], " ", reset_credit, "]"]}
+
+
+def resources_lines(fields, width, compact, short_weekly, *, allow_extra_row):
     context = fields.get("context-used")
     weekly = fields.get("weekly-limit")
     five = fields.get("five-hour-limit")
-    usage = [node for node in (context, weekly, five) if node]
     separator = " " if compact else " · "
     tasks = fields.get("task-progress")
     model = fields.get("model-with-reasoning")
-    version = fields.get("codex-version")
+    version = fields.get("codex-version") if not compact else None
     last_cell = width - 1
     right = joined_line([tasks, model, version], last_cell, separator=" ")
     left_width = last_cell - line_width(right) - 1 if right else width
-    usage_width = line_width(usage) + max(0, len(usage) - 1) * len(separator)
-    if context and len(usage) > 1:
-        usage_width -= len(separator) - 1
-    if version and (compact or usage_width > left_width):
+
+    def usage_with(quota):
+        return [node for node in (context, quota, five) if node]
+
+    def usage_width(usage):
+        gaps = [separator] * max(0, len(usage) - 1)
+        if gaps and context:
+            gaps[0] = " "
+        return line_width(usage) + sum(map(len, gaps))
+
+    usage = usage_with(weekly)
+    reset_credit = fields.get("reset-credit")
+    extra = None
+    git_width = line_width(git_line(fields, width))
+    if reset_credit:
+        expanded = add_saved_reset(weekly, reset_credit)
+        short_expanded = add_saved_reset(short_weekly, reset_credit)
+        if expanded and usage_width(usage_with(expanded)) + git_width + bool(git_width) <= left_width:
+            usage = usage_with(expanded)
+        elif allow_extra_row:
+            for candidate in (expanded, short_expanded, reset_credit if not weekly else None):
+                if candidate and line_width([candidate]) <= width:
+                    extra = [candidate]
+                    if weekly:
+                        usage = usage_with(None)
+                    break
+
+    if version and usage_width(usage) > left_width:
         right = joined_line([tasks, model], last_cell, separator=" ")
         left_width = last_cell - line_width(right) - 1 if right else width
-    if short_weekly and weekly and usage_width > left_width:
-        usage = [node for node in (context, short_weekly, five) if node]
+    if not extra and short_weekly and weekly:
+        short_usage = usage_with(short_weekly)
+        repository_space = git_width + bool(git_width)
+        if usage_width(usage) > left_width or (
+            usage_width(short_usage) + repository_space <= left_width
+            < usage_width(usage) + repository_space
+        ):
+            usage = short_usage
     line = joined_line(usage, max(0, left_width), separator=separator, first_gap=" " if context else None)
     repo_width = left_width - line_width(line) - bool(line)
     if repo_width > 0 and (repo := git_line(fields, repo_width)):
         line.extend((" " if line else "", *repo))
     if right:
         line.extend(("\u00a0" * (last_cell - line_width(line) - line_width(right)), *right, "\u00a0"))
-    return line
+    return [extra, line]
 
 
 def multiline(fields, width, thread, compact, short_weekly):
+    work = work_lines(fields, width, goal_part(thread, compact))
+    resources = resources_lines(fields, width, compact, short_weekly, allow_extra_row=len(work) < 2)
     children = []
-    for line in (*work_lines(fields, width, goal_part(thread, compact)),
-                 resources_line(fields, width, compact, short_weekly)):
+    for line in (*work, *resources):
         if line:
             if children:
                 children.append("\n")
@@ -449,13 +482,32 @@ def multiline(fields, width, thread, compact, short_weekly):
     return {"type": "text", "children": children} if children else None
 
 
-def compact_git_changes(plus, minus):
-    def number(amount):
-        for unit in ("", "k", "m", "g"):
-            if amount <= 999 or unit == "g":
-                return f"{amount}{unit}"
-            amount = (amount + 500) // 1000
-    return f"+{number(plus)}−{number(minus)}"
+def git_status_part(changes):
+    if changes is None:
+        return None
+    if changes["divergence"] is not None:
+        ahead, behind = changes["divergence"]
+        tracking = [text(f"↑{ahead}", "#82d6dd"), " ", text(f"↓{behind}", "#c6a9ec"), " "]
+    else:
+        tracking = ["upstream ?" if changes["tracking"] else "no upstream", " "]
+    cleanliness = text("dirty" if changes["dirty"] else "clean", "yellow" if changes["dirty"] else "green")
+    return {"type": "text", "props": {"color": "status-metadata"}, "children": [*tracking, cleanliness]}
+
+
+def reset_credit_part(summary, now):
+    if not isinstance(summary, dict) or type(count := summary.get("availableCount")) is not int or count <= 0:
+        return None
+    credits = summary.get("credits") or []
+    dates = [credit["expiresAt"] for credit in credits
+             if type(credit.get("expiresAt")) is int and credit["expiresAt"] > now]
+    if len(credits) == count and credits and all(credit.get("expiresAt") is None for credit in credits):
+        expiry = "no expiration"
+    elif not dates or len(credits) != count:
+        expiry = "expires ?"
+    else:
+        expiry = f"expires {datetime.fromtimestamp(min(dates), MOSCOW):%d.%m %H:%M}"
+    label = f"Limit reset {expiry}" if count == 1 else f"Limit resets {count} next {expiry}"
+    return text(label, "#a6da95")
 
 
 def render(state, *, now=None):
@@ -479,12 +531,6 @@ def render(state, *, now=None):
             context = text(f"Ctx {context_value}", color)
     show_git = {"current-dir", "git-branch", "branch-changes"}.intersection(items)
     branch, changes, url = cached_git_fields(cwd) if show_git else (None, None, None)
-    branch_summary = None
-    if changes is not None:
-        added, removed = changes
-        branch_summary = compact_git_changes(added, removed) if compact else (
-            f"+{added} -{removed}" if added or removed else "No changes"
-        )
     tasks = tasks_part(thread.get("task_progress", {}))
     if compact and tasks:
         tasks = {**tasks, "children": [node_text(tasks).removeprefix("Tasks ")]}
@@ -502,13 +548,16 @@ def render(state, *, now=None):
         "current-dir": directory_part((Path(cwd).name or cwd) if has_width and cwd else short_directory(cwd), url),
         "git-branch": text(branch, "status-branch"),
         "codex-version": text(state.get("app", {}).get("cli_version"), "status-metadata"),
-        "branch-changes": text(branch_summary, "status-metadata"),
+        "branch-changes": git_status_part(changes),
     }
     if has_width:
         short_weekly = None
         if "weekly-limit" in items:
             short_weekly = limit_part(windows.get(10080), 10080, now, compact=compact, show_reset=False)
-        return multiline({item: fields.get(item) for item in items}, width, thread, compact, short_weekly)
+        selected = {item: fields.get(item) for item in items}
+        if "weekly-limit" in items and "reset_credit_summary" in state.get("account", {}):
+            selected["reset-credit"] = reset_credit_part(state["account"]["reset_credit_summary"], now)
+        return multiline(selected, width, thread, compact, short_weekly)
     segments = [fields[item] for item in items if fields.get(item)]
     if not segments:
         return None
