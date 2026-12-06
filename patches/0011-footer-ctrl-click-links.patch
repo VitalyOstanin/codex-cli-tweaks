@@ -1,0 +1,51 @@
+diff --git a/codex-rs/tui/src/app/link_hover.rs b/codex-rs/tui/src/app/link_hover.rs
+index af9c36b..106c025 100644
+--- a/codex-rs/tui/src/app/link_hover.rs
++++ b/codex-rs/tui/src/app/link_hover.rs
+@@ -140,6 +140,28 @@ impl App {
+             .filter(|link| !mouse.modifiers.is_empty() || !matches!(link, ReaderLink::External(_)))
+     }
+ 
++    pub(super) fn status_line_link_at(&self, tui: &Tui, mouse: MouseEvent) -> Option<String> {
++        let point = Position::new(mouse.column, mouse.row);
++        if !tui.is_owned_screen()
++            || self.overlay.is_some()
++            || !self.chat_widget.no_modal_or_popup_active()
++            || self.chat_widget.is_external_writer_view()
++            || mouse.modifiers != KeyModifiers::CONTROL
++            || !self.chat_widget.status_line_area().contains(point)
++        {
++            return None;
++        }
++
++        let buffer = tui.terminal.previous_buffer();
++        if !buffer.area.contains(point) {
++            return None;
++        }
++        let area = painted_link_area(buffer, point)?;
++        let symbol = buffer[(area.left(), point.y)].symbol();
++        let (destination, _) = osc8_hyperlink_parts(symbol)?;
++        crate::terminal_hyperlinks::web_destination(destination)
++    }
++
+     pub(super) fn handle_passive_transcript_event(
+         &mut self,
+         tui: &mut Tui,
+diff --git a/codex-rs/tui/src/app.rs b/codex-rs/tui/src/app.rs
+index 118a152..257640a 100644
+--- a/codex-rs/tui/src/app.rs
++++ b/codex-rs/tui/src/app.rs
+@@ -979,6 +979,13 @@ impl App {
+             return Ok(AppRunControl::Continue);
+         }
+         self.refresh_link_hover(tui)?;
++        if let TuiEvent::Mouse(mouse) = &event
++            && mouse.kind == MouseEventKind::Down(MouseButton::Left)
++            && let Some(url) = self.status_line_link_at(tui, *mouse)
++        {
++            self.open_url_in_browser(url);
++            return Ok(AppRunControl::Continue);
++        }
+         if self.guard_pending_paste_submission(tui, &event) {
+             return Ok(AppRunControl::Continue);
+         }

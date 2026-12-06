@@ -1,0 +1,133 @@
+# Patch guide
+
+## Contents
+
+- [01 Wrapped local links](#01-wrapped-local-links)
+- [02 Line scrolling and reasoning shortcuts](#02-line-scrolling-and-reasoning-shortcuts)
+- [03 Session title search](#03-session-title-search)
+- [04 Goal shortcuts](#04-goal-shortcuts)
+- [05 Retry status](#05-retry-status)
+- [06 Notification session routing](#06-notification-session-routing)
+- [07 Persist the latest plan](#07-persist-the-latest-plan)
+- [08 Task progress metadata](#08-task-progress-metadata)
+- [09 Task counts in the MCP snapshot](#09-task-counts-in-the-mcp-snapshot)
+- [10 Multiline status line](#10-multiline-status-line)
+- [11 Ctrl+Click on status-line links](#11-ctrlclick-on-status-line-links)
+- [12 Task panel](#12-task-panel)
+- [13 Empty task feedback](#13-empty-task-feedback)
+- [Translating task progress labels](#translating-task-progress-labels)
+
+Apply the patches in the order listed in [the patch series](../patches/series). Screenshots show the combined build. Each acceptance check explains how to exercise the corresponding behavior.
+
+## 01 Wrapped local links
+
+All visible portions of a wrapped Markdown link resolve to the original destination. Local HTML links preserve the fragment; editor links preserve line and column.
+
+**Acceptance check** — Render a long local link at 52 columns. Ctrl+Click each wrapped portion and compare the captured destination. Repeat with an HTML anchor and a source position.
+
+[Screenshot](screenshots.md#01-wrapped-local-links)
+
+## 02 Line scrolling and reasoning shortcuts
+
+Shift+Up and Shift+Down scroll the full-screen chat by one visible row per press or repeat event. The composer stays fixed. Alt+Period increases reasoning effort and Alt+Comma decreases it.
+
+**Acceptance check** — In a long chat, type a draft and exercise Shift+Up and Shift+Down, including key repeats. Check the row displacement and the draft position. Use a model with multiple effort levels and verify Alt+Period and Alt+Comma in the status line.
+
+[Screenshots](screenshots.md#02-line-scrolling-and-reasoning-shortcuts)
+
+## 03 Session title search
+
+Agents, Resume, and Fork use fuzzy matching on session titles. Working-directory matches alone do not select a session.
+
+**Acceptance check** — Create two sessions in the same directory. Enter a fuzzy query for one title and check that only its session matches in all three pickers.
+
+[Screenshot](screenshots.md#03-session-title-search)
+
+## 04 Goal shortcuts
+
+The /gr command resumes a paused goal and /gc clears the current goal. Both use the same commands as their full-length equivalents.
+
+**Acceptance check** — Pause a sample goal, resume it with /gr, then clear it with /gc. Repeat /gc with no active goal.
+
+[Screenshot](screenshots.md#04-goal-shortcuts)
+
+## 05 Retry status
+
+The TUI shows the retry attempt, the reason and HTTP code when available, and the wait before the next request. The first automatic WebSocket retry is included.
+
+**Acceptance check** — Use a local fixture that sends HTTP 429 with Retry-After. Check that the first attempt and delay appear before another request is sent.
+
+[Screenshot](screenshots.md#05-retry-status)
+
+## 06 Notification session routing
+
+A local notification hook can ask the TUI to open a target session through its local endpoint.
+
+**Acceptance check** — Start in one sample conversation and send a local open request for another. Check that the selected conversation changes in the same window.
+
+[Screenshot](screenshots.md#06-notification-session-routing)
+
+## 07 Persist the latest plan
+
+The latest successful plan update is stored with the session and restored when resuming or forking. An empty plan clears an earlier plan.
+
+**Acceptance check** — Publish a two-step plan, close the TUI, and reopen the same session. Check the restored counters and states. Clear the plan and repeat.
+
+[Screenshot](screenshots.md#07-persist-the-latest-plan)
+
+## 08 Task progress metadata
+
+A plan item can publish elapsed time, a remaining-time estimate, a percentage, and descriptions of work in progress and remaining work. Its stable ID preserves timing across text changes.
+
+**Acceptance check** — Update the same in-progress item twice with a stable ID. Check that elapsed time continues and the new estimate replaces the previous one.
+
+[Screenshot](screenshots.md#08-task-progress-metadata)
+
+## 09 Task counts in the MCP snapshot
+
+The TUI includes the completed and total counts in the status-line snapshot delivered to the MCP provider.
+
+**Acceptance check** — Connect a provider that displays the counts it receives. Publish a two-step plan with one completed step, then clear the plan.
+
+[Screenshot](screenshots.md#09-task-counts-in-the-mcp-snapshot)
+
+## 10 Multiline status line
+
+The TUI snapshot supplies width and goal data. The example provider groups session and goal above the resource fields. A long goal may occupy one additional line while the resource row stays below it.
+
+**Acceptance check** — Load the example provider with sample session, goal, quota, and project data. Compare a short goal with a long goal and check that the final resource row retains its role.
+
+[Personal status-line guide](statusline.md) and [screenshots](screenshots.md#10-multiline-status-line).
+
+## 11 Ctrl+Click on status-line links
+
+Ctrl+Click opens a URL from a status-line provider link, such as a project repository link. A plain click leaves the destination closed.
+
+**Acceptance check** — Give the status line a synthetic URL and intercept browser launches. Check that Ctrl+Click produces one open request.
+
+[Screenshot](screenshots.md#11-ctrlclick-on-status-line-links)
+
+## 12 Task panel
+
+Alt+T or a click on the task count toggles the current plan. A configured binding appears in the header. The panel supports scrolling and can be toggled while a turn is running.
+
+**Acceptance check** — Start a synthetic turn with a plan. Toggle the panel by key and by clicking the counter. Verify that the draft and navigation outside the panel remain usable.
+
+[Screenshot](screenshots.md#12-task-panel)
+
+## 13 Empty task feedback
+
+When the plan is empty, the status line displays No tasks. Alt+T briefly highlights the label.
+
+**Acceptance check** — Start without a plan, press Alt+T, and check that the highlight disappears after about one second. Repeat after clearing a populated plan.
+
+[Screenshot](screenshots.md#13-empty-task-feedback)
+
+## Translating task progress labels
+
+Codex 0.174.0 has no shared TUI translation catalog. The task panel uses English progress labels by default. To override them, copy
+[the example JSON](../examples/task-progress-labels.json), translate its values, and
+set `CODEX_TASK_PROGRESS_LABELS` to the file when launching Codex. The process
+loads the file on first use. Restart Codex after editing the translations.
+Keys you omit use their English values. An unreadable or invalid file uses
+the English defaults.

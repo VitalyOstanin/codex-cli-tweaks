@@ -1,0 +1,13 @@
+0001-wrapped-local-links.patch
+0002-reasoning-keybindings.patch
+0003-session-title-search.patch
+0004-goal-shortcuts.patch
+0005-retry-status.patch
+0006-notification-session-routing.patch
+0007-persist-update-plan.patch
+0008-task-progress-metadata.patch
+0009-statusline-task-counts.patch
+0010-multiline-statusline.patch
+0011-footer-ctrl-click-links.patch
+0012-tasks-panel.patch
+0013-empty-tasks-feedback.patch

@@ -1,0 +1,143 @@
+diff --git a/codex-rs/skills/src/assets/samples/create-statusline/references/statusline.d.ts b/codex-rs/skills/src/assets/samples/create-statusline/references/statusline.d.ts
+index 9f4b7d7..0481f8c 100644
+--- a/codex-rs/skills/src/assets/samples/create-statusline/references/statusline.d.ts
++++ b/codex-rs/skills/src/assets/samples/create-statusline/references/statusline.d.ts
+@@ -120,10 +120,11 @@ preserveWhitespace?: boolean,
+  * If support is unknown for app.cli_version, return a literal string for the entire tree.
+  */
+ maxLines?: number, };
++export type TaskProgress = { completed: number, total: number, };
+ 
+ export type TextWeight = "normal" | "bold";
+ 
+-export type Thread = { id: string, name: string | null, agent: Agent, model: Model, workspace: Workspace, usage: Usage, approval?: Approval, permissions?: Permissions, };
++export type Thread = { id: string, name: string | null, agent: Agent, model: Model, workspace: Workspace, usage: Usage, task_progress?: TaskProgress, approval?: Approval, permissions?: Permissions, };
+ 
+ export type TokenUsage = { total_input_tokens: number, cache_read_input_tokens: number, cache_write_input_tokens: number, other_input_tokens: number, output_tokens: number, };
+ 
+diff --git a/codex-rs/tui/src/chatwidget/statusline_contract_tests.rs b/codex-rs/tui/src/chatwidget/statusline_contract_tests.rs
+index fb90a65..806c405 100644
+--- a/codex-rs/tui/src/chatwidget/statusline_contract_tests.rs
++++ b/codex-rs/tui/src/chatwidget/statusline_contract_tests.rs
+@@ -26,6 +26,7 @@ fn statusline_typescript_contract_matches_the_bundled_reference() -> color_eyre:
+     let reference = std::fs::read_to_string(reference.as_path())?;
+     for name in [
+         "StatuslineState",
++        "TaskProgress",
+         "UiTree",
+         "RowElement",
+         "ColElement",
+diff --git a/codex-rs/tui/src/chatwidget/statusline_state.rs b/codex-rs/tui/src/chatwidget/statusline_state.rs
+index 0bb5cc9..8548313 100644
+--- a/codex-rs/tui/src/chatwidget/statusline_state.rs
++++ b/codex-rs/tui/src/chatwidget/statusline_state.rs
+@@ -72,12 +72,26 @@ struct StatuslineStateThread {
+     usage: usage::Usage,
+     #[serde(skip_serializing_if = "Option::is_none")]
+     #[cfg_attr(test, ts(optional))]
++    task_progress: Option<StatuslineTaskProgress>,
++    #[serde(skip_serializing_if = "Option::is_none")]
++    #[cfg_attr(test, ts(optional))]
+     approval: Option<StatuslineStateApproval>,
+     #[serde(skip_serializing_if = "Option::is_none")]
+     #[cfg_attr(test, ts(optional))]
+     permissions: Option<StatuslineStatePermissions>,
+ }
+ 
++#[derive(Serialize)]
++#[cfg_attr(
++    test,
++    derive(ts_rs::TS),
++    ts(export_to = "statusline.d.ts", rename = "TaskProgress")
++)]
++struct StatuslineTaskProgress {
++    completed: usize,
++    total: usize,
++}
++
+ #[derive(Serialize)]
+ #[cfg_attr(
+     test,
+@@ -296,7 +310,7 @@ impl ChatWidget {
+         let id = self.thread_id?;
+         let permissions = self.confirmed_permissions.as_deref();
+         let selected_model = self.current_model();
+-        let app = StatuslineStateApp {
++            let app = StatuslineStateApp {
+             cli_version: CODEX_CLI_VERSION,
+             display_mode: self.history_render_mode(),
+         };
+@@ -365,6 +379,10 @@ impl ChatWidget {
+                 agent,
+                 model,
+                 usage: self.into(),
++                task_progress: self
++                    .transcript
++                    .last_plan_progress
++                    .map(|(completed, total)| StatuslineTaskProgress { completed, total }),
+                 workspace: StatuslineStateWorkspace {
+                     cwd: codex_utils_path_uri::LegacyAppPathString::from_path(
+                         &self.status_line_workspace_cwd(),
+@@ -375,6 +393,7 @@ impl ChatWidget {
+             },
+         })
+     }
++
+ }
+ 
+ #[cfg(test)]
+diff --git a/codex-rs/tui/src/chatwidget/tests/statusline_state_tests.rs b/codex-rs/tui/src/chatwidget/tests/statusline_state_tests.rs
+index 46752ff..3c5fc05 100644
+--- a/codex-rs/tui/src/chatwidget/tests/statusline_state_tests.rs
++++ b/codex-rs/tui/src/chatwidget/tests/statusline_state_tests.rs
+@@ -50,6 +50,50 @@ async fn statusline_state_projects_the_displayed_settings() {
+     assert_eq!(state["thread"]["model"]["reasoning_level"], "default");
+ }
+ 
++#[tokio::test]
++async fn statusline_state_reports_only_the_current_plan_counts() {
++    use codex_protocol::plan_tool::PlanItemArg;
++    use codex_protocol::plan_tool::StepStatus;
++    use codex_protocol::plan_tool::UpdatePlanArgs;
++
++    let (mut chat, _events, _ops) = make_chatwidget_manual(Some("gpt-5.5")).await;
++    chat.handle_thread_session(configured_thread_session(ThreadId::new()));
++
++    let snapshot = |chat: &ChatWidget| serde_json::to_value(chat.statusline_state()).unwrap();
++    assert!(snapshot(&chat)["thread"].get("task_progress").is_none());
++
++    for (statuses, expected) in [
++        (
++            vec![StepStatus::InProgress, StepStatus::Pending],
++            json!({"completed": 0, "total": 2}),
++        ),
++        (
++            vec![StepStatus::Completed],
++            json!({"completed": 1, "total": 1}),
++        ),
++    ] {
++        chat.on_plan_update(UpdatePlanArgs {
++            explanation: None,
++            plan: statuses
++                .into_iter()
++                .map(|status| PlanItemArg {
++                    step: "Test task".to_string(),
++                    status,
++
++                    progress: None,
++                })
++                .collect(),
++        });
++        assert_eq!(snapshot(&chat)["thread"]["task_progress"], expected);
++    }
++
++    chat.on_plan_update(UpdatePlanArgs {
++        explanation: None,
++        plan: Vec::new(),
++    });
++    assert!(snapshot(&chat)["thread"].get("task_progress").is_none());
++}
++
+ #[tokio::test]
+ async fn statusline_totals_use_the_reported_token_breakdown() {
+     let (mut chat, _events, _ops) = make_chatwidget_manual(Some("gpt-5.2")).await;

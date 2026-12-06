@@ -1,0 +1,2759 @@
+diff --git a/codex-rs/Cargo.lock b/codex-rs/Cargo.lock
+index 3ebb924..3d3808c 100644
+--- a/codex-rs/Cargo.lock
++++ b/codex-rs/Cargo.lock
+@@ -294,7 +294,7 @@ checksum = "2a4385e2e34eb35d6b3efe798b9eb88096925d87726c0798709bf56d9ed84af3"
+ 
+ [[package]]
+ name = "app_test_support"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "anyhow",
+  "base64 0.22.1",
+@@ -1949,7 +1949,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-agent-graph-store"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "codex-protocol",
+  "codex-state",
+@@ -1964,7 +1964,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-agent-identity"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "anyhow",
+  "base64 0.22.1",
+@@ -1984,7 +1984,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-agent-message-board-client"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "anyhow",
+  "chrono",
+@@ -2007,7 +2007,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-agent-message-board-extension"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "codex-agent-message-board-client",
+  "codex-config",
+@@ -2026,7 +2026,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-agent-message-board-host"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "chrono",
+  "codex-agent-message-board-client",
+@@ -2043,7 +2043,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-agent-roles"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "codex-config",
+  "codex-file-system",
+@@ -2056,7 +2056,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-analytics"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "codex-app-server-protocol",
+  "codex-features",
+@@ -2084,7 +2084,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-ansi-escape"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "ansi-to-tui",
+  "pretty_assertions",
+@@ -2095,7 +2095,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-api"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "anyhow",
+  "assert_matches",
+@@ -2135,7 +2135,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-app-server"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "anyhow",
+  "app_test_support",
+@@ -2259,7 +2259,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-app-server-client"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "codex-api",
+  "codex-app-server",
+@@ -2295,7 +2295,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-app-server-daemon"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "anyhow",
+  "blake3",
+@@ -2327,7 +2327,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-app-server-protocol"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "anyhow",
+  "base64 0.22.1",
+@@ -2362,11 +2362,11 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-app-server-protocol-noop-macros"
+-version = "0.0.0"
++version = "0.174.0"
+ 
+ [[package]]
+ name = "codex-app-server-remote-client"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "codex-app-server-protocol",
+  "codex-uds",
+@@ -2386,7 +2386,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-app-server-test-client"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "anyhow",
+  "clap",
+@@ -2409,7 +2409,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-app-server-transport"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "anyhow",
+  "axum",
+@@ -2460,7 +2460,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-apply-patch"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "anyhow",
+  "assert_cmd",
+@@ -2480,7 +2480,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-arg0"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "anyhow",
+  "codex-apply-patch",
+@@ -2503,7 +2503,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-async-utils"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "pretty_assertions",
+  "rand 0.9.3",
+@@ -2513,7 +2513,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-attachment-store"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "pretty_assertions",
+  "serde",
+@@ -2523,7 +2523,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-aws-auth"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "aws-config",
+  "aws-credential-types",
+@@ -2549,7 +2549,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-backend-client"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "anyhow",
+  "base64 0.22.1",
+@@ -2576,7 +2576,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-backend-openapi-models"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "serde",
+  "serde_json",
+@@ -2585,7 +2585,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-build-info"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "codex-install-context",
+  "pretty_assertions",
+@@ -2598,7 +2598,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-bwrap"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "cc",
+  "libc",
+@@ -2607,7 +2607,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-chatgpt"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "anyhow",
+  "base64 0.22.1",
+@@ -2635,7 +2635,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-cli"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "anyhow",
+  "app_test_support",
+@@ -2740,7 +2740,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-client"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "codex-http-client",
+  "eventsource-stream",
+@@ -2754,7 +2754,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-cloud-client"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "anyhow",
+  "async-stream",
+@@ -2780,7 +2780,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-cloud-config"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "base64 0.22.1",
+  "chrono",
+@@ -2810,7 +2810,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-cloud-tasks"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "anyhow",
+  "base64 0.22.1",
+@@ -2852,7 +2852,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-cloud-tasks-client"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "anyhow",
+  "chrono",
+@@ -2867,7 +2867,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-cloud-tasks-mock-client"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "chrono",
+  "codex-cloud-tasks-client",
+@@ -2876,7 +2876,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-code-mode"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "codex-code-mode-protocol",
+  "codex-http-client",
+@@ -2900,7 +2900,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-code-mode-host"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "anyhow",
+  "axum",
+@@ -2932,7 +2932,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-code-mode-protocol"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "codex-protocol",
+  "glob",
+@@ -2951,7 +2951,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-code-mode-runtime"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "base64 0.22.1",
+  "codex-code-mode-protocol",
+@@ -2975,11 +2975,11 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-collaboration-mode-templates"
+-version = "0.0.0"
++version = "0.174.0"
+ 
+ [[package]]
+ name = "codex-config"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "anyhow",
+  "base64 0.22.1",
+@@ -3033,7 +3033,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-config-schema"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "anyhow",
+  "clap",
+@@ -3042,7 +3042,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-connectors"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "anyhow",
+  "arc-swap",
+@@ -3064,7 +3064,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-connectors-extension"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "codex-connectors",
+  "codex-core-plugins",
+@@ -3078,7 +3078,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-context-fragments"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "codex-protocol",
+  "codex-protocol-test-support",
+@@ -3089,7 +3089,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-core"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "anyhow",
+  "arc-swap",
+@@ -3253,7 +3253,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-core-api"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "codex-analytics",
+  "codex-app-server-protocol",
+@@ -3277,7 +3277,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-core-plugin-common"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "codex-utils-absolute-path",
+  "semver",
+@@ -3288,7 +3288,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-core-plugins"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "anyhow",
+  "base64 0.22.1",
+@@ -3350,7 +3350,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-diagnostics"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "libc",
+  "pretty_assertions",
+@@ -3358,7 +3358,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-direct-tool-timing"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "codex-utils-critical-path",
+  "pretty_assertions",
+@@ -3369,7 +3369,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-exec"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "anyhow",
+  "assert_cmd",
+@@ -3423,7 +3423,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-exec-server"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "anyhow",
+  "arc-swap",
+@@ -3495,7 +3495,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-exec-server-cli"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "anyhow",
+  "assert_matches",
+@@ -3539,7 +3539,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-exec-server-protocol"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "base64 0.22.1",
+  "codex-file-system",
+@@ -3557,7 +3557,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-exec-server-test-support"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "anyhow",
+  "codex-exec-server",
+@@ -3572,7 +3572,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-execpolicy"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "anyhow",
+  "clap",
+@@ -3591,7 +3591,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-execpolicy-rules"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "caseless",
+  "codex-utils-absolute-path",
+@@ -3604,7 +3604,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-experimental-api-macros"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "proc-macro2",
+  "quote",
+@@ -3613,7 +3613,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-extension-api"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "codex-api",
+  "codex-config",
+@@ -3636,7 +3636,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-extension-items"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "codex-utils-absolute-path",
+  "pretty_assertions",
+@@ -3649,7 +3649,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-external-agent-migration"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "chrono",
+  "codex-analytics",
+@@ -3680,7 +3680,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-features"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "codex-network-policy-types",
+  "codex-protocol",
+@@ -3694,7 +3694,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-feedback"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "anyhow",
+  "bytes",
+@@ -3722,7 +3722,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-file-search"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "anyhow",
+  "clap",
+@@ -3739,7 +3739,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-file-system"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "bytes",
+  "codex-protocol",
+@@ -3753,7 +3753,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-file-watcher"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "notify",
+  "pretty_assertions",
+@@ -3764,7 +3764,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-git-attribution"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "codex-backend-client",
+  "codex-extension-api",
+@@ -3780,7 +3780,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-git-utils"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "anyhow",
+  "chrono",
+@@ -3808,7 +3808,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-goal-extension"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "anyhow",
+  "chrono",
+@@ -3833,7 +3833,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-guardian-context"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "codex-context-fragments",
+  "codex-history",
+@@ -3849,7 +3849,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-guardian-reviewer"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "anyhow",
+  "codex-analytics",
+@@ -3887,7 +3887,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-guardian-v2"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "anyhow",
+  "base64 0.22.1",
+@@ -3932,7 +3932,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-guardian-v3"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "anyhow",
+  "chrono",
+@@ -3973,7 +3973,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-history"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "anyhow",
+  "codex-protocol",
+@@ -3989,7 +3989,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-history-notes-extension"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "codex-analytics",
+  "codex-client",
+@@ -4017,7 +4017,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-home"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "codex-extension-api",
+  "codex-utils-absolute-path",
+@@ -4029,7 +4029,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-hooks"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "anyhow",
+  "async-channel",
+@@ -4059,7 +4059,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-http-client"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "bytes",
+  "codex-utils-cargo-bin",
+@@ -4099,7 +4099,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-http-headers-helper"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "anyhow",
+  "codex-utils-process",
+@@ -4112,7 +4112,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-image-generation-extension"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "base64 0.22.1",
+  "codex-api",
+@@ -4143,7 +4143,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-install-context"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "codex-utils-absolute-path",
+  "codex-utils-home-dir",
+@@ -4156,7 +4156,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-keyring-store"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "keyring",
+  "pretty_assertions",
+@@ -4167,7 +4167,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-linux-sandbox"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "async-lock",
+  "clap",
+@@ -4203,7 +4203,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-lmstudio"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "codex-core",
+  "codex-http-client",
+@@ -4217,7 +4217,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-login"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "anyhow",
+  "base64 0.22.1",
+@@ -4266,7 +4266,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-mcp"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "anyhow",
+  "arc-swap",
+@@ -4322,7 +4322,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-mcp-extension"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "anyhow",
+  "axum",
+@@ -4355,7 +4355,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-memories-extension"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "codex-core",
+  "codex-extension-api",
+@@ -4377,7 +4377,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-memories-read"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "codex-protocol",
+  "codex-shell-command",
+@@ -4387,7 +4387,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-memories-write"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "anyhow",
+  "base64 0.22.1",
+@@ -4427,7 +4427,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-mermaid"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "insta",
+  "pretty_assertions",
+@@ -4436,7 +4436,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-message-board"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "base64 0.22.1",
+  "caseless",
+@@ -4462,7 +4462,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-message-board-mcp"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "anyhow",
+  "axum",
+@@ -4495,7 +4495,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-message-history"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "codex-config",
+  "memchr",
+@@ -4509,7 +4509,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-model-provider"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "anyhow",
+  "base64 0.22.1",
+@@ -4549,7 +4549,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-model-provider-info"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "codex-client",
+  "codex-http-client",
+@@ -4567,7 +4567,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-models-manager"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "chrono",
+  "codex-http-client",
+@@ -4587,7 +4587,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-multi-env-copy-file"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "anyhow",
+  "codex-config",
+@@ -4613,7 +4613,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-mxc-sandbox"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "anyhow",
+  "codex-network-proxy",
+@@ -4633,7 +4633,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-network-policy-types"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "schemars 0.8.22",
+  "serde",
+@@ -4641,7 +4641,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-network-proxy"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "anyhow",
+  "aws-credential-types",
+@@ -4695,7 +4695,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-ollama"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "assert_matches",
+  "async-stream",
+@@ -4715,7 +4715,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-otel"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "bytes",
+  "chrono",
+@@ -4756,7 +4756,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-otel-trace-websocket"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "anyhow",
+  "axum",
+@@ -4767,7 +4767,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-plugin"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "codex-config",
+  "codex-core-plugin-common",
+@@ -4782,7 +4782,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-plugin-archive-verification"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "anyhow",
+  "app_test_support",
+@@ -4810,7 +4810,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-plugin-host"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "codex-utils-cargo-bin",
+  "codex-utils-process",
+@@ -4827,7 +4827,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-process-hardening"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "libc",
+  "pretty_assertions",
+@@ -4835,7 +4835,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-prompts"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "anyhow",
+  "codex-collaboration-mode-templates",
+@@ -4855,7 +4855,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-protocol"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "anyhow",
+  "chardetng",
+@@ -4903,14 +4903,14 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-protocol-test-support"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "codex-protocol",
+ ]
+ 
+ [[package]]
+ name = "codex-queue-extension"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "anyhow",
+  "codex-core",
+@@ -4932,7 +4932,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-realtime-webrtc"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "anyhow",
+  "codex-build-info",
+@@ -4951,7 +4951,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-response-debug-context"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "base64 0.22.1",
+  "codex-api",
+@@ -4962,7 +4962,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-responses-api-proxy"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "anyhow",
+  "bytes",
+@@ -4986,7 +4986,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-rmcp-client"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "anyhow",
+  "axum",
+@@ -5039,7 +5039,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-rollout"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "anyhow",
+  "chrono",
+@@ -5073,7 +5073,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-rollout-trace"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "anyhow",
+  "codex-code-mode",
+@@ -5092,7 +5092,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-runtime-agent-instance"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "base64 0.22.1",
+  "bytes",
+@@ -5121,7 +5121,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-sandboxing"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "anyhow",
+  "codex-mxc-sandbox",
+@@ -5149,7 +5149,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-secrets"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "age",
+  "anyhow",
+@@ -5170,7 +5170,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-shell-command"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "anyhow",
+  "base64 0.22.1",
+@@ -5193,7 +5193,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-skills"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "codex-protocol",
+  "codex-shell-command",
+@@ -5210,7 +5210,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-skills-extension"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "assert_matches",
+  "blake3",
+@@ -5249,7 +5249,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-state"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "anyhow",
+  "chrono",
+@@ -5280,7 +5280,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-statsig"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "anyhow",
+  "bytes",
+@@ -5303,7 +5303,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-tcp-tunnel"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "anyhow",
+  "bytes",
+@@ -5327,7 +5327,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-terminal-detection"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "pretty_assertions",
+  "supports-color 3.0.2",
+@@ -5336,7 +5336,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-test-binary-support"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "codex-arg0",
+  "tempfile",
+@@ -5344,7 +5344,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-thread-context-ids"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "codex-protocol",
+  "codex-thread-context-ids-test-support",
+@@ -5354,14 +5354,14 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-thread-context-ids-test-support"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "codex-thread-context-ids",
+ ]
+ 
+ [[package]]
+ name = "codex-thread-manager-sample"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "anyhow",
+  "clap",
+@@ -5372,7 +5372,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-thread-store"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "caseless",
+  "chrono",
+@@ -5405,14 +5405,14 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-tool-call-id"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "serde",
+ ]
+ 
+ [[package]]
+ name = "codex-tools"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "bitflags 2.13.1",
+  "codex-attachment-store",
+@@ -5438,7 +5438,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-tui"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "anyhow",
+  "app_test_support",
+@@ -5581,7 +5581,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-turn-milestones"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "codex-protocol",
+  "pretty_assertions",
+@@ -5589,7 +5589,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-uds"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "async-io",
+  "libc",
+@@ -5603,7 +5603,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-user-input"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "anyhow",
+  "codex-protocol",
+@@ -5617,7 +5617,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-user-verification"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "base64 0.22.1",
+  "block2",
+@@ -5638,7 +5638,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-utils-absolute-path"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "dirs",
+  "dunce",
+@@ -5652,14 +5652,14 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-utils-approval-presets"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "codex-protocol",
+ ]
+ 
+ [[package]]
+ name = "codex-utils-audio"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "base64 0.22.1",
+  "codex-protocol",
+@@ -5673,7 +5673,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-utils-cache"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "lru",
+  "sha1 0.10.6",
+@@ -5682,7 +5682,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-utils-cached-str"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "schemars 0.8.22",
+  "serde",
+@@ -5693,7 +5693,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-utils-cargo-bin"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "assert_cmd",
+  "runfiles",
+@@ -5702,7 +5702,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-utils-cli"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "clap",
+  "codex-protocol",
+@@ -5714,25 +5714,25 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-utils-critical-path"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "pretty_assertions",
+ ]
+ 
+ [[package]]
+ name = "codex-utils-elapsed"
+-version = "0.0.0"
++version = "0.174.0"
+ 
+ [[package]]
+ name = "codex-utils-fuzzy-match"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "nucleo",
+ ]
+ 
+ [[package]]
+ name = "codex-utils-git-discovery"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "codex-git-utils",
+  "codex-utils-absolute-path",
+@@ -5745,14 +5745,14 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-utils-head-tail-buffer"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "pretty_assertions",
+ ]
+ 
+ [[package]]
+ name = "codex-utils-home-dir"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "codex-utils-absolute-path",
+  "dirs",
+@@ -5762,7 +5762,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-utils-image"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "base64 0.22.1",
+  "blake3",
+@@ -5778,7 +5778,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-utils-json-to-toml"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "pretty_assertions",
+  "serde_json",
+@@ -5787,7 +5787,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-utils-model-facing-id"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "blake3",
+  "pretty_assertions",
+@@ -5800,7 +5800,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-utils-oss"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "codex-core",
+  "codex-lmstudio",
+@@ -5810,7 +5810,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-utils-output-truncation"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "codex-protocol",
+  "codex-utils-string",
+@@ -5820,7 +5820,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-utils-path"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "codex-utils-absolute-path",
+  "dunce",
+@@ -5831,7 +5831,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-utils-path-uri"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "base64 0.22.1",
+  "codex-utils-absolute-path",
+@@ -5847,7 +5847,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-utils-plugins"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "codex-exec-server-protocol",
+  "codex-utils-absolute-path",
+@@ -5857,7 +5857,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-utils-process"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "pretty_assertions",
+  "tokio",
+@@ -5865,7 +5865,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-utils-pty"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "anyhow",
+  "codex-utils-cargo-bin",
+@@ -5885,7 +5885,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-utils-redacted-string"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "schemars 0.8.22",
+  "serde",
+@@ -5893,14 +5893,14 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-utils-rustls-provider"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "rustls",
+ ]
+ 
+ [[package]]
+ name = "codex-utils-sandbox-summary"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "codex-protocol",
+  "codex-utils-absolute-path",
+@@ -5910,7 +5910,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-utils-sleep-inhibitor"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "core-foundation 0.9.4",
+  "libc",
+@@ -5920,14 +5920,14 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-utils-stream-parser"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "pretty_assertions",
+ ]
+ 
+ [[package]]
+ name = "codex-utils-string"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "pretty_assertions",
+  "regex-lite",
+@@ -5937,14 +5937,14 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-utils-template"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "pretty_assertions",
+ ]
+ 
+ [[package]]
+ name = "codex-v8-poc"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "pretty_assertions",
+  "v8",
+@@ -5952,7 +5952,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-voice-host"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "anyhow",
+  "codex-install-context",
+@@ -5979,7 +5979,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-web-search-extension"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "codex-api",
+  "codex-core",
+@@ -6003,7 +6003,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-websocket-auth"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "anyhow",
+  "base64 0.22.1",
+@@ -6022,7 +6022,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-websocket-client"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "codex-http-client",
+  "codex-utils-rustls-provider",
+@@ -6038,7 +6038,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-windows-sandbox"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "anyhow",
+  "base64 0.22.1",
+@@ -6068,7 +6068,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-windows-sandbox-service"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "anyhow",
+  "codex-cloud-config",
+@@ -6086,14 +6086,14 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-windows-sandbox-test-support"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "dirs",
+ ]
+ 
+ [[package]]
+ name = "codex-workload-identity"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "base64 0.22.1",
+  "codex-http-client",
+@@ -6115,7 +6115,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-worktree"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "anyhow",
+  "codex-git-utils",
+@@ -6390,7 +6390,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "core_test_support"
+-version = "0.0.0"
++version = "0.174.0"
+ dependencies = [
+  "anyhow",
+  "assert_cmd",
+diff --git a/codex-rs/app-server/src/request_processors/thread_lifecycle.rs b/codex-rs/app-server/src/request_processors/thread_lifecycle.rs
+index 4f4e8ec..847633e 100644
+--- a/codex-rs/app-server/src/request_processors/thread_lifecycle.rs
++++ b/codex-rs/app-server/src/request_processors/thread_lifecycle.rs
+@@ -1312,8 +1312,20 @@ async fn handle_pending_thread_resume_request(
+     let session_id = conversation.startup_metadata().session_id.to_string();
+     thread.session_id = session_id;
+ 
++    let last_update_plan = match conversation.load_history(/*include_archived*/ true).await {
++        Ok(history) => super::thread_processor::last_successful_update_plan(&history.items),
++        Err(error) => {
++            tracing::warn!(
++                %conversation_id,
++                %error,
++                "failed to load update plan for resumed thread"
++            );
++            None
++        }
++    };
+     let response = ThreadResumeResponse {
+         thread,
++        last_update_plan,
+         disabled_plugin_ids,
+         model,
+         model_provider: model_provider_id,
+diff --git a/codex-rs/app-server/src/request_processors/thread_processor.rs b/codex-rs/app-server/src/request_processors/thread_processor.rs
+index 40bc00f..754f35e 100644
+--- a/codex-rs/app-server/src/request_processors/thread_processor.rs
++++ b/codex-rs/app-server/src/request_processors/thread_processor.rs
+@@ -53,6 +53,8 @@ use codex_protocol::config_types::MultiAgentMode;
+ use codex_protocol::error::CodexErrorDetails;
+ use codex_protocol::mcp::ClientMcpExtensions;
+ use codex_protocol::mcp::plain_output_text;
++use codex_protocol::plan_tool::UpdatePlanArgs;
++use codex_protocol::protocol::EventMsg;
+ use codex_protocol::protocol::ThreadHistoryMode;
+ use codex_thread_store::LocalHistoryAccount;
+ use codex_thread_store::PendingDaybreakPreference;
+@@ -3259,6 +3261,13 @@ impl ThreadRequestProcessor {
+         let thread_uuid = ThreadId::from_string(&thread_id)
+             .map_err(|err| invalid_request(format!("invalid thread id: {err}")))?;
+ 
++        let last_update_plan = if include_turns {
++            self.last_update_plan_for_thread(thread_uuid)
++                .await
++                .map_err(thread_read_view_error)?
++        } else {
++            None
++        };
+         let thread = self
+             .read_thread_view(thread_uuid, include_turns)
+             .await
+@@ -3269,7 +3278,35 @@ impl ThreadRequestProcessor {
+         )
+         .await
+         .and_then(|mut states| states.remove(&thread.id));
+-        Ok(ThreadReadResponse { thread, read_state })
++        Ok(ThreadReadResponse {
++            thread,
++            last_update_plan,
++            read_state,
++        })
++    }
++
++    async fn last_update_plan_for_thread(
++        &self,
++        thread_id: ThreadId,
++    ) -> Result<Option<UpdatePlanArgs>, ThreadReadViewError> {
++        let items = if let Ok(loaded_thread) = self.thread_manager.get_thread(thread_id).await {
++            loaded_thread
++                .load_history(/*include_archived*/ true)
++                .await
++                .map_err(|err| {
++                    ThreadReadViewError::Internal(format!(
++                        "failed to read thread history for {thread_id}: {err}"
++                    ))
++                })?
++                .items
++        } else {
++            self.read_stored_thread_for_read(thread_id, /*include_history*/ true)
++                .await?
++                .and_then(|stored_thread| stored_thread.history)
++                .map(|history| history.items)
++                .unwrap_or_default()
++        };
++        Ok(last_successful_update_plan(&items))
+     }
+ 
+     /// Builds the API view for `thread/read` from persisted metadata plus optional live state.
+@@ -4706,6 +4743,9 @@ impl ThreadRequestProcessor {
+                 let thread_originator = config_snapshot.originator.clone();
+                 let response = ThreadResumeResponse {
+                     thread,
++                    last_update_plan: last_successful_update_plan(
++                        response_history.get_rollout_items(),
++                    ),
+                     disabled_plugin_ids: config_snapshot.disabled_plugin_ids,
+                     model: session_configured.model,
+                     model_provider: session_configured.model_provider_id,
+@@ -6611,6 +6651,137 @@ pub(super) fn thread_read_view_error(err: ThreadReadViewError) -> JSONRPCErrorEr
+     }
+ }
+ 
++pub(super) fn last_successful_update_plan(
++    items: &[codex_rollout::RolloutItem],
++) -> Option<UpdatePlanArgs> {
++    let mut pending = std::collections::HashMap::new();
++    let mut latest = None;
++    let mut latest_snapshot_index = None;
++
++    for (index, item) in items.iter().enumerate() {
++        if let Some(EventMsg::PlanUpdate(plan)) = item.event_msg() {
++            latest = Some(plan.clone());
++            latest_snapshot_index = Some(index);
++        }
++        let codex_rollout::RolloutItem::ResponseItem(envelope) = item else {
++            continue;
++        };
++        match &envelope.item {
++            codex_protocol::models::ResponseItem::FunctionCall {
++                name,
++                arguments,
++                call_id,
++                ..
++            } if name == "update_plan" => {
++                if let Ok(plan) = serde_json::from_str::<UpdatePlanArgs>(arguments) {
++                    pending.insert(call_id.clone(), (plan, index));
++                } else {
++                    pending.remove(call_id);
++                }
++            }
++            codex_protocol::models::ResponseItem::FunctionCallOutput {
++                call_id: Some(call_id),
++                output,
++                ..
++            } => {
++                let plan = pending.remove(call_id);
++                let is_success = output.body.to_text().as_deref() == Some("Plan updated");
++                if is_success
++                    && let Some((plan, call_index)) = plan
++                    && latest_snapshot_index
++                        .is_none_or(|snapshot_index| call_index > snapshot_index)
++                {
++                    latest = Some(plan);
++                }
++            }
++            _ => {}
++        }
++    }
++
++    latest
++}
++
++#[cfg(test)]
++mod last_update_plan_tests {
++    use super::last_successful_update_plan;
++    use codex_rollout::ResponseItemEnvelope;
++    use codex_rollout::RolloutItem;
++    use serde_json::json;
++
++    fn response_item(value: serde_json::Value) -> RolloutItem {
++        let item = serde_json::from_value(value).expect("valid response item");
++        RolloutItem::ResponseItem(ResponseItemEnvelope {
++            item,
++            metadata: None,
++        })
++    }
++
++    fn call(call_id: &str, plan: serde_json::Value) -> RolloutItem {
++        response_item(json!({
++            "type": "function_call",
++            "name": "update_plan",
++            "call_id": call_id,
++            "arguments": plan.to_string(),
++        }))
++    }
++
++    fn output(call_id: &str, success: bool, text: &str) -> RolloutItem {
++        response_item(json!({
++            "type": "function_call_output",
++            "call_id": call_id,
++            "output": if success { text } else { "Tool failed" },
++        }))
++    }
++
++    fn sample_plan(step: &str) -> serde_json::Value {
++        json!({
++            "plan": [{ "step": step, "status": "in_progress" }],
++        })
++    }
++
++    #[test]
++    fn latest_successful_call_wins_and_unfinished_calls_are_ignored() {
++        let items = vec![
++            call("first", sample_plan("first")),
++            output("first", true, "Plan updated"),
++            call("unfinished", sample_plan("unfinished")),
++            call("second", sample_plan("second")),
++            output("second", true, "Plan updated"),
++        ];
++
++        let plan = last_successful_update_plan(&items).expect("latest successful plan");
++        assert_eq!(plan.plan[0].step, "second");
++    }
++
++    #[test]
++    fn empty_successful_plan_clears_previous_plan() {
++        let items = vec![
++            call("first", sample_plan("first")),
++            output("first", true, "Plan updated"),
++            call("clear", json!({ "plan": [] })),
++            output("clear", true, "Plan updated"),
++        ];
++
++        let plan = last_successful_update_plan(&items).expect("empty plan is a tombstone");
++        assert!(plan.plan.is_empty());
++    }
++
++    #[test]
++    fn failed_or_unmatched_outputs_do_not_replace_latest_plan() {
++        let items = vec![
++            call("first", sample_plan("first")),
++            output("first", true, "Plan updated"),
++            call("failed", sample_plan("failed")),
++            output("failed", false, "Plan updated"),
++            call("wrong-output", sample_plan("wrong output")),
++            output("other-call", true, "Plan updated"),
++        ];
++
++        let plan = last_successful_update_plan(&items).expect("prior successful plan");
++        assert_eq!(plan.plan[0].step, "first");
++    }
++}
++
+ fn paginated_history_list_error(err: ThreadStoreError) -> JSONRPCErrorError {
+     match err {
+         ThreadStoreError::InvalidRequest { message } => invalid_request(message),
+diff --git a/codex-rs/app-server-protocol/schema/json/codex_app_server_protocol.v2.schemas.json b/codex-rs/app-server-protocol/schema/json/codex_app_server_protocol.v2.schemas.json
+index 75f7d4b..8aec108 100644
+--- a/codex-rs/app-server-protocol/schema/json/codex_app_server_protocol.v2.schemas.json
++++ b/codex-rs/app-server-protocol/schema/json/codex_app_server_protocol.v2.schemas.json
+@@ -14015,6 +14015,22 @@
+       "title": "PlanDeltaNotification",
+       "type": "object"
+     },
++    "PlanItemArg": {
++      "properties": {
++        "step": {
++          "type": "string"
++        },
++        "status": {
++          "$ref": "#/definitions/StepStatus"
++        }
++      },
++      "additionalProperties": false,
++      "required": [
++        "step",
++        "status"
++      ],
++      "type": "object"
++    },
+     "PlanType": {
+       "enum": [
+         "free",
+@@ -20461,6 +20477,14 @@
+       "title": "StartupGatewayOAuthChangedNotification",
+       "type": "object"
+     },
++    "StepStatus": {
++      "enum": [
++        "pending",
++        "in_progress",
++        "completed"
++      ],
++      "type": "string"
++    },
+     "StrictReviewRequiredNotification": {
+       "$schema": "http://json-schema.org/draft-07/schema#",
+       "properties": {
+@@ -23318,6 +23342,16 @@
+       "properties": {
+         "thread": {
+           "$ref": "#/definitions/Thread"
++        },
++        "lastUpdatePlan": {
++          "anyOf": [
++            {
++              "$ref": "#/definitions/UpdatePlanArgs"
++            },
++            {
++              "type": "null"
++            }
++          ]
+         }
+       },
+       "required": [
+@@ -24337,6 +24371,16 @@
+             "string",
+             "null"
+           ]
++        },
++        "lastUpdatePlan": {
++          "anyOf": [
++            {
++              "$ref": "#/definitions/UpdatePlanArgs"
++            },
++            {
++              "type": "null"
++            }
++          ]
+         }
+       },
+       "required": [
+@@ -26435,6 +26479,27 @@
+       ],
+       "type": "object"
+     },
++    "UpdatePlanArgs": {
++      "properties": {
++        "explanation": {
++          "type": [
++            "string",
++            "null"
++          ]
++        },
++        "plan": {
++          "items": {
++            "$ref": "#/definitions/PlanItemArg"
++          },
++          "type": "array"
++        }
++      },
++      "additionalProperties": false,
++      "required": [
++        "plan"
++      ],
++      "type": "object"
++    },
+     "UserInput": {
+       "oneOf": [
+         {
+@@ -27067,4 +27132,4 @@
+   },
+   "title": "CodexAppServerProtocolV2",
+   "type": "object"
+-}
+\ No newline at end of file
++}
+diff --git a/codex-rs/app-server-protocol/schema/json/v2/ThreadReadResponse.json b/codex-rs/app-server-protocol/schema/json/v2/ThreadReadResponse.json
+index dc99327..edd73dc 100644
+--- a/codex-rs/app-server-protocol/schema/json/v2/ThreadReadResponse.json
++++ b/codex-rs/app-server-protocol/schema/json/v2/ThreadReadResponse.json
+@@ -1242,6 +1242,22 @@
+         }
+       ]
+     },
++    "PlanItemArg": {
++      "properties": {
++        "step": {
++          "type": "string"
++        },
++        "status": {
++          "$ref": "#/definitions/StepStatus"
++        }
++      },
++      "additionalProperties": false,
++      "required": [
++        "step",
++        "status"
++      ],
++      "type": "object"
++    },
+     "PromptWellbeingResult": {
+       "description": "Wellbeing results for a single scored input item.",
+       "properties": {
+@@ -1314,6 +1330,14 @@
+         }
+       ]
+     },
++    "StepStatus": {
++      "enum": [
++        "pending",
++        "in_progress",
++        "completed"
++      ],
++      "type": "string"
++    },
+     "SubAgentActivityKind": {
+       "enum": [
+         "started",
+@@ -2989,6 +3013,27 @@
+       ],
+       "type": "string"
+     },
++    "UpdatePlanArgs": {
++      "properties": {
++        "explanation": {
++          "type": [
++            "string",
++            "null"
++          ]
++        },
++        "plan": {
++          "items": {
++            "$ref": "#/definitions/PlanItemArg"
++          },
++          "type": "array"
++        }
++      },
++      "additionalProperties": false,
++      "required": [
++        "plan"
++      ],
++      "type": "object"
++    },
+     "UserInput": {
+       "oneOf": [
+         {
+@@ -3320,6 +3365,16 @@
+   "properties": {
+     "thread": {
+       "$ref": "#/definitions/Thread"
++    },
++    "lastUpdatePlan": {
++      "anyOf": [
++        {
++          "$ref": "#/definitions/UpdatePlanArgs"
++        },
++        {
++          "type": "null"
++        }
++      ]
+     }
+   },
+   "required": [
+@@ -3327,4 +3382,4 @@
+   ],
+   "title": "ThreadReadResponse",
+   "type": "object"
+-}
+\ No newline at end of file
++}
+diff --git a/codex-rs/app-server-protocol/schema/json/v2/ThreadResumeResponse.json b/codex-rs/app-server-protocol/schema/json/v2/ThreadResumeResponse.json
+index dfcb4cf..23a9d77 100644
+--- a/codex-rs/app-server-protocol/schema/json/v2/ThreadResumeResponse.json
++++ b/codex-rs/app-server-protocol/schema/json/v2/ThreadResumeResponse.json
+@@ -1376,6 +1376,22 @@
+         }
+       ]
+     },
++    "PlanItemArg": {
++      "properties": {
++        "step": {
++          "type": "string"
++        },
++        "status": {
++          "$ref": "#/definitions/StepStatus"
++        }
++      },
++      "additionalProperties": false,
++      "required": [
++        "step",
++        "status"
++      ],
++      "type": "object"
++    },
+     "PromptWellbeingResult": {
+       "description": "Wellbeing results for a single scored input item.",
+       "properties": {
+@@ -1575,6 +1591,14 @@
+       ],
+       "type": "object"
+     },
++    "StepStatus": {
++      "enum": [
++        "pending",
++        "in_progress",
++        "completed"
++      ],
++      "type": "string"
++    },
+     "SubAgentActivityKind": {
+       "enum": [
+         "started",
+@@ -3212,6 +3236,27 @@
+       ],
+       "type": "object"
+     },
++    "UpdatePlanArgs": {
++      "properties": {
++        "explanation": {
++          "type": [
++            "string",
++            "null"
++          ]
++        },
++        "plan": {
++          "items": {
++            "$ref": "#/definitions/PlanItemArg"
++          },
++          "type": "array"
++        }
++      },
++      "additionalProperties": false,
++      "required": [
++        "plan"
++      ],
++      "type": "object"
++    },
+     "UserInput": {
+       "oneOf": [
+         {
+@@ -3630,6 +3675,16 @@
+         "string",
+         "null"
+       ]
++    },
++    "lastUpdatePlan": {
++      "anyOf": [
++        {
++          "$ref": "#/definitions/UpdatePlanArgs"
++        },
++        {
++          "type": "null"
++        }
++      ]
+     }
+   },
+   "required": [
+@@ -3643,4 +3698,4 @@
+   ],
+   "title": "ThreadResumeResponse",
+   "type": "object"
+-}
+\ No newline at end of file
++}
+diff --git a/codex-rs/app-server-protocol/schema/typescript/v2/PlanItemArg.ts b/codex-rs/app-server-protocol/schema/typescript/v2/PlanItemArg.ts
+new file mode 100644
+index 0000000..a9c8acf
+--- /dev/null
++++ b/codex-rs/app-server-protocol/schema/typescript/v2/PlanItemArg.ts
+@@ -0,0 +1,6 @@
++// GENERATED CODE! DO NOT MODIFY BY HAND!
++
++// This file was generated by [ts-rs](https://github.com/Aleph-Alpha/ts-rs). Do not edit this file manually.
++import type { StepStatus } from "./StepStatus";
++
++export type PlanItemArg = { step: string, status: StepStatus, };
+diff --git a/codex-rs/app-server-protocol/schema/typescript/v2/StepStatus.ts b/codex-rs/app-server-protocol/schema/typescript/v2/StepStatus.ts
+new file mode 100644
+index 0000000..8494a76
+--- /dev/null
++++ b/codex-rs/app-server-protocol/schema/typescript/v2/StepStatus.ts
+@@ -0,0 +1,5 @@
++// GENERATED CODE! DO NOT MODIFY BY HAND!
++
++// This file was generated by [ts-rs](https://github.com/Aleph-Alpha/ts-rs). Do not edit this file manually.
++
++export type StepStatus = "pending" | "in_progress" | "completed";
+diff --git a/codex-rs/app-server-protocol/schema/typescript/v2/ThreadReadResponse.ts b/codex-rs/app-server-protocol/schema/typescript/v2/ThreadReadResponse.ts
+index e3ecf38..7b8d1ac 100644
+--- a/codex-rs/app-server-protocol/schema/typescript/v2/ThreadReadResponse.ts
++++ b/codex-rs/app-server-protocol/schema/typescript/v2/ThreadReadResponse.ts
+@@ -2,5 +2,7 @@
+ 
+ // This file was generated by [ts-rs](https://github.com/Aleph-Alpha/ts-rs). Do not edit this file manually.
+ import type { Thread } from "./Thread";
++import type { ThreadReadState } from "./ThreadReadState";
++import type { UpdatePlanArgs } from "./UpdatePlanArgs";
+ 
+-export type ThreadReadResponse = {thread: Thread};
++export type ThreadReadResponse = {thread: Thread, lastUpdatePlan?: UpdatePlanArgs | null, readState: ThreadReadState | null};
+diff --git a/codex-rs/app-server-protocol/schema/typescript/v2/ThreadResumeResponse.ts b/codex-rs/app-server-protocol/schema/typescript/v2/ThreadResumeResponse.ts
+index 4bffeaa..85baff3 100644
+--- a/codex-rs/app-server-protocol/schema/typescript/v2/ThreadResumeResponse.ts
++++ b/codex-rs/app-server-protocol/schema/typescript/v2/ThreadResumeResponse.ts
+@@ -9,8 +9,9 @@ import type { ApprovalsReviewer } from "./ApprovalsReviewer";
+ import type { AskForApproval } from "./AskForApproval";
+ import type { SandboxPolicy } from "./SandboxPolicy";
+ import type { Thread } from "./Thread";
++import type { UpdatePlanArgs } from "./UpdatePlanArgs";
+ 
+-export type ThreadResumeResponse = {thread: Thread, model: string, modelProvider: string, serviceTier: string | null, /**
++export type ThreadResumeResponse = {thread: Thread, lastUpdatePlan?: UpdatePlanArgs | null, model: string, modelProvider: string, serviceTier: string | null, /**
+  * Saved list of disabled plugin IDs. Does not yet filter plugin capabilities.
+  */
+ disabledPluginIds: Array<string>, cwd: AbsolutePathBuf, /**
+diff --git a/codex-rs/app-server-protocol/schema/typescript/v2/UpdatePlanArgs.ts b/codex-rs/app-server-protocol/schema/typescript/v2/UpdatePlanArgs.ts
+new file mode 100644
+index 0000000..e74e527
+--- /dev/null
++++ b/codex-rs/app-server-protocol/schema/typescript/v2/UpdatePlanArgs.ts
+@@ -0,0 +1,6 @@
++// GENERATED CODE! DO NOT MODIFY BY HAND!
++
++// This file was generated by [ts-rs](https://github.com/Aleph-Alpha/ts-rs). Do not edit this file manually.
++import type { PlanItemArg } from "./PlanItemArg";
++
++export type UpdatePlanArgs = { explanation: string | null, plan: Array<PlanItemArg>, };
+diff --git a/codex-rs/app-server-protocol/schema/typescript/v2/index.ts b/codex-rs/app-server-protocol/schema/typescript/v2/index.ts
+index a26e1c7..20eec47 100644
+--- a/codex-rs/app-server-protocol/schema/typescript/v2/index.ts
++++ b/codex-rs/app-server-protocol/schema/typescript/v2/index.ts
+@@ -395,6 +395,7 @@ export type { PermissionProfileSummary } from "./PermissionProfileSummary";
+ export type { PermissionsRequestApprovalParams } from "./PermissionsRequestApprovalParams";
+ export type { PermissionsRequestApprovalResponse } from "./PermissionsRequestApprovalResponse";
+ export type { PlanDeltaNotification } from "./PlanDeltaNotification";
++export type { PlanItemArg } from "./PlanItemArg";
+ export type { PluginAuthPolicy } from "./PluginAuthPolicy";
+ export type { PluginAvailability } from "./PluginAvailability";
+ export type { PluginDetail } from "./PluginDetail";
+@@ -484,6 +485,7 @@ export type { ReviewStartResponse } from "./ReviewStartResponse";
+ export type { ReviewTarget } from "./ReviewTarget";
+ export type { SandboxMode } from "./SandboxMode";
+ export type { SandboxPolicy } from "./SandboxPolicy";
++export type { StepStatus } from "./StepStatus";
+ export type { SandboxWorkspaceWrite } from "./SandboxWorkspaceWrite";
+ export type { ScheduledTaskSchedule } from "./ScheduledTaskSchedule";
+ export type { ScheduledTaskSummary } from "./ScheduledTaskSummary";
+@@ -686,6 +688,7 @@ export type { TurnModerationMetadataNotification } from "./TurnModerationMetadat
+ export type { TurnPlanStep } from "./TurnPlanStep";
+ export type { TurnPlanStepStatus } from "./TurnPlanStepStatus";
+ export type { TurnPlanUpdatedNotification } from "./TurnPlanUpdatedNotification";
++export type { UpdatePlanArgs } from "./UpdatePlanArgs";
+ export type { TurnStartParams } from "./TurnStartParams";
+ export type { TurnStartResponse } from "./TurnStartResponse";
+ export type { TurnStartedNotification } from "./TurnStartedNotification";
+diff --git a/codex-rs/app-server-protocol/src/protocol/v2/tests.rs b/codex-rs/app-server-protocol/src/protocol/v2/tests.rs
+index 5c6e9d0..a9829d9 100644
+--- a/codex-rs/app-server-protocol/src/protocol/v2/tests.rs
++++ b/codex-rs/app-server-protocol/src/protocol/v2/tests.rs
+@@ -291,6 +291,13 @@ fn thread_resume_params_accept_turns_page_bootstrap() {
+ fn thread_resume_response_round_trips_initial_turns_page() {
+     let response = ThreadResumeResponse {
+         disabled_plugin_ids: Vec::new(),
++        last_update_plan: Some(codex_protocol::plan_tool::UpdatePlanArgs {
++            explanation: None,
++            plan: vec![codex_protocol::plan_tool::PlanItemArg {
++                step: "review history".to_string(),
++                status: codex_protocol::plan_tool::StepStatus::Completed,
++            }],
++        }),
+         thread: Thread {
+             originator: Some("future_client".to_string()),
+             environments: Some(vec![ThreadEnvironment {
+@@ -360,6 +367,15 @@ fn thread_resume_response_round_trips_initial_turns_page() {
+     };
+ 
+     let value = serde_json::to_value(&response).expect("serialize thread resume response");
++    assert_eq!(
++        value["lastUpdatePlan"],
++        json!({
++            "plan": [{
++                "step": "review history",
++                "status": "completed"
++            }],
++        })
++    );
+     assert_eq!(value["thread"]["originator"], json!("future_client"));
+     assert_eq!(
+         value["thread"]["environments"],
+diff --git a/codex-rs/app-server-protocol/src/protocol/v2/thread.rs b/codex-rs/app-server-protocol/src/protocol/v2/thread.rs
+index 63637e3..baf8f3c 100644
+--- a/codex-rs/app-server-protocol/src/protocol/v2/thread.rs
++++ b/codex-rs/app-server-protocol/src/protocol/v2/thread.rs
+@@ -34,6 +34,7 @@ pub use codex_protocol::dynamic_tools::DynamicToolNamespaceTool;
+ pub use codex_protocol::dynamic_tools::DynamicToolSpec;
+ use codex_protocol::models::ResponseItem;
+ use codex_protocol::openai_models::ReasoningEffort;
++use codex_protocol::plan_tool::UpdatePlanArgs;
+ use codex_protocol::protocol::ThreadGoalStatus as CoreThreadGoalStatus;
+ use codex_protocol::protocol::TokenUsage as CoreTokenUsage;
+ use codex_protocol::protocol::TokenUsageInfo as CoreTokenUsageInfo;
+@@ -463,6 +464,11 @@ pub struct ThreadResumeParams {
+ #[ts(export_to = "v2/")]
+ pub struct ThreadResumeResponse {
+     pub thread: Thread,
++    /// Latest successfully applied `update_plan` from the persisted thread history.
++    #[experimental("thread/resume.lastUpdatePlan")]
++    #[serde(default, skip_serializing_if = "Option::is_none")]
++    #[ts(optional = nullable)]
++    pub last_update_plan: Option<UpdatePlanArgs>,
+     pub model: String,
+     pub model_provider: String,
+     pub service_tier: Option<String>,
+@@ -1848,6 +1854,11 @@ pub struct ThreadReadParams {
+ #[ts(export_to = "v2/")]
+ pub struct ThreadReadResponse {
+     pub thread: Thread,
++    /// Latest successfully applied `update_plan`; an empty plan explicitly clears prior state.
++    #[experimental("thread/read.lastUpdatePlan")]
++    #[serde(default, skip_serializing_if = "Option::is_none")]
++    #[ts(optional = nullable)]
++    pub last_update_plan: Option<UpdatePlanArgs>,
+     /// Local receipt. Null means this thread's durable read state is unavailable.
+     #[experimental("thread/read.readState")]
+     pub read_state: Option<ThreadReadState>,
+diff --git a/codex-rs/tui/src/app/agents_overview_discovery_tests.rs b/codex-rs/tui/src/app/agents_overview_discovery_tests.rs
+index 72fbf5e..40b1024 100644
+--- a/codex-rs/tui/src/app/agents_overview_discovery_tests.rs
++++ b/codex-rs/tui/src/app/agents_overview_discovery_tests.rs
+@@ -736,6 +736,7 @@ async fn cycling_from_a_blank_cloud_task_releases_its_page_before_unsubscribe()
+             turns: Vec::new(),
+             blocks_direct_input: false,
+             task_tools_available: false,
++                last_update_plan: None,
+         },
+     );
+     app.refresh_agents_overview_threads(&cloud);
+diff --git a/codex-rs/tui/src/app/resume_preparation.rs b/codex-rs/tui/src/app/resume_preparation.rs
+index 7edf636..7f028f7 100644
+--- a/codex-rs/tui/src/app/resume_preparation.rs
++++ b/codex-rs/tui/src/app/resume_preparation.rs
+@@ -376,6 +376,7 @@ impl App {
+                         blocks_direct_input: thread_blocks_direct_input(&thread),
+                         turns: thread.turns,
+                         task_tools_available: view.task_tools_available(thread_id),
++                        last_update_plan: response.last_update_plan.clone(),
+                     };
+                     let resume = (started, view.take_attachment_metadata(thread_id), seen);
+                     return Ok((Box::new(resume), Some(release)));
+diff --git a/codex-rs/tui/src/app/session_lifecycle.rs b/codex-rs/tui/src/app/session_lifecycle.rs
+index 9d09827..c0fc9f3 100644
+--- a/codex-rs/tui/src/app/session_lifecycle.rs
++++ b/codex-rs/tui/src/app/session_lifecycle.rs
+@@ -479,7 +479,7 @@ impl App {
+             .thread_event_channels
+             .get(&thread_id)
+             .is_some_and(|channel| channel.attachment() == ThreadEventAttachment::ExternalWriter);
+-        let (mut session, turns, live_attached) = match prepared {
++        let (mut session, turns, live_attached, last_update_plan) = match prepared {
+             PreparedAttachment::Live(started) => {
+                 if let Some(entry) = self.agent_navigation.get(&thread_id).cloned() {
+                     self.upsert_agent_picker_thread(
+@@ -493,12 +493,18 @@ impl App {
+                 if started.blocks_direct_input {
+                     self.agent_navigation.mark_parent_owned(thread_id);
+                 }
+-                (started.session, started.turns, true)
++                (
++                    started.session,
++                    started.turns,
++                    true,
++                    started.last_update_plan,
++                )
+             }
+             PreparedAttachment::ReplayOnly {
+                 thread,
+                 cwd,
+                 read_only,
++                last_update_plan,
+             } => {
+                 external_writer |=
+                     read_only == Some(crate::chatwidget::ReadOnlyThread::ExternalWriter);
+@@ -522,9 +528,12 @@ impl App {
+                 if external_writer {
+                     app_server.freeze_viewed_receipt(thread_id);
+                 }
+-                (session, thread.turns, false)
++                (session, thread.turns, false, last_update_plan)
+             }
+         };
++        if self.primary_thread_id == Some(thread_id) {
++            self.chat_widget.restore_plan_update(last_update_plan);
++        }
+         let live_attached = live_attached
+             && !closed
+             && !self
+@@ -1877,6 +1886,8 @@ impl App {
+         }
+         self.chat_widget
+             .set_task_mentions_enabled(started.task_tools_available);
++        self.chat_widget
++            .restore_plan_update(started.last_update_plan.clone());
+         self.chat_widget
+             .note_rendered_width(tui.terminal.last_known_screen_size.width);
+         if started.blocks_direct_input {
+diff --git a/codex-rs/tui/src/app/startup.rs b/codex-rs/tui/src/app/startup.rs
+index 5dadcfc..6379f5b 100644
+--- a/codex-rs/tui/src/app/startup.rs
++++ b/codex-rs/tui/src/app/startup.rs
+@@ -1309,6 +1309,8 @@ See the Codex keymap documentation for supported actions and examples."
+             let thread_id = started.session.thread_id;
+             app.chat_widget
+                 .set_task_mentions_enabled(started.task_tools_available);
++            app.chat_widget
++                .restore_plan_update(started.last_update_plan.clone());
+             if started.blocks_direct_input {
+                 app.mark_primary_thread_parent_owned(thread_id);
+             }
+diff --git a/codex-rs/tui/src/app/tests/backend_ownership_tests.rs b/codex-rs/tui/src/app/tests/backend_ownership_tests.rs
+index 58b58eb..793a3a5 100644
+--- a/codex-rs/tui/src/app/tests/backend_ownership_tests.rs
++++ b/codex-rs/tui/src/app/tests/backend_ownership_tests.rs
+@@ -329,6 +329,7 @@ async fn prepared_resume_cannot_activate_through_another_backend() -> Result<()>
+             turns: Vec::new(),
+             blocks_direct_input: false,
+             task_tools_available: true,
++                last_update_plan: None,
+         },
+         restored_blank_session: false,
+         read_only: false,
+@@ -438,6 +439,7 @@ async fn read_only_resume_reconciles_receipts_before_writable_retry() -> Result<
+                 turns: vec![test_turn("resumed", status, items)],
+                 blocks_direct_input: false,
+                 task_tools_available: true,
++                last_update_plan: None,
+             },
+             restored_blank_session: false,
+             read_only,
+diff --git a/codex-rs/tui/src/app/tests/buffered_replay.rs b/codex-rs/tui/src/app/tests/buffered_replay.rs
+index 4412dab..10a8bd6 100644
+--- a/codex-rs/tui/src/app/tests/buffered_replay.rs
++++ b/codex-rs/tui/src/app/tests/buffered_replay.rs
+@@ -104,6 +104,7 @@ async fn refreshed_active_reasoning_accepts_later_deltas_and_complete_summary()
+                     turns: vec![turn],
+                     blocks_direct_input: false,
+                     task_tools_available: false,
++                last_update_plan: None,
+                 },
+                 &mut snapshot,
+             )
+diff --git a/codex-rs/tui/src/app/tests/fresh_sparkle_tests.rs b/codex-rs/tui/src/app/tests/fresh_sparkle_tests.rs
+index 84174c8..9b4799f 100644
+--- a/codex-rs/tui/src/app/tests/fresh_sparkle_tests.rs
++++ b/codex-rs/tui/src/app/tests/fresh_sparkle_tests.rs
+@@ -16,6 +16,7 @@ fn started(model: &str) -> AppServerStartedThread {
+         turns: Vec::new(),
+         blocks_direct_input: false,
+         task_tools_available: false,
++                last_update_plan: None,
+     }
+ }
+ 
+diff --git a/codex-rs/tui/src/app/tests/new_session_tests.rs b/codex-rs/tui/src/app/tests/new_session_tests.rs
+index 663f101..9d5a21d 100644
+--- a/codex-rs/tui/src/app/tests/new_session_tests.rs
++++ b/codex-rs/tui/src/app/tests/new_session_tests.rs
+@@ -317,6 +317,7 @@ async fn cloud_fresh_session_refreshes_account_without_project_config() -> Resul
+                 turns: Vec::new(),
+                 blocks_direct_input: false,
+                 task_tools_available: false,
++                last_update_plan: None,
+             },
+             config: app.config.clone(),
+             local_settings: app.local_settings.clone(),
+@@ -2149,6 +2150,7 @@ async fn fresh_session_saves_input_restored_by_a_late_interrupt() -> Result<()>
+             turns: Vec::new(),
+             blocks_direct_input: false,
+             task_tools_available: false,
++                last_update_plan: None,
+         },
+         config: app.config.clone(),
+         local_settings: app.local_settings.clone(),
+diff --git a/codex-rs/tui/src/app/tests/startup.rs b/codex-rs/tui/src/app/tests/startup.rs
+index 1f37cdf..2fbcb0b 100644
+--- a/codex-rs/tui/src/app/tests/startup.rs
++++ b/codex-rs/tui/src/app/tests/startup.rs
+@@ -1205,6 +1205,7 @@ async fn fresh_startup_thread_drains_buffered_approval_before_draft_handoff() ->
+                 turns: Vec::new(),
+                 blocks_direct_input: false,
+                 task_tools_available: false,
++                last_update_plan: None,
+             }),
+         },
+     ))
+@@ -1426,6 +1427,7 @@ async fn startup_thread_started_submits_queued_startup_input() {
+             turns: Vec::new(),
+             blocks_direct_input: false,
+             task_tools_available: false,
++                last_update_plan: None,
+         }),
+     )
+     .await
+@@ -1483,6 +1485,7 @@ async fn fresh_startup_notice_follows_session_attachment() {
+             turns: Vec::new(),
+             blocks_direct_input: false,
+             task_tools_available: false,
++                last_update_plan: None,
+         }),
+     )
+     .await
+@@ -1636,6 +1639,7 @@ async fn startup_thread_started_discards_another_threads_buffered_events() {
+             turns: Vec::new(),
+             blocks_direct_input: false,
+             task_tools_available: false,
++                last_update_plan: None,
+         }),
+     )
+     .await
+@@ -1684,6 +1688,7 @@ async fn startup_thread_started_does_not_replay_resolved_approval() -> Result<()
+             turns: Vec::new(),
+             blocks_direct_input: false,
+             task_tools_available: false,
++                last_update_plan: None,
+         }),
+     )
+     .await?;
+@@ -1883,6 +1888,7 @@ fn stale_startup_thread_started_removes_local_routing_state() -> Result<()> {
+                     turns: Vec::new(),
+                     blocks_direct_input: false,
+                     task_tools_available: false,
++                last_update_plan: None,
+                 }),
+             )
+             .await?;
+diff --git a/codex-rs/tui/src/app/tests.rs b/codex-rs/tui/src/app/tests.rs
+index 6dba806..ddbbff3 100644
+--- a/codex-rs/tui/src/app/tests.rs
++++ b/codex-rs/tui/src/app/tests.rs
+@@ -738,6 +738,7 @@ async fn enqueue_primary_thread_session_replays_buffered_approval_after_attach()
+             turns: Vec::new(),
+             blocks_direct_input: false,
+             task_tools_available: false,
++                last_update_plan: None,
+         },
+         session_lifecycle::ThreadAttachPresentation::SessionLineage,
+         /*initial_user_message*/ None,
+@@ -8434,6 +8435,7 @@ async fn primary_thread_ignores_child_mcp_startup_notifications() {
+             turns: Vec::new(),
+             blocks_direct_input: false,
+             task_tools_available: false,
++                last_update_plan: None,
+         },
+         &mut child_snapshot,
+     )
+@@ -9820,6 +9822,7 @@ async fn app_server_thread_replacement_clears_previous_transcript_before_replay(
+             )],
+             blocks_direct_input: false,
+             task_tools_available: false,
++                last_update_plan: None,
+         },
+         session_lifecycle::ThreadAttachPresentation::SessionLineage,
+         /*initial_user_message*/ None,
+@@ -12365,6 +12368,7 @@ async fn refreshed_snapshot_session_persists_resumed_turns() {
+             turns: resumed_turns.clone(),
+             blocks_direct_input: true,
+             task_tools_available: false,
++                last_update_plan: None,
+         },
+         &mut snapshot,
+     )
+diff --git a/codex-rs/tui/src/app/thread_attachment.rs b/codex-rs/tui/src/app/thread_attachment.rs
+index fb091c3..890e5d3 100644
+--- a/codex-rs/tui/src/app/thread_attachment.rs
++++ b/codex-rs/tui/src/app/thread_attachment.rs
+@@ -28,6 +28,7 @@ pub(crate) enum PreparedAttachment {
+         thread: Box<Thread>,
+         cwd: Option<codex_utils_path_uri::PathUri>,
+         read_only: Option<ReadOnlyThread>,
++        last_update_plan: Option<codex_protocol::plan_tool::UpdatePlanArgs>,
+     },
+ }
+ 
+@@ -224,8 +225,8 @@ pub(super) async fn prepare(
+                 error = %resume_err,
+                 "failed to resume live thread for selection; falling back to thread/read"
+             );
+-            let mut thread = app_server
+-                .thread_read(thread_id, /*include_turns*/ false)
++            let (mut thread, last_update_plan) = app_server
++                .thread_read_with_plan(thread_id, /*include_turns*/ true)
+                 .await?;
+             if thread.ephemeral {
+                 return Err(color_eyre::eyre::eyre!(
+@@ -266,6 +267,7 @@ pub(super) async fn prepare(
+             Ok(PreparedAttachment::ReplayOnly {
+                 thread: Box::new(thread),
+                 cwd,
++                last_update_plan,
+                 read_only: if crate::session_start::is_archived_session_error(
+                     &resume_err,
+                     thread_id,
+diff --git a/codex-rs/tui/src/app_server_session/rollout_history.rs b/codex-rs/tui/src/app_server_session/rollout_history.rs
+index ffa5949..e14bcd3 100644
+--- a/codex-rs/tui/src/app_server_session/rollout_history.rs
++++ b/codex-rs/tui/src/app_server_session/rollout_history.rs
+@@ -110,6 +110,7 @@ impl AppServerSession {
+                 turns: thread.turns,
+                 blocks_direct_input: false,
+                 task_tools_available: false,
++                last_update_plan: None,
+             },
+             history_notice,
+         ))
+diff --git a/codex-rs/tui/src/app_server_session.rs b/codex-rs/tui/src/app_server_session.rs
+index a568867..664f4aa 100644
+--- a/codex-rs/tui/src/app_server_session.rs
++++ b/codex-rs/tui/src/app_server_session.rs
+@@ -567,6 +567,7 @@ pub(crate) struct AppServerStartedThread {
+     pub(crate) turns: Vec<Turn>,
+     pub(crate) blocks_direct_input: bool,
+     pub(crate) task_tools_available: bool,
++    pub(crate) last_update_plan: Option<codex_protocol::plan_tool::UpdatePlanArgs>,
+ }
+ 
+ /// Recognize typed server errors without depending on wording or an older server's behavior.
+@@ -1897,6 +1898,16 @@ impl AppServerSession {
+         thread_id: ThreadId,
+         include_turns: bool,
+     ) -> Result<Thread> {
++        self.thread_read_with_plan(thread_id, include_turns)
++            .await
++            .map(|(thread, _)| thread)
++    }
++
++    pub(crate) async fn thread_read_with_plan(
++        &mut self,
++        thread_id: ThreadId,
++        include_turns: bool,
++    ) -> Result<(Thread, Option<codex_protocol::plan_tool::UpdatePlanArgs>)> {
+         let request_id = self.next_request_id();
+         let response = self
+             .request_handle
+@@ -1914,7 +1925,7 @@ impl AppServerSession {
+                 if !include_turns {
+                     self.remember_read_state(thread_id, response.read_state);
+                 }
+-                return Ok(response.thread);
++                return Ok((response.thread, response.last_update_plan));
+             }
+             Err(TypedRequestError::Server { source, .. })
+                 if include_turns
+@@ -1944,7 +1955,7 @@ impl AppServerSession {
+             HistoryHydrationScope::Initial,
+         )
+         .await?;
+-        Ok(response.thread)
++        Ok((response.thread, response.last_update_plan))
+     }
+ 
+     pub(crate) async fn thread_archive(&mut self, thread_id: ThreadId) -> Result<()> {
+@@ -3183,6 +3194,7 @@ async fn started_thread_from_start_response(
+         turns: response.thread.turns,
+         blocks_direct_input,
+         task_tools_available: false,
++        last_update_plan: None,
+     })
+ }
+ 
+@@ -3214,6 +3226,7 @@ async fn started_thread_from_resume_response(
+         turns: response.thread.turns,
+         blocks_direct_input,
+         task_tools_available: false,
++        last_update_plan: response.last_update_plan,
+     })
+ }
+ 
+@@ -3239,6 +3252,7 @@ async fn started_thread_from_fork_response(
+         turns: response.thread.turns,
+         blocks_direct_input,
+         task_tools_available: false,
++        last_update_plan: None,
+     })
+ }
+ 
+@@ -5513,6 +5527,7 @@ mod tests {
+         let read_only_profile = PermissionProfile::read_only();
+         let mut response = ThreadResumeResponse {
+             disabled_plugin_ids: Vec::new(),
++            last_update_plan: None,
+             thread: codex_app_server_protocol::Thread {
+                 originator: None,
+                 environments: Some(vec![codex_app_server_protocol::ThreadEnvironment {
+diff --git a/codex-rs/tui/src/chatwidget/turn_runtime.rs b/codex-rs/tui/src/chatwidget/turn_runtime.rs
+index f9486a7..a74c38f 100644
+--- a/codex-rs/tui/src/chatwidget/turn_runtime.rs
++++ b/codex-rs/tui/src/chatwidget/turn_runtime.rs
+@@ -602,18 +602,23 @@ impl ChatWidget {
+     }
+ 
+     pub(super) fn on_plan_update(&mut self, update: UpdatePlanArgs) {
++        self.restore_plan_update(Some(update.clone()));
+         self.transcript.saw_plan_update_this_turn = true;
+-        let total = update.plan.len();
+-        let completed = update
+-            .plan
+-            .iter()
+-            .filter(|item| match &item.status {
+-                StepStatus::Completed => true,
+-                StepStatus::Pending | StepStatus::InProgress => false,
+-            })
+-            .count();
+-        self.transcript.last_plan_progress = (total > 0).then_some((completed, total));
+-        self.refresh_status_surfaces();
+         self.add_to_history(history_cell::new_plan_update(update));
+     }
++
++    /// Restore the server's latest plan snapshot without replaying it into transcript history.
++    pub(crate) fn restore_plan_update(&mut self, update: Option<UpdatePlanArgs>) {
++        let update = update.filter(|update| !update.plan.is_empty());
++        self.transcript.last_plan_progress = update.as_ref().and_then(|update| {
++            let total = update.plan.len();
++            let completed = update
++                .plan
++                .iter()
++                .filter(|item| matches!(&item.status, StepStatus::Completed))
++                .count();
++            (total > 0).then_some((completed, total))
++        });
++        self.refresh_status_surfaces();
++    }
+ }
+diff --git a/codex-rs/tui/src/history_cell/tests.rs b/codex-rs/tui/src/history_cell/tests.rs
+index 335307a..2d603fb 100644
+--- a/codex-rs/tui/src/history_cell/tests.rs
++++ b/codex-rs/tui/src/history_cell/tests.rs
+@@ -2496,7 +2496,10 @@ fn plan_update_with_note_and_wrapping_snapshot() {
+                     step: "Add tests for transient failure scenarios and surfacing to the UI".into(),
+                     status: StepStatus::Pending,
+                 },
+-                PlanItemArg { step: "Document the retry behavior".into(), status: StepStatus::Pending },
++                PlanItemArg {
++                    step: "Document the retry behavior".into(),
++                    status: StepStatus::Pending,
++                },
+             ],
+         };
+ 
+@@ -2520,10 +2523,12 @@ fn plan_update_without_note_snapshot() {
+             PlanItemArg {
+                 step: "Define error taxonomy".into(),
+                 status: StepStatus::InProgress,
++
+             },
+             PlanItemArg {
+                 step: "Implement mapping to user messages".into(),
+                 status: StepStatus::Pending,
++
+             },
+         ],
+     };
+@@ -2545,6 +2550,7 @@ fn plan_update_does_not_split_url_like_tokens_in_note_or_step() {
+         plan: vec![PlanItemArg {
+             step: format!("Validate callbacks under {step_url} before rollout."),
+             status: StepStatus::InProgress,
++
+         }],
+     };
+ 

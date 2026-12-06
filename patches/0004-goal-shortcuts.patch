@@ -1,0 +1,337 @@
+diff --git a/codex-rs/tui/src/bottom_pane/chat_composer/sparkle.rs b/codex-rs/tui/src/bottom_pane/chat_composer/sparkle.rs
+index 9734c3e..2d9de1f 100644
+--- a/codex-rs/tui/src/bottom_pane/chat_composer/sparkle.rs
++++ b/codex-rs/tui/src/bottom_pane/chat_composer/sparkle.rs
+@@ -251,7 +251,9 @@ impl ChatComposer {
+             InputResult::Submitted { .. }
+             | InputResult::Queued { .. }
+             | InputResult::ParentOwnedInputBlocked => self.dismiss_sparkle(),
+-            InputResult::CommandWithArgs(_, _, _) | InputResult::None => {
++            InputResult::CommandWithArgs(_, _, _)
++            | InputResult::GoalShortcut(_, _)
++            | InputResult::None => {
+                 if self.history_search.is_none() && self.draft.textarea.vim_query().is_none() {
+                     let draft = self.current_text();
+                     if before.is_some_and(|before| {
+diff --git a/codex-rs/tui/src/bottom_pane/chat_composer.rs b/codex-rs/tui/src/bottom_pane/chat_composer.rs
+index 89005ae..ee7a97f 100644
+--- a/codex-rs/tui/src/bottom_pane/chat_composer.rs
++++ b/codex-rs/tui/src/bottom_pane/chat_composer.rs
+@@ -399,6 +399,7 @@ use super::prompt_args::parse_slash_name;
+ use super::prompt_args::slash_args_elements;
+ use super::skill_popup::MentionItem;
+ use super::skill_popup::SkillPopup;
++use super::slash_commands::GoalShortcutAction;
+ use super::slash_commands::ServiceTierCommand;
+ use super::slash_commands::SlashCommandItem;
+ use super::voice_strip::VoiceStrip;
+@@ -530,6 +531,8 @@ pub enum InputResult {
+     /// command-history entry still represents the original command invocation that should be
+     /// committed only if dispatch accepts it.
+     CommandWithArgs(SlashCommand, String, Vec<TextElement>),
++    /// A hidden goal shortcut and whether unsupported arguments were supplied.
++    GoalShortcut(GoalShortcutAction, bool),
+     /// Agent-directed input was attempted while viewing a parent-owned spawned child thread.
+     ParentOwnedInputBlocked,
+     None,
+@@ -3324,6 +3327,7 @@ impl ChatComposer {
+                 | InputResult::Command(_)
+                 | InputResult::ServiceTierCommand(_)
+                 | InputResult::CommandWithArgs(_, _, _)
++                | InputResult::GoalShortcut(..)
+         ) {
+             self.edit_history = EditHistory::default();
+             if self.config.reset_vim_on_submission {
+@@ -3501,6 +3505,13 @@ impl ChatComposer {
+             return Some(InputResult::None);
+         }
+         self.stage_slash_command_history(&command);
++        if let Some((name, _, _)) = parse_slash_name(self.draft.textarea.text())
++            && let Some(action) = super::slash_commands::goal_shortcut_action(name)
++        {
++            self.draft.textarea.set_text_clearing_elements("");
++            self.draft.is_bash_mode = false;
++            return Some(InputResult::GoalShortcut(action, false));
++        }
+         if !matches!(command, SlashCommandItem::Builtin(cmd) if cmd.requires_dispatch_validation())
+         {
+             self.draft.textarea.set_text_clearing_elements("");
+@@ -3526,6 +3537,12 @@ impl ChatComposer {
+ 
+         self.stage_slash_command_history(&command);
+ 
++        if let Some((name, rest, _)) = parse_slash_name(&text)
++            && let Some(action) = super::slash_commands::goal_shortcut_action(name)
++        {
++            return Some(InputResult::GoalShortcut(action, !rest.trim().is_empty()));
++        }
++
+         let mut args_elements = slash_args_elements(
+             inline_command.rest,
+             inline_command.rest_offset,
+diff --git a/codex-rs/tui/src/bottom_pane/slash_commands.rs b/codex-rs/tui/src/bottom_pane/slash_commands.rs
+index e32be33..2313ce3 100644
+--- a/codex-rs/tui/src/bottom_pane/slash_commands.rs
++++ b/codex-rs/tui/src/bottom_pane/slash_commands.rs
+@@ -21,6 +21,36 @@ pub(crate) enum SlashCommandItem {
+     ServiceTier(ServiceTierCommand),
+ }
+ 
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++pub(crate) enum GoalShortcutAction {
++    Clear,
++    Resume,
++}
++
++impl GoalShortcutAction {
++    pub(crate) fn shortcut(self) -> &'static str {
++        match self {
++            Self::Clear => "gc",
++            Self::Resume => "gr",
++        }
++    }
++
++    pub(crate) fn goal_control(self) -> &'static str {
++        match self {
++            Self::Clear => "clear",
++            Self::Resume => "resume",
++        }
++    }
++}
++
++pub(crate) fn goal_shortcut_action(name: &str) -> Option<GoalShortcutAction> {
++    match name {
++        "gc" => Some(GoalShortcutAction::Clear),
++        "gr" => Some(GoalShortcutAction::Resume),
++        _ => None,
++    }
++}
++
+ impl SlashCommandItem {
+     pub(crate) fn command(&self) -> &str {
+         match self {
+@@ -111,11 +141,14 @@ pub(crate) fn commands_for_popup(
+ /// command lookup so a typed command can produce a specific unavailable message while the popup
+ /// still hides it.
+ pub(crate) fn find_builtin_command(name: &str, flags: BuiltinCommandFlags) -> Option<SlashCommand> {
+-    let cmd = SlashCommand::from_str(name).ok().or_else(|| {
+-        let repeated_os = name.strip_prefix('g')?.strip_suffix("al")?;
+-        (!repeated_os.is_empty() && repeated_os.bytes().all(|byte| byte == b'o'))
+-            .then_some(SlashCommand::Goal)
+-    })?;
++    let cmd = goal_shortcut_action(name)
++        .map(|_| SlashCommand::Goal)
++        .or_else(|| SlashCommand::from_str(name).ok())
++        .or_else(|| {
++            let repeated_os = name.strip_prefix('g')?.strip_suffix("al")?;
++            (!repeated_os.is_empty() && repeated_os.bytes().all(|byte| byte == b'o'))
++                .then_some(SlashCommand::Goal)
++        })?;
+     builtins_for_input(BuiltinCommandFlags {
+         token_activity_command_enabled: true,
+         daybreak_command_description: Some(""),
+@@ -231,6 +264,24 @@ mod tests {
+         );
+     }
+ 
++    #[test]
++    fn goal_shortcuts_resolve_to_goal_without_appearing_in_command_list() {
++        let flags = all_enabled_flags();
++        assert_eq!(find_builtin_command("gc", flags), Some(SlashCommand::Goal));
++        assert_eq!(find_builtin_command("gr", flags), Some(SlashCommand::Goal));
++        assert_eq!(goal_shortcut_action("gc"), Some(GoalShortcutAction::Clear));
++        assert_eq!(goal_shortcut_action("gr"), Some(GoalShortcutAction::Resume));
++        assert_eq!(goal_shortcut_action("GC"), None);
++
++        let commands = commands_for_input(flags, &[]);
++        assert!(commands.contains(&SlashCommandItem::Builtin(SlashCommand::Goal)));
++        assert!(
++            commands
++                .iter()
++                .all(|command| command.command() != "gc" && command.command() != "gr")
++        );
++    }
++
+     #[test]
+     fn stop_command_resolves_for_dispatch() {
+         assert_eq!(
+diff --git a/codex-rs/tui/src/chatwidget/goal_status.rs b/codex-rs/tui/src/chatwidget/goal_status.rs
+index e64c5be..41ff71e 100644
+--- a/codex-rs/tui/src/chatwidget/goal_status.rs
++++ b/codex-rs/tui/src/chatwidget/goal_status.rs
+@@ -23,6 +23,10 @@ impl GoalStatusState {
+         self.goal.status == AppThreadGoalStatus::Active
+     }
+ 
++    pub(super) fn goal(&self) -> &AppThreadGoal {
++        &self.goal
++    }
++
+     pub(super) fn indicator(
+         &self,
+         now: Instant,
+diff --git a/codex-rs/tui/src/chatwidget/input_flow.rs b/codex-rs/tui/src/chatwidget/input_flow.rs
+index 06e9b38..a06544e 100644
+--- a/codex-rs/tui/src/chatwidget/input_flow.rs
++++ b/codex-rs/tui/src/chatwidget/input_flow.rs
+@@ -39,7 +39,8 @@ impl ChatWidget {
+             ) => false,
+             InputResult::Command(_)
+             | InputResult::ServiceTierCommand(_)
+-            | InputResult::CommandWithArgs(..) => true,
++            | InputResult::CommandWithArgs(..)
++            | InputResult::GoalShortcut(..) => true,
+             InputResult::Submitted { .. }
+             | InputResult::Queued { .. }
+             | InputResult::ParentOwnedInputBlocked
+@@ -115,6 +116,9 @@ impl ChatWidget {
+             InputResult::CommandWithArgs(cmd, args, text_elements) => {
+                 self.handle_slash_command_with_args_dispatch(cmd, args, text_elements);
+             }
++            InputResult::GoalShortcut(action, has_arguments) => {
++                self.handle_goal_shortcut_dispatch(action, has_arguments);
++            }
+             InputResult::ParentOwnedInputBlocked => {
+                 self.add_error_message(PARENT_OWNED_INPUT_MESSAGE.to_string());
+             }
+diff --git a/codex-rs/tui/src/chatwidget/slash_dispatch.rs b/codex-rs/tui/src/chatwidget/slash_dispatch.rs
+index 0f4d135..f2df7a5 100644
+--- a/codex-rs/tui/src/chatwidget/slash_dispatch.rs
++++ b/codex-rs/tui/src/chatwidget/slash_dispatch.rs
+@@ -12,6 +12,7 @@ use crate::app_event::ThreadGoalSetMode;
+ use crate::bottom_pane::prompt_args::parse_slash_name;
+ use crate::bottom_pane::prompt_args::slash_args_elements;
+ use crate::bottom_pane::slash_commands::BuiltinCommandFlags;
++use crate::bottom_pane::slash_commands::GoalShortcutAction;
+ use crate::bottom_pane::slash_commands::ServiceTierCommand;
+ use crate::bottom_pane::slash_commands::SlashCommandItem;
+ use crate::bottom_pane::slash_commands::find_slash_command;
+@@ -162,6 +163,24 @@ impl ChatWidget {
+             .map(|profile| profile.id)
+     }
+ 
++    pub(super) fn handle_goal_shortcut_dispatch(
++        &mut self,
++        action: GoalShortcutAction,
++        has_arguments: bool,
++    ) {
++        if has_arguments {
++            self.clear_live_goal_submission();
++            self.add_info_message(format!("Usage: /{}", action.shortcut()), None);
++            self.bottom_pane.record_pending_slash_command_history();
++            return;
++        }
++        self.handle_slash_command_with_args_dispatch(
++            SlashCommand::Goal,
++            action.goal_control().to_string(),
++            Vec::new(),
++        );
++    }
++
+     fn apply_plan_slash_command(&mut self) -> bool {
+         if !self.collaboration_modes_enabled() {
+             self.add_info_message(
+@@ -1261,6 +1280,26 @@ impl ChatWidget {
+             return QueueDrain::Continue;
+         };
+ 
++        if let Some(action) = crate::bottom_pane::slash_commands::goal_shortcut_action(name) {
++            if !rest.trim().is_empty() {
++                self.add_info_message(format!("Usage: /{}", action.shortcut()), None);
++                return QueueDrain::Continue;
++            }
++            self.dispatch_prepared_command_with_args(
++                SlashCommand::Goal,
++                PreparedSlashCommandArgs {
++                    args: action.goal_control().to_string(),
++                    text_elements: Vec::new(),
++                    pending_pastes,
++                    local_images,
++                    remote_image_urls,
++                    mention_bindings,
++                    source: SlashCommandDispatchSource::Queued,
++                },
++            );
++            return self.queued_command_drain_result(SlashCommand::Goal);
++        }
++
+         if rest.is_empty() {
+             return match command {
+                 SlashCommandItem::Builtin(cmd) => {
+diff --git a/codex-rs/tui/src/chatwidget/tests/slash_commands.rs b/codex-rs/tui/src/chatwidget/tests/slash_commands.rs
+index d2fa5ad..29f1bfd 100644
+--- a/codex-rs/tui/src/chatwidget/tests/slash_commands.rs
++++ b/codex-rs/tui/src/chatwidget/tests/slash_commands.rs
+@@ -965,6 +965,58 @@ async fn goal_control_slash_commands_emit_goal_events() {
+     }
+ }
+ 
++#[tokio::test]
++async fn hidden_goal_shortcuts_emit_the_matching_goal_events() {
++    for (command, expected_status) in [("/gc", None), ("/gr", Some(AppThreadGoalStatus::Active))] {
++        let (mut chat, mut rx, _op_rx) = make_chatwidget_manual(/*model_override*/ None).await;
++        chat.set_feature_enabled(Feature::Goals, /*enabled*/ true);
++        let thread_id = ThreadId::new();
++        chat.thread_id = Some(thread_id);
++        submit_composer_text(&mut chat, command);
++
++        assert_matches!(rx.try_recv(), Ok(AppEvent::FollowTranscript));
++        match expected_status {
++            Some(status) => assert_matches!(
++                rx.try_recv(),
++                Ok(AppEvent::SetThreadGoalStatus {
++                    thread_id: actual_thread_id,
++                    status: actual_status,
++                }) if actual_thread_id == thread_id && actual_status == status
++            ),
++            None => assert_matches!(
++                rx.try_recv(),
++                Ok(AppEvent::ClearThreadGoal { thread_id: actual_thread_id })
++                    if actual_thread_id == thread_id
++            ),
++        }
++    }
++}
++
++#[tokio::test]
++async fn hidden_goal_shortcuts_reject_arguments_with_short_usage() {
++    for command in ["/gc extra", "/gr extra"] {
++        let (mut chat, mut rx, _op_rx) = make_chatwidget_manual(/*model_override*/ None).await;
++        chat.set_feature_enabled(Feature::Goals, /*enabled*/ true);
++
++        submit_composer_text(&mut chat, command);
++
++        let cells = drain_insert_history(&mut rx);
++        assert_eq!(
++            cells.len(),
++            1,
++            "expected shortcut usage message for {command}"
++        );
++        let alias = command
++            .split_whitespace()
++            .next()
++            .expect("command has alias");
++        assert_eq!(
++            lines_to_single_string(&cells[0]),
++            format!("• Usage: {alias}")
++        );
++    }
++}
++
+ #[tokio::test]
+ async fn goal_control_slash_command_without_thread_shows_full_usage() {
+     let (mut chat, mut rx, _op_rx) = make_chatwidget_manual(/*model_override*/ None).await;
+diff --git a/codex-rs/tui/src/startup_recovery.rs b/codex-rs/tui/src/startup_recovery.rs
+index b12b831..4c18b2d 100644
+--- a/codex-rs/tui/src/startup_recovery.rs
++++ b/codex-rs/tui/src/startup_recovery.rs
+@@ -82,7 +82,8 @@ pub(crate) fn submitted(result: &InputResult) {
+         | InputResult::ParentOwnedInputBlocked
+         | InputResult::Command(_)
+         | InputResult::ServiceTierCommand(_)
+-        | InputResult::CommandWithArgs(..) => return,
++        | InputResult::CommandWithArgs(..)
++        | InputResult::GoalShortcut(..) => return,
+     };
+     let _ = DRAFT.try_with(|draft| {
+         if let Some(draft) = draft.borrow_mut().as_mut()

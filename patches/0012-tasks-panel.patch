@@ -1,0 +1,1576 @@
+diff --git a/codex-rs/config/src/tui_keymap.rs b/codex-rs/config/src/tui_keymap.rs
+index 7c63128..bdc3d03 100644
+--- a/codex-rs/config/src/tui_keymap.rs
++++ b/codex-rs/config/src/tui_keymap.rs
+@@ -175,6 +175,8 @@ pub struct TuiGlobalKeymap {
+     pub open_agents: Option<KeybindingsSpec>,
+     /// Open the transcript overlay.
+     pub open_transcript: Option<KeybindingsSpec>,
++    /// Toggle the current conversation's task list.
++    pub toggle_tasks: Option<KeybindingsSpec>,
+     /// Find text in the full transcript.
+     pub find_transcript: Option<KeybindingsSpec>,
+     /// Enter keyboard selection mode for the transcript.
+diff --git a/codex-rs/skills/src/assets/samples/create-statusline/references/statusline.d.ts b/codex-rs/skills/src/assets/samples/create-statusline/references/statusline.d.ts
+index 2351dda..6fdf70f 100644
+--- a/codex-rs/skills/src/assets/samples/create-statusline/references/statusline.d.ts
++++ b/codex-rs/skills/src/assets/samples/create-statusline/references/statusline.d.ts
+@@ -6,7 +6,7 @@ export type AccountWorkspace = { headline: string, };
+ 
+ export type Agent = { state: RunState, };
+ 
+-export type App = { cli_version: string, display_mode: DisplayMode, width?: number, };
++export type App = { cli_version: string, statusline_actions: string[], display_mode: DisplayMode, width?: number, };
+ 
+ export type Approval = { policy: ApprovalPolicy, reviewer: ApprovalReviewer, };
+ 
+@@ -47,7 +47,9 @@ export type DirectedBox = { "direction": "row" } & RowProps | { "direction": "co
+ 
+ export type DisplayMode = "standard" | "raw";
+ 
+-export type Element = { "type": "text", props?: TextProps, children: Array<Element | null>, } | { "type": "link", props: LinkProps, children: Array<Element | null>, } | { "type": "row", props: RowProps, children: Array<Element | null>, } | { "type": "list", props?: ListProps, children: Array<Element>, } | { "type": "list-item", children: Array<Element | null>, } | { "type": "spacer", children?: [], } | { "type": "icon" } & IconNode | { "type": "badge", props?: BadgeProps, children: BadgeChildren, } | { "type": "box", props: BoxProps, children: Array<Element | null>, } | { "type": "col", props: ColProps, children: Array<Element | null>, } | { "type": "bold", children: Array<Element | null>, } | { "type": "italic", children: Array<Element | null>, } | { "type": "underline", children: Array<Element | null>, } | { "type": "code", children: Array<Element | null>, } | string;
++export type Element = { "type": "text", props?: TextProps, children: Array<Element | null>, } | { "type": "link", props: LinkProps, children: Array<Element | null>, } | { "type": "action", props: ActionProps, children: Array<Element | null>, } | { "type": "row", props: RowProps, children: Array<Element | null>, } | { "type": "list", props?: ListProps, children: Array<Element>, } | { "type": "list-item", children: Array<Element | null>, } | { "type": "spacer", children?: [], } | { "type": "icon" } & IconNode | { "type": "badge", props?: BadgeProps, children: BadgeChildren, } | { "type": "box", props: BoxProps, children: Array<Element | null>, } | { "type": "col", props: ColProps, children: Array<Element | null>, } | { "type": "bold", children: Array<Element | null>, } | { "type": "italic", children: Array<Element | null>, } | { "type": "underline", children: Array<Element | null>, } | { "type": "code", children: Array<Element | null>, } | string;
++export type ActionProps = { action: UiAction, };
++export type UiAction = "toggle_tasks";
+ 
+ export type FileSystem = { "type": "restricted" } | { "type": "unrestricted" };
+ 
+diff --git a/codex-rs/tui/src/app/input.rs b/codex-rs/tui/src/app/input.rs
+index df22f70..f8f9993 100644
+--- a/codex-rs/tui/src/app/input.rs
++++ b/codex-rs/tui/src/app/input.rs
+@@ -764,6 +764,14 @@ impl App {
+             return;
+         }
+ 
++        if app_keymap_shortcuts_available
++            && self.keymap.app.toggle_tasks.is_pressed(key_event)
++            && self.chat_widget.no_modal_or_popup_active()
++        {
++            self.chat_widget.toggle_tasks();
++            return;
++        }
++
+         let find_transcript = self.keymap.app.find_transcript.is_pressed(key_event);
+         let select_transcript = self.keymap.app.select_transcript.is_pressed(key_event);
+         if app_keymap_shortcuts_available
+diff --git a/codex-rs/tui/src/app/owned_transcript.rs b/codex-rs/tui/src/app/owned_transcript.rs
+index 88453e3..65e8a95 100644
+--- a/codex-rs/tui/src/app/owned_transcript.rs
++++ b/codex-rs/tui/src/app/owned_transcript.rs
+@@ -1346,6 +1346,13 @@ impl App {
+             return Ok(false);
+         }
+         if let TuiEvent::Mouse(mouse) = event {
++            if is_vertical_wheel
++                && self.chat_widget.no_modal_or_popup_active()
++                && self.chat_widget.scroll_tasks_mouse(*mouse)
++            {
++                tui.frame_requester().schedule_frame();
++                return Ok(true);
++            }
+             let composer_ready = self.chat_widget.prepare_composer_mouse(*mouse);
+             // Apply wheel bursts against painted geometry and schedule their accumulated movement.
+             let wheel_ready = is_vertical_wheel && {
+diff --git a/codex-rs/tui/src/app.rs b/codex-rs/tui/src/app.rs
+index 257640a..87c4dc0 100644
+--- a/codex-rs/tui/src/app.rs
++++ b/codex-rs/tui/src/app.rs
+@@ -986,6 +986,21 @@ impl App {
+             self.open_url_in_browser(url);
+             return Ok(AppRunControl::Continue);
+         }
++        if let TuiEvent::Mouse(mouse) = &event
++            && mouse.kind == MouseEventKind::Down(MouseButton::Left)
++            && mouse.modifiers.is_empty()
++            && tui.is_owned_screen()
++            && self.overlay.is_none()
++            && self.chat_widget.no_modal_or_popup_active()
++            && !self.chat_widget.is_external_writer_view()
++            && self
++                .chat_widget
++                .status_line_action_at((mouse.column, mouse.row).into())
++                == Some("toggle_tasks")
++        {
++            self.chat_widget.toggle_tasks();
++            return Ok(AppRunControl::Continue);
++        }
+         if self.guard_pending_paste_submission(tui, &event) {
+             return Ok(AppRunControl::Continue);
+         }
+diff --git a/codex-rs/tui/src/bottom_pane/chat_composer/composer_layout.rs b/codex-rs/tui/src/bottom_pane/chat_composer/composer_layout.rs
+index 624858f..b10600e 100644
+--- a/codex-rs/tui/src/bottom_pane/chat_composer/composer_layout.rs
++++ b/codex-rs/tui/src/bottom_pane/chat_composer/composer_layout.rs
+@@ -8,6 +8,14 @@ use crate::tui::FrameRequester;
+ use ratatui::buffer::Buffer;
+ use ratatui::layout::Rect;
+ use ratatui::layout::Size;
++use ratatui::style::Color;
++use ratatui::style::Modifier;
++use ratatui::style::Style;
++use ratatui::text::Line;
++use ratatui::text::Span;
++use ratatui::widgets::Paragraph;
++use ratatui::widgets::Widget;
++use ratatui::widgets::Wrap;
+ 
+ struct ComposerRows {
+     input: u16,
+@@ -101,6 +109,103 @@ impl ChatComposer {
+     }
+ }
+ 
++pub(super) fn render_tasks_panel(
++    area: Rect,
++    buf: &mut Buffer,
++    tasks: &codex_protocol::plan_tool::UpdatePlanArgs,
++    hint: Option<crate::key_hint::ShortcutHint>,
++    scroll_offset: u16,
++    now: chrono::DateTime<chrono::Local>,
++) -> u16 {
++    if area.is_empty() {
++        return 0;
++    }
++    let total = tasks.plan.len();
++    let completed = tasks
++        .plan
++        .iter()
++        .filter(|task| {
++            matches!(
++                &task.status,
++                codex_protocol::plan_tool::StepStatus::Completed
++            )
++        })
++        .count();
++    let mut header = vec![Span::styled(
++        format!("Tasks {completed}/{total}"),
++        Style::default().add_modifier(Modifier::BOLD),
++    )];
++    if let Some(hint) = hint {
++        let label = hint.display_label();
++        let occupied = crate::width::display_width(&format!("Tasks {completed}/{total}"))
++            + crate::width::display_width(&label);
++        let content_width = usize::from(area.width.saturating_sub(4));
++        let gap = content_width.saturating_sub(occupied);
++        if gap > 0 {
++            header.push(Span::raw(" ".repeat(gap)));
++        }
++        header.push(Span::styled(
++            label,
++            Style::default().add_modifier(Modifier::DIM),
++        ));
++    }
++    let block =
++        ratatui::widgets::Block::bordered().padding(ratatui::widgets::Padding::horizontal(1));
++    let inner = block.inner(area);
++    block.render(area, buf);
++    if inner.is_empty() {
++        return 0;
++    }
++    Paragraph::new(Line::from(header)).render(Rect { height: 1, ..inner }, buf);
++    let body = Rect {
++        y: inner.y.saturating_add(1),
++        height: inner.height.saturating_sub(1),
++        ..inner
++    };
++    if body.is_empty() {
++        return 0;
++    }
++    let paragraph = Paragraph::new(task_lines(tasks, now)).wrap(Wrap { trim: false });
++    let content_rows = paragraph.line_count(body.width);
++    let max_scroll = content_rows
++        .saturating_sub(usize::from(body.height))
++        .min(usize::from(u16::MAX)) as u16;
++    paragraph
++        .scroll((scroll_offset.min(max_scroll), 0))
++        .render(body, buf);
++    max_scroll
++}
++
++fn task_lines(
++    tasks: &codex_protocol::plan_tool::UpdatePlanArgs,
++    now: chrono::DateTime<chrono::Local>,
++) -> Vec<Line<'static>> {
++    let mut lines = Vec::new();
++    for task in &tasks.plan {
++        let (marker, style) = match &task.status {
++            codex_protocol::plan_tool::StepStatus::Completed => {
++                ("✓", Style::default().fg(Color::Green))
++            }
++            codex_protocol::plan_tool::StepStatus::InProgress => {
++                ("›", Style::default().fg(Color::Yellow))
++            }
++            codex_protocol::plan_tool::StepStatus::Pending => {
++                ("○", Style::default().add_modifier(Modifier::DIM))
++            }
++        };
++        lines.push(Line::from(vec![
++            Span::styled(format!("{marker} "), style),
++            Span::raw(task.step.clone()),
++        ]));
++        if task.status == codex_protocol::plan_tool::StepStatus::InProgress
++            && let Some(progress) = &task.progress
++        {
++            lines.extend(super::tasks_progress::progress_lines(progress, now));
++        }
++    }
++    lines
++}
++
+ impl ChatComposer {
+     pub(super) fn layout_with_options(
+         &self,
+@@ -143,6 +248,14 @@ impl ChatComposer {
+             popup.y = area.y;
+             composer.y = popup.bottom();
+             (composer, popup, footer)
++        } else if options.tasks.is_some() && !shortcuts_above {
++            let [tasks, composer, footer] = Layout::vertical([
++                Constraint::Max(above_input),
++                Constraint::Min(3 + voice_rows),
++                Constraint::Length(footer_hint_height),
++            ])
++            .areas(area);
++            (composer, tasks, footer)
+         } else {
+             let [composer, popup] = Layout::vertical([
+                 Constraint::Min(3 + voice_rows),
+@@ -275,10 +388,21 @@ impl ChatComposer {
+         .fold(0, u16::saturating_add);
+         let above_input = if self.shortcuts_above_composer(options) {
+             footer_height(&self.hint_footer_props(), width)
+-        } else if options.command_popup_placement == CommandPopupPlacement::AboveComposer {
++        } else if options.command_popup_placement == CommandPopupPlacement::AboveComposer
++            && self.popups.active.is_above_composer()
++        {
+             self.popups
+                 .active
+                 .required_height(width, /*footer_total_height*/ 0)
++        } else if options.tasks.is_some() && !self.popups.active.is_above_composer() {
++            options.tasks.map_or(0, |tasks| {
++                let content_width = width.saturating_sub(4).max(1);
++                let now = options.tasks_now.unwrap_or_else(chrono::Local::now);
++                let rows = Paragraph::new(task_lines(tasks, now))
++                    .wrap(Wrap { trim: false })
++                    .line_count(content_width);
++                rows.saturating_add(3).min(usize::from(u16::MAX)) as u16
++            })
+         } else {
+             0
+         };
+diff --git a/codex-rs/tui/src/bottom_pane/chat_composer/footer_state.rs b/codex-rs/tui/src/bottom_pane/chat_composer/footer_state.rs
+index 7fe7fc2..fa9cb4d 100644
+--- a/codex-rs/tui/src/bottom_pane/chat_composer/footer_state.rs
++++ b/codex-rs/tui/src/bottom_pane/chat_composer/footer_state.rs
+@@ -98,6 +98,10 @@ pub(crate) struct ComposerRenderOptions<'a> {
+     pub(crate) unfocused: bool,
+     pub(crate) command_popup_placement: CommandPopupPlacement,
+     pub(crate) footer: Option<&'a TranscriptFooter>,
++    /// Full update_plan snapshot shown above the composer while the task list is expanded.
++    pub(crate) tasks: Option<&'a codex_protocol::plan_tool::UpdatePlanArgs>,
++    /// Clock shared by task panel measurement and painting.
++    pub(crate) tasks_now: Option<chrono::DateTime<chrono::Local>>,
+ }
+ 
+ impl super::ChatComposer {
+@@ -136,6 +140,7 @@ impl super::ChatComposer {
+                 external_editor: self.footer.external_editor_key,
+                 edit_previous: Some(key_hint::plain(KeyCode::Esc).into()),
+                 show_transcript: self.footer.show_transcript_key,
++                toggle_tasks: self.footer.toggle_tasks_key,
+                 find_transcript: self.footer.find_transcript_key,
+                 focus_activity: self.footer.focus_activity_key,
+                 history_search: self.footer.history_search_key,
+@@ -422,11 +427,15 @@ pub(super) struct FooterState {
+     pub(super) status_line_value: Option<StatusLine>,
+     pub(super) labeled_status_line: std::cell::RefCell<Option<StatusLine>>,
+     pub(super) status_line_area: std::cell::Cell<Rect>,
++    pub(super) tasks_panel_area: std::cell::Cell<Rect>,
++    pub(super) tasks_scroll_offset: std::cell::Cell<u16>,
++    pub(super) tasks_scroll_max: std::cell::Cell<u16>,
+     pub(super) status_line_enabled: bool,
+     pub(super) side_conversation_context_label: Option<String>,
+     pub(super) active_agent_label: Option<String>,
+     pub(super) external_editor_key: Option<ShortcutHint>,
+     pub(super) show_transcript_key: Option<ShortcutHint>,
++    pub(super) toggle_tasks_key: Option<ShortcutHint>,
+     pub(super) show_warnings_key: Option<ShortcutHint>,
+     pub(super) warning_notice_area: std::cell::Cell<Option<Rect>>,
+     pub(super) selection_revision: std::cell::Cell<(usize, bool)>,
+diff --git a/codex-rs/tui/src/bottom_pane/chat_composer/mouse.rs b/codex-rs/tui/src/bottom_pane/chat_composer/mouse.rs
+index e706fec..ee34b45 100644
+--- a/codex-rs/tui/src/bottom_pane/chat_composer/mouse.rs
++++ b/codex-rs/tui/src/bottom_pane/chat_composer/mouse.rs
+@@ -3,7 +3,8 @@
+ //! Double/triple clicks select words/logical lines using the transcript's shared gesture rules.
+ //! Selection release follows the transcript/footer copy policy while keeping editable text selected.
+ //! Explicit copy preserves the draft and cursor, and clears after confirmed delivery.
+-//! Wheel browsing uses the current viewport without changing popup or selection ownership.
++//! Wheel input scrolls the task list only inside its painted panel; other wheel input retains
++//! transcript/composer ownership without changing popup or selection state.
+ 
+ use super::*;
+ use crate::clipboard_copy::CopyStatus;
+@@ -23,6 +24,19 @@ pub(crate) enum ClipboardPasteTarget {
+ }
+ 
+ impl ChatComposer {
++    pub(crate) fn scroll_tasks_mouse(&self, event: MouseEvent) -> bool {
++        let area = self.footer.tasks_panel_area.get();
++        let Some(rows) = crate::bottom_pane::wheel_rows_in(event, area) else {
++            return false;
++        };
++        let offset = self.footer.tasks_scroll_offset.get();
++        let next = offset
++            .saturating_add_signed(rows)
++            .min(self.footer.tasks_scroll_max.get());
++        self.footer.tasks_scroll_offset.set(next);
++        true
++    }
++
+     pub(crate) fn clipboard_paste_target(
+         &self,
+         shortcut: Option<KeyCode>,
+diff --git a/codex-rs/tui/src/bottom_pane/chat_composer/mouse_tests.rs b/codex-rs/tui/src/bottom_pane/chat_composer/mouse_tests.rs
+index 8207ecc..e23ebc6 100644
+--- a/codex-rs/tui/src/bottom_pane/chat_composer/mouse_tests.rs
++++ b/codex-rs/tui/src/bottom_pane/chat_composer/mouse_tests.rs
+@@ -20,6 +20,60 @@ fn mouse(composer: &mut ChatComposer, area: Rect, kind: MouseEventKind, column:
+     assert!(composer.handle_mouse(event));
+ }
+ 
++#[test]
++fn task_panel_wheel_scrolls_only_inside_panel_and_keeps_header_fixed() {
++    let (composer, _rx) = new_test_composer();
++    let plan = codex_protocol::plan_tool::UpdatePlanArgs {
++        explanation: None,
++        plan: (0..12)
++            .map(|index| codex_protocol::plan_tool::PlanItemArg {
++                step: format!("Task {index} with a long description that wraps across rows"),
++                status: if index == 0 {
++                    codex_protocol::plan_tool::StepStatus::InProgress
++                } else {
++                    codex_protocol::plan_tool::StepStatus::Pending
++                },
++
++                progress: None,
++            })
++            .collect(),
++    };
++    let area = Rect::new(0, 0, 48, 18);
++    let options = ComposerRenderOptions {
++        tasks: Some(&plan),
++        ..ComposerRenderOptions::default()
++    };
++    let mut before = Buffer::empty(area);
++    composer.render_with_options(area, &mut before, None, options);
++    let panel = composer.footer.tasks_panel_area.get();
++    assert!(panel.height > 4);
++    assert!(composer.footer.tasks_scroll_max.get() > 0);
++    let header_y = panel.y + 1;
++    let header_before = (panel.x..panel.right())
++        .map(|x| before[(x, header_y)].symbol())
++        .collect::<String>();
++
++    let inside = MouseEvent {
++        kind: MouseEventKind::ScrollDown,
++        column: panel.x,
++        row: header_y,
++        modifiers: KeyModifiers::NONE,
++    };
++    assert!(composer.scroll_tasks_mouse(inside));
++    assert_eq!(composer.footer.tasks_scroll_offset.get(), 3);
++
++    let mut after = Buffer::empty(area);
++    composer.render_with_options(area, &mut after, None, options);
++    let header_after = (panel.x..panel.right())
++        .map(|x| after[(x, header_y)].symbol())
++        .collect::<String>();
++    assert_eq!(header_after, header_before);
++    assert!(!composer.scroll_tasks_mouse(MouseEvent {
++        column: panel.right(),
++        ..inside
++    }));
++}
++
+ #[test]
+ fn composer_mouse_edits_flush_typing_and_reconcile_placeholders() {
+     let (mut composer, _rx) = new_test_composer();
+diff --git a/codex-rs/tui/src/bottom_pane/chat_composer/status_surface.rs b/codex-rs/tui/src/bottom_pane/chat_composer/status_surface.rs
+index 1f11189..a3a443d 100644
+--- a/codex-rs/tui/src/bottom_pane/chat_composer/status_surface.rs
++++ b/codex-rs/tui/src/bottom_pane/chat_composer/status_surface.rs
+@@ -15,6 +15,17 @@ impl ChatComposer {
+         self.footer.status_line_value.as_ref()
+     }
+ 
++    pub(crate) fn status_line_action_at(
++        &self,
++        point: ratatui::layout::Position,
++    ) -> Option<&'static str> {
++        let area = self.footer.status_line_area.get();
++        self.footer
++            .status_line_value
++            .as_ref()?
++            .action_at(area, point)
++    }
++
+     pub(super) fn mode_indicator_line(&self, show_cycle_hint: bool) -> Option<Line<'static>> {
+         let mut spans: Vec<Span<'static>> = Vec::new();
+         if let Some(vim_mode) = self.vim_mode_indicator_span() {
+diff --git a/codex-rs/tui/src/bottom_pane/chat_composer/tasks_progress.rs b/codex-rs/tui/src/bottom_pane/chat_composer/tasks_progress.rs
+new file mode 100644
+index 0000000..0862cce
+--- /dev/null
++++ b/codex-rs/tui/src/bottom_pane/chat_composer/tasks_progress.rs
+@@ -0,0 +1,232 @@
++use chrono::DateTime;
++use chrono::Local;
++use codex_protocol::plan_tool::PlanProgress;
++use ratatui::style::Stylize;
++use ratatui::text::Line;
++use ratatui::text::Span;
++
++#[derive(serde::Deserialize)]
++#[serde(default, deny_unknown_fields)]
++struct TaskProgressLabels {
++    elapsed: String,
++    remaining: String,
++    eta: String,
++    expired: String,
++    estimated: String,
++    unavailable: String,
++    current: String,
++    next: String,
++    days: String,
++    hours: String,
++    minutes: String,
++    seconds: String,
++}
++
++impl Default for TaskProgressLabels {
++    fn default() -> Self {
++        Self {
++            elapsed: "Elapsed".into(),
++            remaining: "Remaining".into(),
++            eta: "ETA".into(),
++            expired: "Estimate expired".into(),
++            estimated: "estimated".into(),
++            unavailable: "No time or progress estimate".into(),
++            current: "Now".into(),
++            next: "Next".into(),
++            days: "d".into(),
++            hours: "h".into(),
++            minutes: "m".into(),
++            seconds: "s".into(),
++        }
++    }
++}
++
++fn task_progress_labels() -> &'static TaskProgressLabels {
++    static LABELS: std::sync::OnceLock<TaskProgressLabels> = std::sync::OnceLock::new();
++    LABELS.get_or_init(|| {
++        std::env::var_os("CODEX_TASK_PROGRESS_LABELS")
++            .and_then(|path| std::fs::read_to_string(path).ok())
++            .and_then(|contents| serde_json::from_str(&contents).ok())
++            .unwrap_or_default()
++    })
++}
++
++pub(super) fn progress_lines(progress: &PlanProgress, now: DateTime<Local>) -> Vec<Line<'static>> {
++    progress_lines_with_labels(progress, now, task_progress_labels())
++}
++
++fn progress_lines_with_labels(
++    progress: &PlanProgress,
++    now: DateTime<Local>,
++    labels: &TaskProgressLabels,
++) -> Vec<Line<'static>> {
++    let now_ms = u64::try_from(now.timestamp_millis()).unwrap_or_default();
++    let deadline = progress.deadline_at_ms.and_then(|millis| {
++        DateTime::from_timestamp_millis(millis.try_into().ok()?)
++            .map(|timestamp| timestamp.with_timezone(&Local))
++    });
++    let percent = progress.percent_complete.filter(|percent| *percent <= 100);
++    let mut metrics = Vec::new();
++
++    if let Some(start_ms) = progress.started_at_ms {
++        let duration = format_duration(now_ms.saturating_sub(start_ms) / 1000, labels);
++        metrics.push(Span::raw(format!("{} {duration}", labels.elapsed)));
++    }
++    if let Some(deadline) = deadline {
++        if deadline >= now {
++            let remaining_seconds = (deadline - now).num_milliseconds().max(0) as u64;
++            let duration = format_duration(remaining_seconds.div_ceil(1000), labels);
++            let format = if deadline.date_naive() == now.date_naive() {
++                "%H:%M %Z"
++            } else {
++                "%d.%m %H:%M %Z"
++            };
++            metrics.push(Span::raw(format!("{} ≈ {duration}", labels.remaining)));
++            metrics.push(Span::raw(format!(
++                "{} ≈ {}",
++                labels.eta,
++                deadline.format(format)
++            )));
++        } else {
++            metrics.push(Span::raw(labels.expired.clone()));
++        }
++    }
++    if let Some(percent) = percent {
++        let mut field = format!("{percent}%");
++        if progress.estimated != Some(false) {
++            field.push(' ');
++            field.push_str(&labels.estimated);
++        }
++        metrics.push(Span::raw(field).bold());
++    } else if deadline.is_none() {
++        metrics.push(Span::raw(labels.unavailable.clone()));
++    }
++
++    let mut lines = Vec::new();
++    if !metrics.is_empty() {
++        let mut spans = vec![Span::raw("  ")];
++        for (index, metric) in metrics.into_iter().enumerate() {
++            if index > 0 {
++                spans.push(Span::raw("  "));
++            }
++            spans.push(metric);
++        }
++        lines.push(Line::from(spans));
++    }
++    for (label, text) in [
++        (&labels.current, &progress.current),
++        (&labels.next, &progress.remaining),
++    ] {
++        if let Some(text) = text {
++            let text = text
++                .split(|ch: char| ch.is_whitespace() || ch.is_control())
++                .filter(|part| !part.is_empty())
++                .collect::<Vec<_>>()
++                .join(" ");
++            if !text.is_empty() {
++                lines.push(Line::from(vec![
++                    Span::raw("  "),
++                    Span::raw(label.clone()),
++                    Span::raw(": "),
++                    Span::raw(text),
++                ]));
++            }
++        }
++    }
++    lines
++}
++
++fn format_duration(seconds: u64, labels: &TaskProgressLabels) -> String {
++    if seconds >= 86_400 {
++        format!(
++            "{}{} {}{}",
++            seconds / 86_400,
++            labels.days,
++            seconds / 3600 % 24,
++            labels.hours
++        )
++    } else if seconds >= 3600 {
++        format!(
++            "{}{} {}{}",
++            seconds / 3600,
++            labels.hours,
++            seconds / 60 % 60,
++            labels.minutes
++        )
++    } else if seconds >= 60 {
++        format!("{}{}", seconds / 60, labels.minutes)
++    } else {
++        format!("{seconds}{}", labels.seconds)
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn expired_deadline_keeps_elapsed_and_measured_progress() {
++        let now_ms = 1_800_000_000_000;
++        let progress = PlanProgress {
++            id: "build".to_string(),
++            current: Some("Compile\ncrate".to_string()),
++            remaining: Some("Link".to_string()),
++            remaining_seconds: Some(5),
++            percent_complete: Some(60),
++            estimated: Some(false),
++            started_at_ms: Some(now_ms - 70_000),
++            deadline_at_ms: Some(now_ms - 65_000),
++            completed_at_ms: None,
++        };
++        let now = DateTime::from_timestamp_millis(now_ms.try_into().unwrap())
++            .unwrap()
++            .with_timezone(&Local);
++        let got: Vec<String> =
++            progress_lines_with_labels(&progress, now, &TaskProgressLabels::default())
++                .iter()
++                .map(ToString::to_string)
++                .collect();
++
++        assert_eq!(
++            got,
++            [
++                "  Elapsed 1m  Estimate expired  60%",
++                "  Now: Compile crate",
++                "  Next: Link",
++            ],
++        );
++    }
++
++    #[test]
++    fn known_deadline_uses_local_clock_and_unspecified_percent_is_an_estimate() {
++        let now_ms = 1_800_000_000_000;
++        let progress = PlanProgress {
++            id: "build".to_string(),
++            current: None,
++            remaining: None,
++            remaining_seconds: Some(480),
++            percent_complete: Some(40),
++            estimated: None,
++            started_at_ms: Some(now_ms - 4 * 60_000),
++            completed_at_ms: None,
++            deadline_at_ms: Some(now_ms + 8 * 60_000),
++        };
++        let now = DateTime::from_timestamp_millis(now_ms.try_into().unwrap())
++            .unwrap()
++            .with_timezone(&Local);
++        let deadline = now + chrono::TimeDelta::minutes(8);
++        let deadline_format = if deadline.date_naive() == now.date_naive() {
++            "%H:%M %Z"
++        } else {
++            "%d.%m %H:%M %Z"
++        };
++        let lines = progress_lines_with_labels(&progress, now, &TaskProgressLabels::default());
++        assert_eq!(
++            lines[0].to_string(),
++            format!(
++                "  Elapsed 4m  Remaining ≈ 8m  ETA ≈ {}  40% estimated",
++                deadline.format(deadline_format)
++            )
++        );
++    }
++}
+diff --git a/codex-rs/tui/src/bottom_pane/chat_composer.rs b/codex-rs/tui/src/bottom_pane/chat_composer.rs
+index ee7a97f..e20da5c 100644
+--- a/codex-rs/tui/src/bottom_pane/chat_composer.rs
++++ b/codex-rs/tui/src/bottom_pane/chat_composer.rs
+@@ -432,6 +432,7 @@ mod footer_state;
+ mod history_search;
+ mod inline_input;
+ mod mouse;
++mod tasks_progress;
+ pub(crate) use mouse::ClipboardPasteTarget;
+ mod passive_hints;
+ mod paste_input;
+@@ -828,6 +829,9 @@ impl ChatComposer {
+                 status_line_value: None,
+                 labeled_status_line: Default::default(),
+                 status_line_area: std::cell::Cell::default(),
++                tasks_panel_area: std::cell::Cell::default(),
++                tasks_scroll_offset: std::cell::Cell::default(),
++                tasks_scroll_max: std::cell::Cell::default(),
+                 status_line_enabled: false,
+                 side_conversation_context_label: None,
+                 active_agent_label: None,
+@@ -839,6 +843,8 @@ impl ChatComposer {
+                     .primary_hint(KeymapContext::Global, "open_warnings"),
+                 show_transcript_key: default_keymap
+                     .primary_hint(KeymapContext::Global, "open_transcript"),
++                toggle_tasks_key: default_keymap
++                    .primary_hint(KeymapContext::Global, "toggle_tasks"),
+                 find_transcript_key: default_keymap
+                     .primary_hint(KeymapContext::Global, "find_transcript"),
+                 focus_activity_key: default_keymap
+@@ -1144,6 +1150,7 @@ impl ChatComposer {
+         self.footer.show_warnings_key = keymap.primary_hint(KeymapContext::Global, "open_warnings");
+         self.footer.show_transcript_key =
+             keymap.primary_hint(KeymapContext::Global, "open_transcript");
++        self.footer.toggle_tasks_key = keymap.primary_hint(KeymapContext::Global, "toggle_tasks");
+         self.footer.find_transcript_key =
+             keymap.primary_hint(KeymapContext::Global, "find_transcript");
+         self.footer.focus_activity_key =
+@@ -4755,6 +4762,8 @@ impl ChatComposer {
+         mask_char: Option<char>,
+         options: ComposerRenderOptions<'_>,
+     ) {
++        self.footer.tasks_panel_area.set(Rect::default());
++        self.footer.tasks_scroll_max.set(0);
+         let ComposerLayout {
+             status,
+             composer: composer_rect,
+@@ -4809,6 +4818,36 @@ impl ChatComposer {
+                 }
+             }
+         }
++        if !self.popups.active.is_above_composer()
++            && !self.shortcuts_above_composer(options)
++            && let Some(tasks) = options.tasks
++        {
++            ratatui::widgets::Clear.render(popup_rect, buf);
++            let max_scroll = composer_layout::render_tasks_panel(
++                popup_rect,
++                buf,
++                tasks,
++                self.footer.toggle_tasks_key,
++                self.footer.tasks_scroll_offset.get(),
++                options.tasks_now.unwrap_or_else(chrono::Local::now),
++            );
++            if popup_rect.height > 3
++                && let Some(requester) = &self.frame_requester
++                && tasks.plan.iter().any(|task| {
++                    task.status == codex_protocol::plan_tool::StepStatus::InProgress
++                        && task.progress.as_ref().is_some_and(|progress| {
++                            progress.started_at_ms.is_some() || progress.deadline_at_ms.is_some()
++                        })
++                })
++            {
++                requester.schedule_frame_in(Duration::from_secs(1));
++            }
++            self.footer.tasks_panel_area.set(popup_rect);
++            self.footer.tasks_scroll_max.set(max_scroll);
++            self.footer
++                .tasks_scroll_offset
++                .set(self.footer.tasks_scroll_offset.get().min(max_scroll));
++        }
+         let transcript_hint_area = inset_footer_hint_area(footer_rect);
+         let passive = self.passive_hints(options);
+         let warning_notice = if !options.unfocused && passive.is_none() {
+@@ -5772,6 +5811,7 @@ mod tests {
+                 /*use_theme_colors*/ false,
+                 /*thread_id*/ None,
+                 Some(url),
++                /*weekly_limit_color*/ None,
+             )
+             .map(Into::into),
+         );
+diff --git a/codex-rs/tui/src/bottom_pane/footer.rs b/codex-rs/tui/src/bottom_pane/footer.rs
+index 25365c0..861ba9d 100644
+--- a/codex-rs/tui/src/bottom_pane/footer.rs
++++ b/codex-rs/tui/src/bottom_pane/footer.rs
+@@ -100,6 +100,7 @@ pub(crate) struct FooterKeyHints {
+     pub(crate) external_editor: Option<ShortcutHint>,
+     pub(crate) edit_previous: Option<ShortcutHint>,
+     pub(crate) show_transcript: Option<ShortcutHint>,
++    pub(crate) toggle_tasks: Option<ShortcutHint>,
+     pub(crate) find_transcript: Option<ShortcutHint>,
+     pub(crate) focus_activity: Option<ShortcutHint>,
+     pub(crate) history_search: Option<ShortcutHint>,
+@@ -122,6 +123,7 @@ impl FooterKeyHints {
+             external_editor: Some(key_hint::ctrl(KeyCode::Char('g')).into()),
+             edit_previous: Some(key_hint::plain(KeyCode::Esc).into()),
+             show_transcript: Some(key_hint::ctrl(KeyCode::Char('t')).into()),
++            toggle_tasks: Some(key_hint::alt(KeyCode::Char('t')).into()),
+             find_transcript: Some(key_hint::plain(KeyCode::F(3)).into()),
+             focus_activity: Some(key_hint::plain(KeyCode::F(4)).into()),
+             history_search: Some(key_hint::ctrl(KeyCode::Char('r')).into()),
+diff --git a/codex-rs/tui/src/bottom_pane/mod.rs b/codex-rs/tui/src/bottom_pane/mod.rs
+index 6da8e83..4ad4cb6 100644
+--- a/codex-rs/tui/src/bottom_pane/mod.rs
++++ b/codex-rs/tui/src/bottom_pane/mod.rs
+@@ -1453,6 +1453,13 @@ impl BottomPane {
+         self.composer.status_line_content()
+     }
+ 
++    pub(crate) fn status_line_action_at(
++        &self,
++        point: ratatui::layout::Position,
++    ) -> Option<&'static str> {
++        self.composer.status_line_action_at(point)
++    }
++
+     pub(crate) fn show_esc_backtrack_hint(&mut self) {
+         self.esc_backtrack_hint = true;
+         self.composer.set_esc_backtrack_hint(/*show*/ true);
+@@ -2107,6 +2114,10 @@ impl BottomPane {
+         handled
+     }
+ 
++    pub(crate) fn scroll_tasks_mouse(&self, event: crossterm::event::MouseEvent) -> bool {
++        self.composer.scroll_tasks_mouse(event)
++    }
++
+     pub(crate) fn show_view(&mut self, view: Box<dyn BottomPaneView>) {
+         self.push_view(view);
+     }
+@@ -2713,6 +2724,7 @@ impl BottomPane {
+             let composer: RenderableItem<'_> = if let Some(questions) = question_editor {
+                 RenderableItem::Borrowed(questions.as_ref())
+             } else if options.max_height.is_none()
++                && options.tasks.is_none()
+                 && options.stream_interrupt_key.is_none()
+                 && options.image_previews.is_none()
+                 && options.textarea_right_reserve == 0
+diff --git a/codex-rs/tui/src/bottom_pane/shortcut_overlay.rs b/codex-rs/tui/src/bottom_pane/shortcut_overlay.rs
+index 705c1e5..3f7d992 100644
+--- a/codex-rs/tui/src/bottom_pane/shortcut_overlay.rs
++++ b/codex-rs/tui/src/bottom_pane/shortcut_overlay.rs
+@@ -178,6 +178,7 @@ fn bindings(props: &FooterProps) -> [(&'static str, Vec<Entry>); 3] {
+ 
+     let alt_shift = KeyModifiers::ALT | KeyModifiers::SHIFT;
+     let transcript = vec![
++        Entry::hint(hints.toggle_tasks, "Tasks"),
+         Entry::hint(hints.show_transcript, "Open transcript"),
+         Entry::hint(hints.find_transcript, "Find text"),
+         Entry::pair(
+diff --git a/codex-rs/tui/src/bottom_pane/status_line.rs b/codex-rs/tui/src/bottom_pane/status_line.rs
+index 76109b7..720174e 100644
+--- a/codex-rs/tui/src/bottom_pane/status_line.rs
++++ b/codex-rs/tui/src/bottom_pane/status_line.rs
+@@ -109,6 +109,40 @@ impl From<&'static str> for StatusLine {
+ }
+ 
+ impl StatusLine {
++    pub(crate) fn action_at(
++        &self,
++        area: Rect,
++        point: ratatui::layout::Position,
++    ) -> Option<&'static str> {
++        if !area.contains(point) {
++            return None;
++        }
++        match &self.0 {
++            StatusContent::Native(native) => {
++                if point.y != area.y {
++                    return None;
++                }
++                let width = if native.content.width() > usize::from(area.width) {
++                    area.width.saturating_sub(1)
++                } else {
++                    area.width
++                };
++                let column = usize::from(point.x.saturating_sub(area.x));
++                (column < usize::from(width))
++                    .then(|| {
++                        native
++                            .content
++                            .actions
++                            .iter()
++                            .find(|action| action.columns.contains(&column))
++                            .map(|action| action.id)
++                    })
++                    .flatten()
++            }
++            StatusContent::Extension(extension) => extension.content.action_at(area, point),
++        }
++    }
++
+     pub(crate) fn as_native(&self) -> Option<&HyperlinkLine> {
+         match &self.0 {
+             StatusContent::Native(native) => Some(&native.content),
+@@ -254,9 +288,21 @@ fn wrap_rows(status: &HyperlinkLine, bounds: Size) -> Vec<HyperlinkLine> {
+                 line: line_to_static(&row.line),
+                 hyperlinks: project_hyperlink_columns(
+                     &status.hyperlinks,
+-                    source,
++                    source.clone(),
+                     /*prefix*/ 0,
+                 ),
++                actions: status
++                    .actions
++                    .iter()
++                    .filter_map(|action| {
++                        let start = action.columns.start.max(source.start);
++                        let end = action.columns.end.min(source.end);
++                        (start < end).then_some(crate::terminal_hyperlinks::TerminalAction {
++                            columns: (start - source.start)..(end - source.start),
++                            id: action.id,
++                        })
++                    })
++                    .collect(),
+                 source: None,
+             }
+         })
+diff --git a/codex-rs/tui/src/bottom_pane/status_line_style.rs b/codex-rs/tui/src/bottom_pane/status_line_style.rs
+index 2db7368..c8ef144 100644
+--- a/codex-rs/tui/src/bottom_pane/status_line_style.rs
++++ b/codex-rs/tui/src/bottom_pane/status_line_style.rs
+@@ -10,6 +10,7 @@ use crate::render::highlight::foreground_style_for_scopes;
+ use crate::style::readable_color_on;
+ use crate::style::secondary_text_style;
+ use crate::terminal_hyperlinks::HyperlinkLine;
++use crate::terminal_hyperlinks::TerminalAction;
+ use crate::terminal_palette::StdoutColorLevel;
+ use crate::terminal_palette::effective_stdout_color_level;
+ use crate::thread_color::thread_color;
+@@ -193,7 +194,15 @@ where
+         if item == StatusLineItem::PullRequestNumber {
+             line.push_span(Span::styled(text, style.underlined()), pull_request_url);
+         } else {
++            let start = line.width();
++            let width = crate::terminal_hyperlinks::source_text_width(&text);
+             line.line.push_span(Span::styled(text, style));
++            if item == StatusLineItem::TaskProgress && width > 0 {
++                line.actions.push(TerminalAction {
++                    columns: start..start + width,
++                    id: "toggle_tasks",
++                });
++            }
+         }
+     }
+ 
+diff --git a/codex-rs/tui/src/chatwidget/rendering.rs b/codex-rs/tui/src/chatwidget/rendering.rs
+index b2fd4c2..fcd8c83 100644
+--- a/codex-rs/tui/src/chatwidget/rendering.rs
++++ b/codex-rs/tui/src/chatwidget/rendering.rs
+@@ -355,6 +355,8 @@ impl ChatWidget {
+         &'a self,
+         mut options: crate::bottom_pane::ComposerRenderOptions<'a>,
+     ) -> RenderableItem<'a> {
++        options.tasks = self.tasks_plan();
++        options.tasks_now = options.tasks.map(|_| chrono::Local::now());
+         if self.fork_in_progress {
+             RenderableItem::Owned(Box::new(
+                 Paragraph::new("Forking conversation…".dim()).inset(Insets::tlbr(
+diff --git a/codex-rs/tui/src/chatwidget/session_flow.rs b/codex-rs/tui/src/chatwidget/session_flow.rs
+index d1303d8..d16c11a 100644
+--- a/codex-rs/tui/src/chatwidget/session_flow.rs
++++ b/codex-rs/tui/src/chatwidget/session_flow.rs
+@@ -411,6 +411,8 @@ impl ChatWidget {
+             }
+         }
+         self.transcript.last_plan_progress = None;
++        self.transcript.last_plan = None;
++        self.transcript.show_tasks = false;
+         self.last_rendered_user_message_display = None;
+         self.last_rendered_user_message_client_id = None;
+         self.clear_pending_rate_limit_reset_hint();
+diff --git a/codex-rs/tui/src/chatwidget/statusline_state.rs b/codex-rs/tui/src/chatwidget/statusline_state.rs
+index 6f7bee7..6dcaaf1 100644
+--- a/codex-rs/tui/src/chatwidget/statusline_state.rs
++++ b/codex-rs/tui/src/chatwidget/statusline_state.rs
+@@ -40,6 +40,7 @@ pub(crate) struct StatuslineState {
+ )]
+ struct StatuslineStateApp {
+     cli_version: &'static str,
++    statusline_actions: Vec<&'static str>,
+     display_mode: crate::history_cell::HistoryRenderMode,
+     #[serde(skip_serializing_if = "Option::is_none")]
+     #[cfg_attr(test, ts(optional))]
+@@ -332,6 +333,7 @@ impl ChatWidget {
+         let width = self.bottom_pane.status_line_area().width;
+         let app = StatuslineStateApp {
+             cli_version: CODEX_CLI_VERSION,
++            statusline_actions: vec!["toggle_tasks"],
+             display_mode: self.history_render_mode(),
+             width: (width > 0).then_some(width),
+         };
+diff --git a/codex-rs/tui/src/chatwidget/tests/statusline_state_tests.rs b/codex-rs/tui/src/chatwidget/tests/statusline_state_tests.rs
+index ee7be27..f8a2f6d 100644
+--- a/codex-rs/tui/src/chatwidget/tests/statusline_state_tests.rs
++++ b/codex-rs/tui/src/chatwidget/tests/statusline_state_tests.rs
+@@ -31,7 +31,7 @@ async fn statusline_state_projects_the_displayed_settings() {
+         serde_json::to_value(chat.statusline_state()).unwrap(),
+         json!({
+             "account": {"rate_limits": []},
+-            "app": {"cli_version": CODEX_CLI_VERSION, "display_mode": "standard"},
++            "app": {"cli_version": CODEX_CLI_VERSION, "statusline_actions": ["toggle_tasks"], "display_mode": "standard"},
+             "config": {"statusline_items": ["run-state"]},
+             "thread": {
+                 "workspace": {"cwd": expected_cwd},
+@@ -94,6 +94,41 @@ async fn statusline_state_reports_only_the_current_plan_counts() {
+     assert!(snapshot(&chat)["thread"].get("task_progress").is_none());
+ }
+ 
++#[tokio::test]
++async fn restored_plan_updates_task_panel_without_replaying_history_and_empty_plan_clears_it() {
++    use codex_protocol::plan_tool::PlanItemArg;
++    use codex_protocol::plan_tool::StepStatus;
++    use codex_protocol::plan_tool::UpdatePlanArgs;
++
++    let (mut chat, _events, _ops) = make_chatwidget_manual(Some("gpt-5.5")).await;
++    let history_len = chat.transcript.history.len();
++    chat.restore_plan_update(Some(UpdatePlanArgs {
++        explanation: Some("Restored from session history".to_string()),
++        plan: vec![PlanItemArg {
++            step: "Verify the resumed task".to_string(),
++            status: StepStatus::InProgress,
++
++            progress: None,
++        }],
++    }));
++    assert_eq!(chat.transcript.history.len(), history_len);
++    assert!(chat.tasks_plan().is_none());
++
++    chat.toggle_tasks();
++    assert!(chat.tasks_visible());
++    assert_eq!(
++        chat.tasks_plan().unwrap().plan[0].step,
++        "Verify the resumed task"
++    );
++
++    chat.restore_plan_update(Some(UpdatePlanArgs {
++        explanation: None,
++        plan: Vec::new(),
++    }));
++    assert!(!chat.tasks_visible());
++    assert!(chat.tasks_plan().is_none());
++}
++
+ #[tokio::test]
+ async fn statusline_goal_is_opt_in_and_matches_the_displayed_thread() {
+     use codex_app_server_protocol::ThreadGoal;
+diff --git a/codex-rs/tui/src/chatwidget/transcript.rs b/codex-rs/tui/src/chatwidget/transcript.rs
+index 3c9b00c..75dbb7b 100644
+--- a/codex-rs/tui/src/chatwidget/transcript.rs
++++ b/codex-rs/tui/src/chatwidget/transcript.rs
+@@ -2,6 +2,7 @@
+ 
+ use super::HistoryCell;
+ use super::HistoryRenderMode;
++use codex_protocol::plan_tool::UpdatePlanArgs;
+ use std::cell::Cell;
+ 
+ /// Identifies the render state that determines an active cell's viewport height.
+@@ -69,6 +70,10 @@ pub(super) struct TranscriptState {
+     pub(super) saw_plan_item_this_turn: bool,
+     /// Latest `update_plan` checklist task counts for terminal-title rendering.
+     pub(super) last_plan_progress: Option<(usize, usize)>,
++    /// Full latest update_plan payload for the expandable task list.
++    pub(super) last_plan: Option<UpdatePlanArgs>,
++    /// Whether the latest plan is expanded above the composer.
++    pub(super) show_tasks: bool,
+     /// Incremental buffer for streamed plan content.
+     pub(super) plan_delta_buffer: String,
+     /// True while a plan item is streaming.
+diff --git a/codex-rs/tui/src/chatwidget/turn_runtime.rs b/codex-rs/tui/src/chatwidget/turn_runtime.rs
+index a74c38f..4b21a5d 100644
+--- a/codex-rs/tui/src/chatwidget/turn_runtime.rs
++++ b/codex-rs/tui/src/chatwidget/turn_runtime.rs
+@@ -619,6 +619,32 @@ impl ChatWidget {
+                 .count();
+             (total > 0).then_some((completed, total))
+         });
++        self.transcript.last_plan = update;
++        if self.transcript.last_plan.is_none() {
++            self.transcript.show_tasks = false;
++        }
+         self.refresh_status_surfaces();
+     }
++
++    pub(crate) fn toggle_tasks(&mut self) {
++        if self.transcript.last_plan.is_some() {
++            self.transcript.show_tasks = !self.transcript.show_tasks;
++            self.request_redraw();
++        }
++    }
++
++    pub(crate) fn scroll_tasks_mouse(&self, event: crossterm::event::MouseEvent) -> bool {
++        self.bottom_pane.scroll_tasks_mouse(event)
++    }
++
++    pub(crate) fn tasks_plan(&self) -> Option<&UpdatePlanArgs> {
++        self.transcript
++            .show_tasks
++            .then_some(self.transcript.last_plan.as_ref())
++            .flatten()
++    }
++
++    pub(crate) fn tasks_visible(&self) -> bool {
++        self.transcript.show_tasks && self.transcript.last_plan.is_some()
++    }
+ }
+diff --git a/codex-rs/tui/src/chatwidget.rs b/codex-rs/tui/src/chatwidget.rs
+index 25c1c50..640bea0 100644
+--- a/codex-rs/tui/src/chatwidget.rs
++++ b/codex-rs/tui/src/chatwidget.rs
+@@ -2121,6 +2121,13 @@ impl ChatWidget {
+         self.bottom_pane.status_line_content()
+     }
+ 
++    pub(crate) fn status_line_action_at(
++        &self,
++        point: ratatui::layout::Position,
++    ) -> Option<&'static str> {
++        self.bottom_pane.status_line_action_at(point)
++    }
++
+     pub(crate) fn clear_token_usage(&mut self) {
+         self.token_info = None;
+     }
+diff --git a/codex-rs/tui/src/insert_history.rs b/codex-rs/tui/src/insert_history.rs
+index 2396bfc..2faf6ef 100644
+--- a/codex-rs/tui/src/insert_history.rs
++++ b/codex-rs/tui/src/insert_history.rs
+@@ -360,6 +360,7 @@ fn write_history_line<W: Write>(
+         source: None,
+         line: Line::from(merged_spans),
+         hyperlinks: line.hyperlinks.clone(),
++        actions: line.actions.clone(),
+     };
+     let decorated = decorate_spans(&merged_line);
+     write_spans(writer, decorated.iter())
+diff --git a/codex-rs/tui/src/keymap/bindings.rs b/codex-rs/tui/src/keymap/bindings.rs
+index f3980fa..67e1f21 100644
+--- a/codex-rs/tui/src/keymap/bindings.rs
++++ b/codex-rs/tui/src/keymap/bindings.rs
+@@ -324,6 +324,7 @@ define_runtime_action_bindings! {
+         choose_cloud_environment,
+         open_agents,
+         open_transcript,
++        toggle_tasks,
+         find_transcript,
+         select_transcript,
+         focus_activity,
+diff --git a/codex-rs/tui/src/keymap.rs b/codex-rs/tui/src/keymap.rs
+index cc5c4a7..4f37470 100644
+--- a/codex-rs/tui/src/keymap.rs
++++ b/codex-rs/tui/src/keymap.rs
+@@ -126,6 +126,8 @@ pub(crate) struct AppKeymap {
+     pub(crate) open_agents: Vec<KeyBinding>,
+     /// Open transcript overlay.
+     pub(crate) open_transcript: Vec<KeyBinding>,
++    /// Toggle the current conversation's task list.
++    pub(crate) toggle_tasks: Vec<KeyBinding>,
+     /// Find text in the full transcript.
+     pub(crate) find_transcript: Vec<KeyBinding>,
+     /// Enter keyboard selection mode for the transcript.
+@@ -873,6 +875,11 @@ impl RuntimeKeymap {
+                 &defaults.app.open_transcript,
+                 "tui.keymap.global.open_transcript",
+             )?,
++            toggle_tasks: resolve_bindings(
++                keymap.global.toggle_tasks.as_ref(),
++                &defaults.app.toggle_tasks,
++                "tui.keymap.global.toggle_tasks",
++            )?,
+             find_transcript: resolve_bindings(
+                 keymap.global.find_transcript.as_ref(),
+                 &defaults.app.find_transcript,
+@@ -1914,6 +1921,7 @@ impl RuntimeKeymap {
+                 toggle_pane_zoom: Vec::new(),
+                 open_agents: default_bindings![],
+                 open_transcript: default_bindings![ctrl(KeyCode::Char('t'))],
++                toggle_tasks: default_bindings![alt(KeyCode::Char('t'))],
+                 find_transcript: default_bindings![plain(KeyCode::F(3))],
+                 select_transcript: default_bindings![],
+                 focus_activity: default_bindings![plain(KeyCode::F(4))],
+@@ -2356,6 +2364,7 @@ impl RuntimeKeymap {
+             ("sidebar_down", self.app.sidebar_down.as_slice()),
+             ("open_agents", self.app.open_agents.as_slice()),
+             ("open_transcript", self.app.open_transcript.as_slice()),
++            ("toggle_tasks", self.app.toggle_tasks.as_slice()),
+             ("find_transcript", self.app.find_transcript.as_slice()),
+             ("select_transcript", self.app.select_transcript.as_slice()),
+             ("focus_activity", self.app.focus_activity.as_slice()),
+@@ -4491,6 +4500,30 @@ mod tests {
+         );
+     }
+ 
++    #[test]
++    fn toggle_tasks_defaults_to_alt_t_and_can_be_unbound() {
++        let runtime = RuntimeKeymap::defaults();
++        assert_eq!(
++            runtime.app.toggle_tasks,
++            vec![key_hint::alt(KeyCode::Char('t'))]
++        );
++        assert!(
++            runtime
++                .primary_hint(KeymapContext::Global, "toggle_tasks")
++                .is_some()
++        );
++
++        let mut keymap = TuiKeymap::default();
++        keymap.global.toggle_tasks = Some(KeybindingsSpec::Many(vec![]));
++        let runtime = RuntimeKeymap::from_config(&keymap).expect("config should parse");
++        assert!(runtime.app.toggle_tasks.is_empty());
++        assert!(
++            runtime
++                .primary_hint(KeymapContext::Global, "toggle_tasks")
++                .is_none()
++        );
++    }
++
+     #[test]
+     fn default_editor_insert_newline_includes_current_aliases() {
+         let runtime = RuntimeKeymap::defaults();
+diff --git a/codex-rs/tui/src/keymap_setup/actions.rs b/codex-rs/tui/src/keymap_setup/actions.rs
+index 040046d..045b045 100644
+--- a/codex-rs/tui/src/keymap_setup/actions.rs
++++ b/codex-rs/tui/src/keymap_setup/actions.rs
+@@ -136,6 +136,7 @@ define_keymap_actions! {
+         toggle_pane_zoom [Workspace] => "Zoom or restore the focused pane.",
+         open_agents => "Open and focus Command Center. A matching Agents binding takes priority there.",
+         open_transcript => "Open the transcript overlay.",
++        toggle_tasks => "Show or hide the current conversation's task list.",
+         find_transcript => "Find text in the full transcript.",
+         // Keep the new warnings action out of shared-config writes until older strict readers
+         // accept it. Its built-in shortcuts remain available.
+diff --git a/codex-rs/tui/src/keymap_setup/picker.rs b/codex-rs/tui/src/keymap_setup/picker.rs
+index 975a06c..2ac5bbc 100644
+--- a/codex-rs/tui/src/keymap_setup/picker.rs
++++ b/codex-rs/tui/src/keymap_setup/picker.rs
+@@ -75,6 +75,7 @@ const KEYMAP_COMMON_ACTIONS: &[(&str, &str)] = &[
+     ("editor", "move_word_left"),
+     ("editor", "move_word_right"),
+     ("global", "open_transcript"),
++    ("global", "toggle_tasks"),
+     ("pager", "close"),
+     ("pager", "page_up"),
+     ("pager", "page_down"),
+diff --git a/codex-rs/tui/src/snapshots/codex_tui__keymap_setup__tests__keymap_picker_custom.snap b/codex-rs/tui/src/snapshots/codex_tui__keymap_setup__tests__keymap_picker_custom.snap
+index d7b90ff..6018410 100644
+--- a/codex-rs/tui/src/snapshots/codex_tui__keymap_setup__tests__keymap_picker_custom.snap
++++ b/codex-rs/tui/src/snapshots/codex_tui__keymap_setup__tests__keymap_picker_custom.snap
+@@ -23,8 +23,8 @@ expression: "render_picker(params, 120)"
+   Global         Toggle Side Conversation   ctrl-/
+   Global         Leader                     ctrl-x
+   Chat           Interrupt Turn             esc
+-  Chat           Decrease Reasoning Effort  alt-,, shift-down
+-  Chat           Increase Reasoning Effort  alt-., shift-up
++  Chat           Decrease Reasoning Effort  alt-,
++  Chat           Increase Reasoning Effort  alt-.
+   Chat         - Previous Permission Mode   unbound
+   Chat         - Next Permission Mode       unbound
+   Chat           Edit Queued Message        shift-left, alt-up
+diff --git a/codex-rs/tui/src/snapshots/codex_tui__keymap_setup__tests__keymap_picker_fast_mode_enabled.snap b/codex-rs/tui/src/snapshots/codex_tui__keymap_setup__tests__keymap_picker_fast_mode_enabled.snap
+index 99d7cf3..9fd752a 100644
+--- a/codex-rs/tui/src/snapshots/codex_tui__keymap_setup__tests__keymap_picker_fast_mode_enabled.snap
++++ b/codex-rs/tui/src/snapshots/codex_tui__keymap_setup__tests__keymap_picker_fast_mode_enabled.snap
+@@ -24,8 +24,8 @@ expression: "render_picker(params, 120)"
+   Global         Toggle Side Conversation   ctrl-/
+   Global         Leader                     ctrl-x
+   Chat           Interrupt Turn             esc
+-  Chat           Decrease Reasoning Effort  alt-,, shift-down
+-  Chat           Increase Reasoning Effort  alt-., shift-up
++  Chat           Decrease Reasoning Effort  alt-,
++  Chat           Increase Reasoning Effort  alt-.
+   Chat         - Previous Permission Mode   unbound
+   Chat         - Next Permission Mode       unbound
+   Chat           Edit Queued Message        shift-left, alt-up
+diff --git a/codex-rs/tui/src/snapshots/codex_tui__keymap_setup__tests__keymap_picker_first_actions.snap b/codex-rs/tui/src/snapshots/codex_tui__keymap_setup__tests__keymap_picker_first_actions.snap
+index ab5d8f2..09a8ba1 100644
+--- a/codex-rs/tui/src/snapshots/codex_tui__keymap_setup__tests__keymap_picker_first_actions.snap
++++ b/codex-rs/tui/src/snapshots/codex_tui__keymap_setup__tests__keymap_picker_first_actions.snap
+@@ -26,4 +26,4 @@ Toggle Raw Output | alt-r | Global toggle_raw_output Toggle Raw Output Toggle ra
+ Toggle Side Conversation | ctrl-/ | Global toggle_side_conversation Toggle Side Conversation Switch between a side conversation and its parent. ctrl-/ Default
+ Leader | ctrl-x | Global leader Leader Set the prefix used by shared leader shortcuts. ctrl-x Default
+ Interrupt Turn | esc | Chat interrupt_turn Interrupt Turn Interrupt the active turn. esc Default
+-Decrease Reasoning Effort | alt-,, shift-down | Chat decrease_reasoning_effort Decrease Reasoning Effort Decrease reasoning effort. alt-,, shift-down Default
++Decrease Reasoning Effort | alt-, | Chat decrease_reasoning_effort Decrease Reasoning Effort Decrease reasoning effort. alt-, Default
+diff --git a/codex-rs/tui/src/snapshots/codex_tui__keymap_setup__tests__keymap_picker_global_chord.snap b/codex-rs/tui/src/snapshots/codex_tui__keymap_setup__tests__keymap_picker_global_chord.snap
+index 978ea67..7d88dda 100644
+--- a/codex-rs/tui/src/snapshots/codex_tui__keymap_setup__tests__keymap_picker_global_chord.snap
++++ b/codex-rs/tui/src/snapshots/codex_tui__keymap_setup__tests__keymap_picker_global_chord.snap
+@@ -23,8 +23,8 @@ expression: "render_picker(params, 120)"
+   Global         Toggle Side Conversation   ctrl-/
+   Global       - Leader                     unbound
+   Chat           Interrupt Turn             esc
+-  Chat           Decrease Reasoning Effort  alt-,, shift-down
+-  Chat           Increase Reasoning Effort  alt-., shift-up
++  Chat           Decrease Reasoning Effort  alt-,
++  Chat           Increase Reasoning Effort  alt-.
+   Chat         - Previous Permission Mode   unbound
+   Chat         - Next Permission Mode       unbound
+   Chat           Edit Queued Message        shift-left, alt-up
+diff --git a/codex-rs/tui/src/snapshots/codex_tui__keymap_setup__tests__keymap_picker_narrow.snap b/codex-rs/tui/src/snapshots/codex_tui__keymap_setup__tests__keymap_picker_narrow.snap
+index b9f77d6..423b8ef 100644
+--- a/codex-rs/tui/src/snapshots/codex_tui__keymap_setup__tests__keymap_picker_narrow.snap
++++ b/codex-rs/tui/src/snapshots/codex_tui__keymap_setup__tests__keymap_picker_narrow.snap
+@@ -23,8 +23,8 @@ expression: "render_picker(params, 78)"
+   Global         Toggle Side Conversation   ctrl-/
+   Global         Leader                     ctrl-x
+   Chat           Interrupt Turn             esc
+-  Chat           Decrease Reasoning Effort  alt-,, shift-down
+-  Chat           Increase Reasoning Effort  alt-., shift-up
++  Chat           Decrease Reasoning Effort  alt-,
++  Chat           Increase Reasoning Effort  alt-.
+   Chat         - Previous Permission Mode   unbound
+   Chat         - Next Permission Mode       unbound
+   Chat           Edit Queued Message        shift-left, alt-up
+diff --git a/codex-rs/tui/src/snapshots/codex_tui__keymap_setup__tests__keymap_picker_wide.snap b/codex-rs/tui/src/snapshots/codex_tui__keymap_setup__tests__keymap_picker_wide.snap
+index 94db873..b3285b8 100644
+--- a/codex-rs/tui/src/snapshots/codex_tui__keymap_setup__tests__keymap_picker_wide.snap
++++ b/codex-rs/tui/src/snapshots/codex_tui__keymap_setup__tests__keymap_picker_wide.snap
+@@ -23,8 +23,8 @@ expression: "render_picker(params, 120)"
+   Global         Toggle Side Conversation   ctrl-/
+   Global         Leader                     ctrl-x
+   Chat           Interrupt Turn             esc
+-  Chat           Decrease Reasoning Effort  alt-,, shift-down
+-  Chat           Increase Reasoning Effort  alt-., shift-up
++  Chat           Decrease Reasoning Effort  alt-,
++  Chat           Increase Reasoning Effort  alt-.
+   Chat         - Previous Permission Mode   unbound
+   Chat         - Next Permission Mode       unbound
+   Chat           Edit Queued Message        shift-left, alt-up
+diff --git a/codex-rs/tui/src/terminal_hyperlinks.rs b/codex-rs/tui/src/terminal_hyperlinks.rs
+index 5d1eeef..8689f45 100644
+--- a/codex-rs/tui/src/terminal_hyperlinks.rs
++++ b/codex-rs/tui/src/terminal_hyperlinks.rs
+@@ -323,9 +323,16 @@ impl TerminalHyperlink {
+ pub(crate) struct HyperlinkLine {
+     pub(crate) line: Line<'static>,
+     pub(crate) hyperlinks: Vec<TerminalHyperlink>,
++    pub(crate) actions: Vec<TerminalAction>,
+     pub(crate) source: Option<LogicalLineSource>,
+ }
+ 
++#[derive(Clone, Debug, Eq, PartialEq)]
++pub(crate) struct TerminalAction {
++    pub(crate) columns: Range<usize>,
++    pub(crate) id: &'static str,
++}
++
+ // Source provenance is shared layout metadata; omit it from visual diagnostics to avoid
+ // repeating an entire logical line for every wrapped fragment.
+ impl std::fmt::Debug for HyperlinkLine {
+@@ -340,7 +347,7 @@ impl std::fmt::Debug for HyperlinkLine {
+ 
+ impl PartialEq for HyperlinkLine {
+     fn eq(&self, other: &Self) -> bool {
+-        self.line == other.line && self.hyperlinks == other.hyperlinks
++        self.line == other.line && self.hyperlinks == other.hyperlinks && self.actions == other.actions
+     }
+ }
+ 
+@@ -379,6 +386,7 @@ impl HyperlinkLine {
+         Self {
+             line,
+             hyperlinks: Vec::new(),
++            actions: Vec::new(),
+             source: None,
+         }
+     }
+@@ -421,6 +429,10 @@ impl HyperlinkLine {
+             link.columns.end = link.columns.end.min(width);
+             !link.columns.is_empty()
+         });
++        self.actions.retain_mut(|action| {
++            action.columns.end = action.columns.end.min(width);
++            !action.columns.is_empty()
++        });
+     }
+ 
+     /// Native scrollback paints the row style last. Resolve text styles onto the spans so
+@@ -647,6 +659,7 @@ pub(crate) fn remap_source_wrapped_line(
+             HyperlinkLine {
+                 line,
+                 hyperlinks,
++                actions: Vec::new(),
+                 source: Some(logical.wrapped(range, wrapped.prefix_bytes)),
+             }
+         })
+@@ -1283,6 +1296,7 @@ mod tests {
+                 /*columns*/ 0..usize::from(destination.cell_width()),
+                 destination.to_string(),
+             )],
++            actions: Vec::new(),
+         };
+ 
+         assert_eq!(
+@@ -1616,6 +1630,7 @@ mod tests {
+             source: None,
+             line: Line::from("view"),
+             hyperlinks: vec![link],
++            actions: Vec::new(),
+         };
+ 
+         assert_eq!(
+diff --git a/codex-rs/tui/src/terminal_hyperlinks_tests.rs b/codex-rs/tui/src/terminal_hyperlinks_tests.rs
+index dc3c66b..3209910 100644
+--- a/codex-rs/tui/src/terminal_hyperlinks_tests.rs
++++ b/codex-rs/tui/src/terminal_hyperlinks_tests.rs
+@@ -18,6 +18,7 @@ fn oversized_destinations_remain_plain_text() {
+         source: None,
+         line: Line::from("visible"),
+         hyperlinks: vec![TerminalHyperlink::web(/*columns*/ 0..7, oversized)],
++        actions: Vec::new(),
+     };
+     let mut buf = Buffer::with_lines(["visible"]);
+     let expected = buf.clone();
+diff --git a/codex-rs/tui/src/tool_output.rs b/codex-rs/tui/src/tool_output.rs
+index 4cdfe81..b51abb0 100644
+--- a/codex-rs/tui/src/tool_output.rs
++++ b/codex-rs/tui/src/tool_output.rs
+@@ -94,6 +94,7 @@ impl ToolOutputPreview {
+         let bounded = HyperlinkLine {
+             line: bounded,
+             hyperlinks,
++            actions: Vec::new(),
+             source,
+         };
+         let wrapped = word_wrap_line_with_source(
+diff --git a/codex-rs/tui/src/tool_output_tests.rs b/codex-rs/tui/src/tool_output_tests.rs
+index 0e48bb3..e84e27c 100644
+--- a/codex-rs/tui/src/tool_output_tests.rs
++++ b/codex-rs/tui/src/tool_output_tests.rs
+@@ -51,6 +51,7 @@ fn preview_preserves_hyperlinks_and_original_logical_source() {
+             /*columns*/ 0..24,
+             destination.clone(),
+         )],
++        actions: Vec::new(),
+         source: Some(source.clone()),
+     });
+     let preview = preview.finish_hyperlink_lines();
+diff --git a/codex-rs/tui/src/ui_tree/decode.rs b/codex-rs/tui/src/ui_tree/decode.rs
+index 0e94a98..5acc816 100644
+--- a/codex-rs/tui/src/ui_tree/decode.rs
++++ b/codex-rs/tui/src/ui_tree/decode.rs
+@@ -42,6 +42,7 @@ impl std::str::FromStr for UiTree {
+                 }
+                 UiNode::ListItem { children }
+                 | UiNode::Text { children, .. }
++                | UiNode::Action { children, .. }
+                 | UiNode::Code { children }
+                 | UiNode::Bold { children }
+                 | UiNode::Italic { children }
+@@ -109,6 +110,7 @@ macro_rules! impl_object_serde {
+ }
+ 
+ impl_object_serde!(UiNode, String);
++impl_object_serde!(ActionProps);
+ impl_object_serde!(IconNode);
+ impl_object_serde!(BadgeProps);
+ impl_object_serde!(ColProps);
+diff --git a/codex-rs/tui/src/ui_tree/render/prepare.rs b/codex-rs/tui/src/ui_tree/render/prepare.rs
+index 10d14f8..69ec3ca 100644
+--- a/codex-rs/tui/src/ui_tree/render/prepare.rs
++++ b/codex-rs/tui/src/ui_tree/render/prepare.rs
+@@ -487,6 +487,11 @@ impl PreparedNode {
+                 paint.modifiers = paint.modifiers.underlined();
+                 children
+             }
++            UiNode::Action { props, children } => {
++                paint.action = Some(props.action.id());
++                paint.modifiers = paint.modifiers.underlined();
++                children
++            }
+             UiNode::Bold { children } => {
+                 paint.modifiers = paint.modifiers.bold();
+                 children
+diff --git a/codex-rs/tui/src/ui_tree/render/text.rs b/codex-rs/tui/src/ui_tree/render/text.rs
+index 18d183d..507944f 100644
+--- a/codex-rs/tui/src/ui_tree/render/text.rs
++++ b/codex-rs/tui/src/ui_tree/render/text.rs
+@@ -29,6 +29,7 @@ pub(super) struct Paint {
+     pub(super) foreground: Option<Color>,
+     pub(super) background: Option<Color>,
+     pub(super) href: Option<Arc<String>>,
++    pub(super) action: Option<&'static str>,
+     pub(super) badge: Option<BadgeColor>,
+     pub(super) inline_code: bool,
+     pub(super) preserve_whitespace: bool,
+diff --git a/codex-rs/tui/src/ui_tree/render/text_tests.rs b/codex-rs/tui/src/ui_tree/render/text_tests.rs
+index 2cf66dd..d6fbc1e 100644
+--- a/codex-rs/tui/src/ui_tree/render/text_tests.rs
++++ b/codex-rs/tui/src/ui_tree/render/text_tests.rs
+@@ -1,6 +1,8 @@
+ #![cfg(test)]
+ 
+ use pretty_assertions::assert_eq;
++use ratatui::layout::Position;
++use ratatui::layout::Rect;
+ use unicode_linebreak::linebreaks;
+ 
+ #[test]
+@@ -32,3 +34,19 @@ fn chunks_of_a_clean_leaf_share_its_original_buffer() {
+         [start, start.wrapping_add(6)]
+     );
+ }
++
++#[test]
++fn semantic_statusline_action_is_hit_tested_without_matching_plain_text() {
++    let tree = r#"{"type":"row","props":{"wrap":"nowrap"},"children":[{"type":"action","props":{"action":"toggle_tasks"},"children":[{"type":"text","children":["Tasks "]},{"type":"bold","children":["1/5"]}]}," Tasks 1/5"]}"#
++        .parse::<crate::ui_tree::UiTree>()
++        .unwrap()
++        .prepare();
++    let area = Rect::new(4, 2, 24, 1);
++
++    assert_eq!(
++        tree.action_at(area, Position::new(4, 2)),
++        Some("toggle_tasks")
++    );
++    assert_eq!(tree.action_at(area, Position::new(16, 2)), None);
++    assert_eq!(tree.action_at(area, Position::new(28, 2)), None);
++}
+diff --git a/codex-rs/tui/src/ui_tree/render.rs b/codex-rs/tui/src/ui_tree/render.rs
+index 3908024..8ca8bfd 100644
+--- a/codex-rs/tui/src/ui_tree/render.rs
++++ b/codex-rs/tui/src/ui_tree/render.rs
+@@ -74,6 +74,34 @@ impl PreparedUiTree {
+             }),
+         );
+     }
++
++    /// Hit-tests semantic actions using the same measured layout as `render`.
++    pub(crate) fn action_at(
++        &self,
++        area: Rect,
++        point: ratatui::layout::Position,
++    ) -> Option<&'static str> {
++        if !area.contains(point) {
++            return None;
++        }
++        let mut action = None;
++        layout(
++            self.0.as_ref(),
++            area.as_size(),
++            Some(&mut |row, col, _text, cells, paint| {
++                let x = area.x + col as u16;
++                let y = area.y + row as u16;
++                if cells > 0
++                    && x <= point.x
++                    && point.x < x.saturating_add(cells as u16)
++                    && y == point.y
++                {
++                    action = paint.action;
++                }
++            }),
++        );
++        action
++    }
+ }
+ 
+ #[derive(Clone, Copy)]
+diff --git a/codex-rs/tui/src/ui_tree.rs b/codex-rs/tui/src/ui_tree.rs
+index 53a01f7..54d0e74 100644
+--- a/codex-rs/tui/src/ui_tree.rs
++++ b/codex-rs/tui/src/ui_tree.rs
+@@ -49,6 +49,11 @@ pub(crate) enum UiNode {
+         props: LinkProps,
+         children: Vec<Option<UiNode>>,
+     },
++    /// A semantic action, hit-tested by Codex without emitting a terminal hyperlink.
++    Action {
++        props: ActionProps,
++        children: Vec<Option<UiNode>>,
++    },
+     Row {
+         props: RowProps,
+         children: Vec<Option<UiNode>>,
+@@ -298,6 +303,29 @@ pub(crate) struct LinkProps {
+     pub(crate) title: Option<String>,
+ }
+ 
++#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
++#[cfg_attr(test, derive(ts_rs::TS), ts(export_to = "statusline.d.ts"))]
++#[serde(remote = "Self", deny_unknown_fields)]
++pub(crate) struct ActionProps {
++    #[serde(deserialize_with = "decode::token")]
++    action: UiAction,
++}
++
++#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
++#[cfg_attr(test, derive(ts_rs::TS), ts(export_to = "statusline.d.ts"))]
++#[serde(rename_all = "snake_case")]
++pub(crate) enum UiAction {
++    ToggleTasks,
++}
++
++impl UiAction {
++    pub(crate) const fn id(self) -> &'static str {
++        match self {
++            Self::ToggleTasks => "toggle_tasks",
++        }
++    }
++}
++
+ /// An absolute HTTP(S) URL without control characters, at most 8 KiB in UTF-8.
+ #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+ #[serde(try_from = "String")]

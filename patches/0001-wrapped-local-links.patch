@@ -1,0 +1,520 @@
+diff --git a/codex-rs/tui/src/app/history_ui.rs b/codex-rs/tui/src/app/history_ui.rs
+index 89c1d18..38ac021 100644
+--- a/codex-rs/tui/src/app/history_ui.rs
++++ b/codex-rs/tui/src/app/history_ui.rs
+@@ -123,7 +123,7 @@ impl App {
+                 .send(AppEvent::OpenThreadLink { thread_id });
+             return;
+         }
+-        if let Err(err) = webbrowser::open(&url) {
++        if let Err(err) = crate::terminal_hyperlinks::open_transcript_link(&url) {
+             self.chat_widget
+                 .add_error_message(format!("Failed to open browser for {url}: {err}"));
+         }
+diff --git a/codex-rs/tui/src/app/link_hover.rs b/codex-rs/tui/src/app/link_hover.rs
+index 9b7202b..af9c36b 100644
+--- a/codex-rs/tui/src/app/link_hover.rs
++++ b/codex-rs/tui/src/app/link_hover.rs
+@@ -129,7 +129,15 @@ impl App {
+         } else {
+             &self.transcript_view
+         };
++        if mouse
++            .modifiers
++            .intersects(KeyModifiers::CONTROL | KeyModifiers::SUPER)
++            && let Some(link) = view.external_file_link_at(mouse.column, mouse.row)
++        {
++            return Some(ReaderLink::External(link));
++        }
+         view.reader_link_at(mouse.column, mouse.row)
++            .filter(|link| !mouse.modifiers.is_empty() || !matches!(link, ReaderLink::External(_)))
+     }
+ 
+     pub(super) fn handle_passive_transcript_event(
+diff --git a/codex-rs/tui/src/markdown_render.rs b/codex-rs/tui/src/markdown_render.rs
+index 1fcd694..81d6125 100644
+--- a/codex-rs/tui/src/markdown_render.rs
++++ b/codex-rs/tui/src/markdown_render.rs
+@@ -2533,14 +2533,25 @@ impl<'a, 'policy> Writer<'a, 'policy> {
+     }
+ 
+     fn push_link_target(&mut self, span: Span<'static>, destination: &str, source: usize) {
++        let mut target = HyperlinkLine::default();
++        let external_url = is_local_path_like_link(destination)
++            .then(|| local_links::local_file_url(destination, self.cwd.as_deref()))
++            .flatten();
+         if let Some(link) = sidebar_file_link(destination) {
+             let width = span_width(&span);
+-            self.push_inline_span(span);
+-            self.annotate_document_target(link, source, width);
+-            return;
++            target.line.push_span(span);
++            target.hyperlinks.push(
++                TerminalHyperlink::document(0..width, link).with_external_file_url(external_url),
++            );
++        } else if let Some(url) = external_url {
++            let width = span_width(&span);
++            target.line.push_span(span);
++            target
++                .hyperlinks
++                .push(TerminalHyperlink::local_file(0..width, url));
++        } else {
++            target.push_span(span, Some(destination));
+         }
+-        let mut target = HyperlinkLine::default();
+-        target.push_span(span, Some(destination));
+         if let Some(link) = target.hyperlinks.last_mut() {
+             link.markdown_source = Some(source);
+         }
+diff --git a/codex-rs/tui/src/markdown_render/local_links.rs b/codex-rs/tui/src/markdown_render/local_links.rs
+index 05cd2f8..45b4e99 100644
+--- a/codex-rs/tui/src/markdown_render/local_links.rs
++++ b/codex-rs/tui/src/markdown_render/local_links.rs
+@@ -2,9 +2,11 @@
+ //!
+ //! Local Markdown links preserve their labels. Since ordinary file destinations have no trusted
+ //! navigation capability, the renderer also displays their target, shortening absolute paths
+-//! relative to the session working directory when possible. This module only formats destinations;
+-//! it does not resolve files or infer execution-host paths from the frontend filesystem.
++//! relative to the session working directory when possible. Click targets are resolved only for
++//! existing local files.
+ 
++use crate::terminal_hyperlinks::editor_location_suffix;
++use crate::terminal_hyperlinks::is_html_path;
+ use codex_utils_path_uri::PathConvention;
+ use codex_utils_path_uri::PathUri;
+ use codex_utils_string::normalize_markdown_hash_location_suffix;
+@@ -228,6 +230,63 @@ pub(super) fn render_local_link_target(dest_url: &str, cwd: Option<&Path>) -> Op
+     Some(rendered)
+ }
+ 
++pub(super) fn local_file_url(destination: &str, cwd: Option<&Path>) -> Option<Url> {
++    let is_file_uri = destination.starts_with("file://");
++    if is_file_uri {
++        let url = Url::parse(destination).ok()?;
++        if url.has_host() || url.query().is_some() {
++            return None;
++        }
++    }
++    if let Some((target, anchor)) = destination.split_once('#')
++        && normalize_hash_location_suffix_fragment(anchor).is_none()
++    {
++        let (path, suffix) = parse_local_link_target(target, /*for_navigation*/ true)?;
++        if suffix.is_none()
++            && is_html_path(Path::new(&path))
++            && let Some(mut url) = resolve_local_file_url(&path, cwd)
++        {
++            // A literal HTML anchor can have the same spelling as an internal editor location.
++            if let Some(point) =
++                editor_location_suffix(anchor).and_then(|point| point.strip_prefix(':'))
++            {
++                url.set_fragment(Some(&format!("%3A{point}")));
++            } else {
++                url.set_fragment(Some(anchor));
++            }
++            return Some(url);
++        }
++        if is_file_uri {
++            return None;
++        }
++    }
++    let (path, suffix) = parse_local_link_target(destination, /*for_navigation*/ true)?;
++    let mut url = resolve_local_file_url(&path, cwd)?;
++    if let Some(suffix) = suffix.as_deref() {
++        url.set_fragment(Some(editor_location_suffix(suffix)?));
++    }
++    Some(url)
++}
++
++fn resolve_local_file_url(path: &str, cwd: Option<&Path>) -> Option<Url> {
++    if path.chars().any(char::is_control) {
++        return None;
++    }
++    let path = Path::new(&path);
++    let path = if path.is_absolute() {
++        path.to_path_buf()
++    } else if let Ok(relative) = path.strip_prefix("~") {
++        dirs::home_dir()?.join(relative)
++    } else {
++        cwd?.join(path)
++    };
++    if !path.is_file() {
++        return None;
++    }
++    let url = Url::from_file_path(path).ok()?;
++    (!url.has_host()).then_some(url)
++}
++
+ /// Split a local-link destination into `(normalized_path_text, location_suffix)`.
+ ///
+ /// The returned path text never includes a trailing `#L..` or `:line[:col]` suffix. Path
+diff --git a/codex-rs/tui/src/markdown_render/local_links_tests.rs b/codex-rs/tui/src/markdown_render/local_links_tests.rs
+index 26975b6..c0ee5de 100644
+--- a/codex-rs/tui/src/markdown_render/local_links_tests.rs
++++ b/codex-rs/tui/src/markdown_render/local_links_tests.rs
+@@ -6,6 +6,49 @@ use super::sidebar_file_link;
+ use super::trim_trailing_local_path_separator;
+ use pretty_assertions::assert_eq;
+ 
++#[test]
++fn local_file_click_targets_preserve_editor_locations() {
++    let temp = tempfile::tempdir().expect("temporary directory");
++    let path = temp.path().join("a document.md");
++    std::fs::write(&path, "").expect("local document");
++    let file_url = url::Url::from_file_path(&path).expect("file URL");
++    for (target, fragment) in [
++        ("./a%20document.md".to_string(), None),
++        ("./a%20document.md:102".to_string(), Some(":102")),
++        ("./a%20document.md:102:7".to_string(), Some(":102:7")),
++        (format!("{file_url}#L102C7"), Some(":102:7")),
++    ] {
++        let click_target = super::local_file_url(&target, Some(temp.path())).expect("click target");
++        assert_eq!(click_target.fragment(), fragment);
++        assert_eq!(click_target.to_file_path().expect("local path"), path);
++    }
++    for target in [
++        "./a%20document.md:0",
++        "./a%20document.md:102:0",
++        "./a%20document.md:102-104",
++        "./missing.md:102",
++    ] {
++        assert_eq!(super::local_file_url(target, Some(temp.path())), None);
++    }
++}
++
++#[test]
++fn local_html_click_targets_preserve_browser_fragments() {
++    let temp = tempfile::tempdir().expect("temporary directory");
++    let path = temp.path().join("a report.HTML");
++    std::fs::write(&path, "").expect("local HTML file");
++    let url = url::Url::from_file_path(&path).expect("file URL");
++    for (target, fragment) in [
++        (format!("{}#icons-only", path.display()), "icons-only"),
++        (format!("{url}#figure%202"), "figure%202"),
++        ("./a%20report.HTML#:12:3".to_owned(), "%3A12:3"),
++    ] {
++        let link = super::local_file_url(&target, Some(temp.path())).expect("local HTML link");
++        assert_eq!(link.to_file_path().expect("local path"), path);
++        assert_eq!(link.fragment(), Some(fragment));
++    }
++}
++
+ #[test]
+ fn trailing_separator_trimming_preserves_local_roots() {
+     let paths = ["/", "//", "C:/", "dir/", "//server/share/", "C:/dir/"];
+diff --git a/codex-rs/tui/src/pager_overlay/transcript.rs b/codex-rs/tui/src/pager_overlay/transcript.rs
+index acb2157..95611b8 100644
+--- a/codex-rs/tui/src/pager_overlay/transcript.rs
++++ b/codex-rs/tui/src/pager_overlay/transcript.rs
+@@ -592,7 +592,7 @@ impl TranscriptOverlay {
+         } else if let ViewAction::OpenLink(url) = action {
+             if let Some(thread_id) = crate::thread_links::thread_id(&url) {
+                 self.pending_thread_link = Some(thread_id);
+-            } else if let Err(error) = webbrowser::open(&url) {
++            } else if let Err(error) = crate::terminal_hyperlinks::open_transcript_link(&url) {
+                 self.notice = Some(format!("Could not open link: {error}"));
+             }
+         }
+diff --git a/codex-rs/tui/src/terminal_hyperlinks.rs b/codex-rs/tui/src/terminal_hyperlinks.rs
+index bedbdb7..5d1eeef 100644
+--- a/codex-rs/tui/src/terminal_hyperlinks.rs
++++ b/codex-rs/tui/src/terminal_hyperlinks.rs
+@@ -49,6 +49,7 @@ pub(crate) struct TerminalHyperlink {
+     pub(crate) columns: Range<usize>,
+     pub(crate) destination: String,
+     destination_kind: DestinationKind,
++    external_file_url: Option<String>,
+     /// Source offset identifying one Markdown link occurrence across wrapped rows.
+     pub(crate) markdown_source: Option<usize>,
+ }
+@@ -59,6 +60,7 @@ impl PartialEq for TerminalHyperlink {
+         self.columns == other.columns
+             && self.destination == other.destination
+             && self.destination_kind == other.destination_kind
++            && self.external_file_url == other.external_file_url
+     }
+ }
+ 
+@@ -77,6 +79,7 @@ impl std::fmt::Debug for TerminalHyperlink {
+ enum DestinationKind {
+     Agent(codex_protocol::ThreadId),
+     Web,
++    LocalFile,
+     /// A generated visualization, validated workspace artifact, or locally viewed image.
+     TrustedFile,
+     /// A local document target used only by an enabled workspace transcript.
+@@ -149,6 +152,7 @@ impl TerminalHyperlink {
+             columns,
+             destination,
+             destination_kind: DestinationKind::Web,
++            external_file_url: None,
+             markdown_source: None,
+         }
+     }
+@@ -191,6 +195,7 @@ impl TerminalHyperlink {
+             columns,
+             destination: url.into(),
+             destination_kind: DestinationKind::TrustedFile,
++            external_file_url: None,
+             markdown_source: None,
+         })
+     }
+@@ -203,6 +208,7 @@ impl TerminalHyperlink {
+             columns,
+             destination: file.0.to_string(),
+             destination_kind: DestinationKind::TrustedFile,
++            external_file_url: None,
+             markdown_source: None,
+         }
+     }
+@@ -212,6 +218,7 @@ impl TerminalHyperlink {
+             columns,
+             destination: id.to_string(),
+             destination_kind: DestinationKind::Agent(id),
++            external_file_url: None,
+             markdown_source: None,
+         }
+     }
+@@ -228,6 +235,7 @@ impl TerminalHyperlink {
+             columns,
+             destination: link.path,
+             destination_kind: DestinationKind::Document(link.location),
++            external_file_url: None,
+             markdown_source: None,
+         }
+     }
+@@ -247,18 +255,31 @@ impl TerminalHyperlink {
+         }
+     }
+ 
++    pub(crate) fn local_file(columns: Range<usize>, url: Url) -> Self {
++        Self {
++            columns,
++            destination: url.into(),
++            destination_kind: DestinationKind::LocalFile,
++            external_file_url: None,
++            markdown_source: None,
++        }
++    }
++
+     pub(crate) fn with_columns(&self, columns: Range<usize>) -> Self {
+         Self {
+             columns,
+             destination: self.destination.clone(),
+             destination_kind: self.destination_kind,
++            external_file_url: self.external_file_url.clone(),
+             markdown_source: self.markdown_source,
+         }
+     }
+ 
+     pub(crate) fn sidebar_destination(&self) -> Option<ReaderLink> {
+         match self.destination_kind {
+-            DestinationKind::TrustedFile | DestinationKind::Agent(_) => None,
++            DestinationKind::TrustedFile
++            | DestinationKind::Agent(_)
++            | DestinationKind::LocalFile => None,
+             DestinationKind::Document(_) | DestinationKind::Web => {
+                 self.reader_destination(/*documents*/ true)
+             }
+@@ -274,11 +295,28 @@ impl TerminalHyperlink {
+ 
+     pub(crate) fn terminal_destination(&self) -> Option<String> {
+         match self.destination_kind {
+-            DestinationKind::Document(_) | DestinationKind::Agent(_) => None,
++            DestinationKind::Document(_)
++            | DestinationKind::Agent(_)
++            | DestinationKind::LocalFile => None,
+             DestinationKind::Web => web_destination(&self.destination),
+             DestinationKind::TrustedFile => trusted_file_destination(&self.destination),
+         }
+     }
++
++    pub(crate) fn with_external_file_url(mut self, url: Option<Url>) -> Self {
++        self.external_file_url = url.map(Into::into);
++        self
++    }
++
++    pub(crate) fn external_file_destination(&self) -> Option<String> {
++        match self.destination_kind {
++            DestinationKind::LocalFile => trusted_file_destination(&self.destination),
++            _ => self
++                .external_file_url
++                .as_deref()
++                .and_then(trusted_file_destination),
++        }
++    }
+ }
+ 
+ #[derive(Clone, Default)]
+@@ -832,6 +870,65 @@ pub(crate) fn markdown_destination(destination: &str) -> Option<String> {
+     web_destination(destination)
+ }
+ 
++/// Accept only a single, one-based editor location in a local file URL fragment.
++pub(crate) fn editor_location_suffix(fragment: &str) -> Option<&str> {
++    let point = fragment.strip_prefix(':')?;
++    let valid_coordinate = |value: &str| {
++        value.bytes().all(|byte| byte.is_ascii_digit())
++            && value.parse::<u32>().is_ok_and(|number| number > 0)
++    };
++    let valid = match point.split_once(':') {
++        Some((line, column)) => valid_coordinate(line) && valid_coordinate(column),
++        None => valid_coordinate(point),
++    };
++    valid.then_some(fragment)
++}
++
++pub(crate) fn open_transcript_link(destination: &str) -> std::io::Result<()> {
++    let url = Url::parse(destination).map_err(std::io::Error::other)?;
++    if url.scheme() != "file" {
++        return webbrowser::open(destination);
++    }
++    let path = url
++        .to_file_path()
++        .map_err(|()| std::io::Error::other("Invalid local file URL"))?
++        .canonicalize()?;
++    if !path.is_file() {
++        return Err(std::io::Error::other("Link target is not a regular file"));
++    }
++    if let Some(suffix) = url.fragment().and_then(editor_location_suffix) {
++        let mut target = path.into_os_string();
++        target.push(suffix);
++        return std::process::Command::new("code")
++            .arg("--goto")
++            .arg(target)
++            .spawn()
++            .map(|_| ());
++    }
++    let html = is_html_path(&path);
++    if html || image::ImageFormat::from_path(&path).is_ok() {
++        let mut browser_url = Url::from_file_path(path)
++            .map_err(|()| std::io::Error::other("Invalid local file path"))?;
++        if html {
++            browser_url.set_fragment(url.fragment());
++        }
++        webbrowser::open(browser_url.as_str())
++    } else {
++        std::process::Command::new("code")
++            .arg(path)
++            .spawn()
++            .map(|_| ())
++    }
++}
++
++pub(crate) fn is_html_path(path: &Path) -> bool {
++    path.extension()
++        .and_then(|extension| extension.to_str())
++        .is_some_and(|extension| {
++            extension.eq_ignore_ascii_case("html") || extension.eq_ignore_ascii_case("htm")
++        })
++}
++
+ pub(crate) fn web_destination(destination: &str) -> Option<String> {
+     let safe_destination = sanitized_destination(destination)?;
+     let parsed = Url::parse(&safe_destination).ok()?;
+diff --git a/codex-rs/tui/src/transcript_view/copy_on_select_tests.rs b/codex-rs/tui/src/transcript_view/copy_on_select_tests.rs
+index ab4c7af..ae14530 100644
+--- a/codex-rs/tui/src/transcript_view/copy_on_select_tests.rs
++++ b/codex-rs/tui/src/transcript_view/copy_on_select_tests.rs
+@@ -206,8 +206,7 @@ fn copy_on_select_preserves_link_activation_and_ignores_empty_drags() {
+             &cells,
+         );
+         match (drag, release, action) {
+-            (None, _, Some(ViewAction::OpenLink(url))) => {
+-                assert_eq!(url, "https://example.com/docs");
++            (None, _, Some(ViewAction::Changed)) => {
+                 assert_eq!(view.selected_text(&cells), None);
+             }
+             (Some(_), 5, Some(ViewAction::CopyOnSelect(copied))) => {
+diff --git a/codex-rs/tui/src/transcript_view/input.rs b/codex-rs/tui/src/transcript_view/input.rs
+index 67168d6..39379d4 100644
+--- a/codex-rs/tui/src/transcript_view/input.rs
++++ b/codex-rs/tui/src/transcript_view/input.rs
+@@ -132,6 +132,11 @@ impl TranscriptView {
+             .map(ReaderLink::into_destination)
+     }
+ 
++    pub(crate) fn external_file_link_at(&self, column: u16, row: u16) -> Option<String> {
++        let (_, link) = self.raw_link_at(ScreenPosition::new(column, row))?;
++        link.external_file_destination()
++    }
++
+     /// Resolve links in the last rendered transcript, sharing geometry with click activation.
+     pub(crate) fn reader_link_at(&self, column: u16, row: u16) -> Option<ReaderLink> {
+         let (_, link) = self.raw_link_at(ScreenPosition::new(column, row))?;
+@@ -636,8 +641,12 @@ impl TranscriptView {
+                 .intersects(KeyModifiers::CONTROL | KeyModifiers::SUPER)
+         {
+             return self
+-                .reader_link_at(event.column, event.row)
+-                .map(ViewAction::from);
++                .external_file_link_at(event.column, event.row)
++                .map(ViewAction::OpenLink)
++                .or_else(|| {
++                    self.reader_link_at(event.column, event.row)
++                        .map(ViewAction::from)
++                });
+         }
+         if event.modifiers == KeyModifiers::SHIFT && self.has_selection_range() {
+             self.last_click = None;
+@@ -665,7 +674,8 @@ impl TranscriptView {
+         }
+         let link = (mode == MouseMode::Interactive && clicks == 1 && event.modifiers.is_empty())
+             .then(|| self.reader_link_at(event.column, event.row))
+-            .flatten();
++            .flatten()
++            .filter(|link| !matches!(link, ReaderLink::External(_)));
+         self.begin_selection(cells, event.column, event.row, clicks);
+         if let Some(selection) = &mut self.selection {
+             selection.pressed_link = link;
+diff --git a/codex-rs/tui/src/transcript_view/input_tests.rs b/codex-rs/tui/src/transcript_view/input_tests.rs
+index 3638d37..5524d9d 100644
+--- a/codex-rs/tui/src/transcript_view/input_tests.rs
++++ b/codex-rs/tui/src/transcript_view/input_tests.rs
+@@ -373,17 +373,11 @@ fn shift_click_preserves_selection_units_and_allows_dragging() {
+ }
+ 
+ #[test]
+-fn ordinary_click_opens_bare_and_markdown_links_on_release() {
+-    for (markdown, destination) in [
+-        ("https://example.com/docs", "https://example.com/docs"),
+-        (
+-            "[docs](https://example.com/docs)",
+-            "https://example.com/docs",
+-        ),
+-        (
+-            "[other thread](codex://threads/019e60fc-0518-7c21-9596-980fe97225ba)",
+-            "codex://threads/019e60fc-0518-7c21-9596-980fe97225ba",
+-        ),
++fn ordinary_click_does_not_open_external_links() {
++    for markdown in [
++        "https://example.com/docs",
++        "[docs](https://example.com/docs)",
++        "[other thread](codex://threads/019e60fc-0518-7c21-9596-980fe97225ba)",
+     ] {
+         for width in [12, 60] {
+             let (mut view, cells) = transcript(markdown, width);
+@@ -403,17 +397,12 @@ fn ordinary_click_opens_bare_and_markdown_links_on_release() {
+                 kind: MouseEventKind::Up(MouseButton::Left),
+                 ..down
+             };
+-            let Some(ViewAction::OpenLink(url)) = view.handle_mouse(up, &cells) else {
+-                panic!("click should open {markdown}");
+-            };
+-            assert_eq!(
+-                (
+-                    url.as_str(),
+-                    view.selected_text(&cells),
+-                    view.is_following()
+-                ),
+-                (destination, None, true)
+-            );
++            assert!(!matches!(
++                view.handle_mouse(up, &cells),
++                Some(ViewAction::OpenLink(_))
++            ));
++            assert_eq!(view.selected_text(&cells), None);
++            assert!(view.is_following());
+             assert!(view.handle_mouse(up, &cells).is_none());
+         }
+     }

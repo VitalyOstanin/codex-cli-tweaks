@@ -1,0 +1,14 @@
+{
+  "elapsed": "Elapsed",
+  "remaining": "Remaining",
+  "eta": "ETA",
+  "expired": "Estimate expired",
+  "estimated": "estimated",
+  "unavailable": "No time or progress estimate",
+  "current": "Now",
+  "next": "Next",
+  "days": "d",
+  "hours": "h",
+  "minutes": "m",
+  "seconds": "s"
+}

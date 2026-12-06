@@ -1,0 +1,92 @@
+# Codex CLI Tweaks
+
+Patches, build recipes, and example settings for the [Codex CLI](https://github.com/openai/codex). This patch series targets [Codex 0.174.0](https://github.com/openai/codex/releases/tag/rust-v0.174.0) at commit `2d42293d1d32079068f1e4ed8aa70fdbf146ec01`.
+
+## Contents
+
+- [Requirements and decisions](#requirements-and-decisions)
+- [Patch series](#patch-series)
+- [Build for Linux x86-64](#build-for-linux-x86-64)
+- [Status line](#status-line)
+- [Installation and rollback](#installation-and-rollback)
+- [Verification](#verification)
+- [License](#license)
+
+## Requirements and decisions
+
+The [requirements catalog](docs/requirements.md) describes expected agent behavior and how to verify it. [Architecture decision records](docs/adr/README.md) explain choices that affect release and maintenance. English is the project language for documentation, comments, and commit messages. Published examples and test fixtures use synthetic data.
+
+## Patch series
+
+The [series file](patches/series) defines the application order. The
+[patch guide](docs/patches.md) explains what each patch changes and how to
+verify it. The [screenshot gallery](docs/screenshots.md) shows all patches
+and both goal layouts with sample data on one page.
+
+## Build for Linux x86-64
+
+Run the following from the root of this repository with Git, Bash, and [Podman](https://podman.io/) installed. The preparation script verifies the upstream tag, exports a clean source tree, and applies the patches. Choose a new destination directory for each preparation.
+
+```bash
+mkdir -p work
+git clone --branch rust-v0.174.0 --depth 1 --no-checkout \
+    https://github.com/openai/codex.git work/upstream
+./scripts/prepare-source.sh work/upstream work/source
+
+podman build -t localhost/codex-cli-tweaks:0.174.0 -f Containerfile .
+podman run --rm --cpus 3 \
+    -v "$PWD/work/source:/src:Z" \
+    -v "$PWD/scripts/build-release.sh:/build-release.sh:ro,Z" \
+    -w /src localhost/codex-cli-tweaks:0.174.0 bash /build-release.sh
+```
+
+The container uses Rust 1.99.1. The release script verifies the V8 artifacts against the pinned source manifest and runs Cargo with `--locked`. The Linux GNU executable, separate debug symbols archive, and `SHA256SUMS` are written to `work/source/build-output/`. To verify the V8 downloads without compiling, append `preflight` after `/build-release.sh`. The base image and Debian packages can change over time, which can change the binary checksum.
+
+## Status line
+
+The [personal status line guide](docs/statusline.md) includes a Spotlight screenshot with fictional values and explains every field. The example uses a local [MCP provider](examples/statusline/statusline-provider.py), a [formatting script](examples/statusline/statusline.sh), and a [TOML fragment](examples/statusline/config.toml). It requires Python 3 and uses Git to display the branch, repository link, and committed line changes.
+
+Copy both scripts to one directory. Merge the example fields into the corresponding sections of your Codex configuration and set the absolute path to the Python script. Restart Codex to load the provider. Subsequent edits to `statusline.sh` take effect on the next status-line refresh. The example displays the reset time in UTC+3 and uses the process locale for weekday names.
+
+## Installation and rollback
+
+From the artifact directory, run `sha256sum -c SHA256SUMS` and `./codex --version`. Test the new binary with a separate Codex profile. Set `target` to the existing executable you intend to replace. If you launch Codex through a symlink, specify the executable the symlink points to.
+
+```bash
+set -e
+target="$HOME/.local/bin/codex"
+backup=$(mktemp -d "$(dirname -- "$target")/codex-backup.XXXXXXXX")
+cp -p -- "$target" "$backup/codex"
+(cd "$backup" && sha256sum codex > SHA256SUMS)
+cmp -- "$target" "$backup/codex"
+
+staged=$(mktemp "${target}.new.XXXXXXXX")
+install -m 0755 ./codex "$staged"
+cmp -- ./codex "$staged"
+mv -fT -- "$staged" "$target"
+printf 'Backup directory: %s\n' "$backup"
+```
+
+To roll back, run the following in the same Bash shell. In a new shell, first set `target` to the installed path and `backup` to the directory printed during installation.
+
+```bash
+set -e
+(cd "$backup" && sha256sum -c SHA256SUMS)
+staged=$(mktemp "${target}.rollback.XXXXXXXX")
+cp -p -- "$backup/codex" "$staged"
+cmp -- "$backup/codex" "$staged"
+mv -fT -- "$staged" "$target"
+"$target" --version
+```
+
+Restart the TUI after replacement. If you also update your status-line script, back it up separately.
+
+## Verification
+
+The feature split was verified against the source tree of a tested Codex 0.174.0 build. This series also uses English task progress labels and supports a JSON translation file. In an isolated [Kitty](https://sw.kovidgoyal.net/kitty/) terminal at 52 and 134 columns, the checks covered empty, populated, and cleared task states, toggling the task panel during a turn, and restoring progress after resume and fork. The latest status-line example check measured the `No tasks` highlight at 1.04–1.05 seconds. The installation and rollback commands were also tested with disposable executables.
+
+The previously tested binary had SHA-256 `025e8473512eded9b2ea9bc6b9d587de32ab229f7dabff775f8329d0bf9a2c9c`. The English label loader was tested separately. The localized series was built and checked in real isolated terminals at 52 and 134 columns. The checks confirmed live task estimates, updates, cold resume, fork, empty-state feedback, and Ctrl+Click on status-line links.
+
+## License
+
+Apache License 2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE).

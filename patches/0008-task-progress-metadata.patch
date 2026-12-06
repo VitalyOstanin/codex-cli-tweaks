@@ -1,0 +1,1756 @@
+diff --git a/codex-rs/app-server/src/bespoke_event_handling.rs b/codex-rs/app-server/src/bespoke_event_handling.rs
+index 3e34d44..64211f0 100644
+--- a/codex-rs/app-server/src/bespoke_event_handling.rs
++++ b/codex-rs/app-server/src/bespoke_event_handling.rs
+@@ -3643,10 +3643,14 @@ mod tests {
+                 PlanItemArg {
+                     step: "first".to_string(),
+                     status: StepStatus::Pending,
++
++                    progress: None,
+                 },
+                 PlanItemArg {
+                     step: "second".to_string(),
+                     status: StepStatus::Completed,
++
++                    progress: None,
+                 },
+             ],
+         };
+diff --git a/codex-rs/app-server-protocol/schema/json/ServerNotification.json b/codex-rs/app-server-protocol/schema/json/ServerNotification.json
+index 2c5639e..b58f9ee 100644
+--- a/codex-rs/app-server-protocol/schema/json/ServerNotification.json
++++ b/codex-rs/app-server-protocol/schema/json/ServerNotification.json
+@@ -7301,6 +7301,16 @@
+         },
+         "step": {
+           "type": "string"
++        },
++        "progress": {
++          "anyOf": [
++            {
++              "$ref": "#/definitions/TurnPlanProgress"
++            },
++            {
++              "type": "null"
++            }
++          ]
+         }
+       },
+       "required": [
+@@ -7766,6 +7776,68 @@
+         "samplePaths"
+       ],
+       "type": "object"
++    },
++    "TurnPlanProgress": {
++      "properties": {
++        "id": {
++          "type": "string"
++        },
++        "current": {
++          "type": [
++            "string",
++            "null"
++          ]
++        },
++        "remaining": {
++          "type": [
++            "string",
++            "null"
++          ]
++        },
++        "remainingSeconds": {
++          "type": [
++            "integer",
++            "null"
++          ]
++        },
++        "percentComplete": {
++          "format": "uint8",
++          "maximum": 100,
++          "minimum": 0.0,
++          "type": [
++            "integer",
++            "null"
++          ]
++        },
++        "estimated": {
++          "type": [
++            "boolean",
++            "null"
++          ]
++        },
++        "startedAtMs": {
++          "type": [
++            "integer",
++            "null"
++          ]
++        },
++        "completedAtMs": {
++          "type": [
++            "integer",
++            "null"
++          ]
++        },
++        "deadlineAtMs": {
++          "type": [
++            "integer",
++            "null"
++          ]
++        }
++      },
++      "required": [
++        "id"
++      ],
++      "type": "object"
+     }
+   },
+   "description": "Notification sent from the server to the client.",
+@@ -9527,4 +9599,4 @@
+     }
+   },
+   "title": "ServerNotification"
+-}
+\ No newline at end of file
++}
+diff --git a/codex-rs/app-server-protocol/schema/json/codex_app_server_protocol.v2.schemas.json b/codex-rs/app-server-protocol/schema/json/codex_app_server_protocol.v2.schemas.json
+index 8aec108..f85d6e9 100644
+--- a/codex-rs/app-server-protocol/schema/json/codex_app_server_protocol.v2.schemas.json
++++ b/codex-rs/app-server-protocol/schema/json/codex_app_server_protocol.v2.schemas.json
+@@ -14015,22 +14015,6 @@
+       "title": "PlanDeltaNotification",
+       "type": "object"
+     },
+-    "PlanItemArg": {
+-      "properties": {
+-        "step": {
+-          "type": "string"
+-        },
+-        "status": {
+-          "$ref": "#/definitions/StepStatus"
+-        }
+-      },
+-      "additionalProperties": false,
+-      "required": [
+-        "step",
+-        "status"
+-      ],
+-      "type": "object"
+-    },
+     "PlanType": {
+       "enum": [
+         "free",
+@@ -20477,14 +20461,6 @@
+       "title": "StartupGatewayOAuthChangedNotification",
+       "type": "object"
+     },
+-    "StepStatus": {
+-      "enum": [
+-        "pending",
+-        "in_progress",
+-        "completed"
+-      ],
+-      "type": "string"
+-    },
+     "StrictReviewRequiredNotification": {
+       "$schema": "http://json-schema.org/draft-07/schema#",
+       "properties": {
+@@ -26135,6 +26111,16 @@
+         },
+         "step": {
+           "type": "string"
++        },
++        "progress": {
++          "anyOf": [
++            {
++              "$ref": "#/definitions/TurnPlanProgress"
++            },
++            {
++              "type": "null"
++            }
++          ]
+         }
+       },
+       "required": [
+@@ -26479,27 +26465,6 @@
+       ],
+       "type": "object"
+     },
+-    "UpdatePlanArgs": {
+-      "properties": {
+-        "explanation": {
+-          "type": [
+-            "string",
+-            "null"
+-          ]
+-        },
+-        "plan": {
+-          "items": {
+-            "$ref": "#/definitions/PlanItemArg"
+-          },
+-          "type": "array"
+-        }
+-      },
+-      "additionalProperties": false,
+-      "required": [
+-        "plan"
+-      ],
+-      "type": "object"
+-    },
+     "UserInput": {
+       "oneOf": [
+         {
+@@ -27128,6 +27093,194 @@
+         "okOverridden"
+       ],
+       "type": "string"
++    },
++    "TurnPlanProgress": {
++      "properties": {
++        "id": {
++          "type": "string"
++        },
++        "current": {
++          "type": [
++            "string",
++            "null"
++          ]
++        },
++        "remaining": {
++          "type": [
++            "string",
++            "null"
++          ]
++        },
++        "remainingSeconds": {
++          "type": [
++            "integer",
++            "null"
++          ]
++        },
++        "percentComplete": {
++          "format": "uint8",
++          "maximum": 100,
++          "minimum": 0.0,
++          "type": [
++            "integer",
++            "null"
++          ]
++        },
++        "estimated": {
++          "type": [
++            "boolean",
++            "null"
++          ]
++        },
++        "startedAtMs": {
++          "type": [
++            "integer",
++            "null"
++          ]
++        },
++        "completedAtMs": {
++          "type": [
++            "integer",
++            "null"
++          ]
++        },
++        "deadlineAtMs": {
++          "type": [
++            "integer",
++            "null"
++          ]
++        }
++      },
++      "required": [
++        "id"
++      ],
++      "type": "object"
++    },
++    "PlanProgress": {
++      "properties": {
++        "id": {
++          "type": "string"
++        },
++        "current": {
++          "type": [
++            "string",
++            "null"
++          ]
++        },
++        "remaining": {
++          "type": [
++            "string",
++            "null"
++          ]
++        },
++        "remaining_seconds": {
++          "format": "uint64",
++          "minimum": 0.0,
++          "type": [
++            "integer",
++            "null"
++          ]
++        },
++        "percent_complete": {
++          "format": "uint8",
++          "maximum": 100,
++          "minimum": 0.0,
++          "type": [
++            "integer",
++            "null"
++          ]
++        },
++        "estimated": {
++          "type": [
++            "boolean",
++            "null"
++          ]
++        },
++        "started_at_ms": {
++          "format": "uint64",
++          "minimum": 0.0,
++          "type": [
++            "integer",
++            "null"
++          ]
++        },
++        "completed_at_ms": {
++          "format": "uint64",
++          "minimum": 0.0,
++          "type": [
++            "integer",
++            "null"
++          ]
++        },
++        "deadline_at_ms": {
++          "format": "uint64",
++          "minimum": 0.0,
++          "type": [
++            "integer",
++            "null"
++          ]
++        }
++      },
++      "additionalProperties": false,
++      "required": [
++        "id"
++      ],
++      "type": "object"
++    },
++    "StepStatus": {
++      "enum": [
++        "pending",
++        "in_progress",
++        "completed"
++      ],
++      "type": "string"
++    },
++    "PlanItemArg": {
++      "properties": {
++        "step": {
++          "type": "string"
++        },
++        "status": {
++          "$ref": "#/definitions/StepStatus"
++        },
++        "progress": {
++          "anyOf": [
++            {
++              "$ref": "#/definitions/PlanProgress"
++            },
++            {
++              "type": "null"
++            }
++          ]
++        }
++      },
++      "additionalProperties": false,
++      "required": [
++        "step",
++        "status"
++      ],
++      "type": "object"
++    },
++    "UpdatePlanArgs": {
++      "properties": {
++        "explanation": {
++          "type": [
++            "string",
++            "null"
++          ]
++        },
++        "plan": {
++          "items": {
++            "$ref": "#/definitions/PlanItemArg"
++          },
++          "type": "array"
++        }
++      },
++      "additionalProperties": false,
++      "required": [
++        "plan"
++      ],
++      "type": "object"
+     }
+   },
+   "title": "CodexAppServerProtocolV2",
+diff --git a/codex-rs/app-server-protocol/schema/json/v2/ThreadReadResponse.json b/codex-rs/app-server-protocol/schema/json/v2/ThreadReadResponse.json
+index edd73dc..6620996 100644
+--- a/codex-rs/app-server-protocol/schema/json/v2/ThreadReadResponse.json
++++ b/codex-rs/app-server-protocol/schema/json/v2/ThreadReadResponse.json
+@@ -1242,22 +1242,6 @@
+         }
+       ]
+     },
+-    "PlanItemArg": {
+-      "properties": {
+-        "step": {
+-          "type": "string"
+-        },
+-        "status": {
+-          "$ref": "#/definitions/StepStatus"
+-        }
+-      },
+-      "additionalProperties": false,
+-      "required": [
+-        "step",
+-        "status"
+-      ],
+-      "type": "object"
+-    },
+     "PromptWellbeingResult": {
+       "description": "Wellbeing results for a single scored input item.",
+       "properties": {
+@@ -1330,14 +1314,6 @@
+         }
+       ]
+     },
+-    "StepStatus": {
+-      "enum": [
+-        "pending",
+-        "in_progress",
+-        "completed"
+-      ],
+-      "type": "string"
+-    },
+     "SubAgentActivityKind": {
+       "enum": [
+         "started",
+@@ -3013,27 +2989,6 @@
+       ],
+       "type": "string"
+     },
+-    "UpdatePlanArgs": {
+-      "properties": {
+-        "explanation": {
+-          "type": [
+-            "string",
+-            "null"
+-          ]
+-        },
+-        "plan": {
+-          "items": {
+-            "$ref": "#/definitions/PlanItemArg"
+-          },
+-          "type": "array"
+-        }
+-      },
+-      "additionalProperties": false,
+-      "required": [
+-        "plan"
+-      ],
+-      "type": "object"
+-    },
+     "UserInput": {
+       "oneOf": [
+         {
+@@ -3360,6 +3315,132 @@
+           "type": "object"
+         }
+       ]
++    },
++    "PlanProgress": {
++      "properties": {
++        "id": {
++          "type": "string"
++        },
++        "current": {
++          "type": [
++            "string",
++            "null"
++          ]
++        },
++        "remaining": {
++          "type": [
++            "string",
++            "null"
++          ]
++        },
++        "remaining_seconds": {
++          "format": "uint64",
++          "minimum": 0.0,
++          "type": [
++            "integer",
++            "null"
++          ]
++        },
++        "percent_complete": {
++          "format": "uint8",
++          "maximum": 100,
++          "minimum": 0.0,
++          "type": [
++            "integer",
++            "null"
++          ]
++        },
++        "estimated": {
++          "type": [
++            "boolean",
++            "null"
++          ]
++        },
++        "started_at_ms": {
++          "format": "uint64",
++          "minimum": 0.0,
++          "type": [
++            "integer",
++            "null"
++          ]
++        },
++        "completed_at_ms": {
++          "format": "uint64",
++          "minimum": 0.0,
++          "type": [
++            "integer",
++            "null"
++          ]
++        },
++        "deadline_at_ms": {
++          "format": "uint64",
++          "minimum": 0.0,
++          "type": [
++            "integer",
++            "null"
++          ]
++        }
++      },
++      "additionalProperties": false,
++      "required": [
++        "id"
++      ],
++      "type": "object"
++    },
++    "StepStatus": {
++      "enum": [
++        "pending",
++        "in_progress",
++        "completed"
++      ],
++      "type": "string"
++    },
++    "PlanItemArg": {
++      "properties": {
++        "step": {
++          "type": "string"
++        },
++        "status": {
++          "$ref": "#/definitions/StepStatus"
++        },
++        "progress": {
++          "anyOf": [
++            {
++              "$ref": "#/definitions/PlanProgress"
++            },
++            {
++              "type": "null"
++            }
++          ]
++        }
++      },
++      "additionalProperties": false,
++      "required": [
++        "step",
++        "status"
++      ],
++      "type": "object"
++    },
++    "UpdatePlanArgs": {
++      "properties": {
++        "explanation": {
++          "type": [
++            "string",
++            "null"
++          ]
++        },
++        "plan": {
++          "items": {
++            "$ref": "#/definitions/PlanItemArg"
++          },
++          "type": "array"
++        }
++      },
++      "additionalProperties": false,
++      "required": [
++        "plan"
++      ],
++      "type": "object"
+     }
+   },
+   "properties": {
+diff --git a/codex-rs/app-server-protocol/schema/json/v2/ThreadResumeResponse.json b/codex-rs/app-server-protocol/schema/json/v2/ThreadResumeResponse.json
+index 23a9d77..86e5081 100644
+--- a/codex-rs/app-server-protocol/schema/json/v2/ThreadResumeResponse.json
++++ b/codex-rs/app-server-protocol/schema/json/v2/ThreadResumeResponse.json
+@@ -1376,22 +1376,6 @@
+         }
+       ]
+     },
+-    "PlanItemArg": {
+-      "properties": {
+-        "step": {
+-          "type": "string"
+-        },
+-        "status": {
+-          "$ref": "#/definitions/StepStatus"
+-        }
+-      },
+-      "additionalProperties": false,
+-      "required": [
+-        "step",
+-        "status"
+-      ],
+-      "type": "object"
+-    },
+     "PromptWellbeingResult": {
+       "description": "Wellbeing results for a single scored input item.",
+       "properties": {
+@@ -1591,14 +1575,6 @@
+       ],
+       "type": "object"
+     },
+-    "StepStatus": {
+-      "enum": [
+-        "pending",
+-        "in_progress",
+-        "completed"
+-      ],
+-      "type": "string"
+-    },
+     "SubAgentActivityKind": {
+       "enum": [
+         "started",
+@@ -3236,27 +3212,6 @@
+       ],
+       "type": "object"
+     },
+-    "UpdatePlanArgs": {
+-      "properties": {
+-        "explanation": {
+-          "type": [
+-            "string",
+-            "null"
+-          ]
+-        },
+-        "plan": {
+-          "items": {
+-            "$ref": "#/definitions/PlanItemArg"
+-          },
+-          "type": "array"
+-        }
+-      },
+-      "additionalProperties": false,
+-      "required": [
+-        "plan"
+-      ],
+-      "type": "object"
+-    },
+     "UserInput": {
+       "oneOf": [
+         {
+@@ -3583,6 +3538,132 @@
+           "type": "object"
+         }
+       ]
++    },
++    "PlanProgress": {
++      "properties": {
++        "id": {
++          "type": "string"
++        },
++        "current": {
++          "type": [
++            "string",
++            "null"
++          ]
++        },
++        "remaining": {
++          "type": [
++            "string",
++            "null"
++          ]
++        },
++        "remaining_seconds": {
++          "format": "uint64",
++          "minimum": 0.0,
++          "type": [
++            "integer",
++            "null"
++          ]
++        },
++        "percent_complete": {
++          "format": "uint8",
++          "maximum": 100,
++          "minimum": 0.0,
++          "type": [
++            "integer",
++            "null"
++          ]
++        },
++        "estimated": {
++          "type": [
++            "boolean",
++            "null"
++          ]
++        },
++        "started_at_ms": {
++          "format": "uint64",
++          "minimum": 0.0,
++          "type": [
++            "integer",
++            "null"
++          ]
++        },
++        "completed_at_ms": {
++          "format": "uint64",
++          "minimum": 0.0,
++          "type": [
++            "integer",
++            "null"
++          ]
++        },
++        "deadline_at_ms": {
++          "format": "uint64",
++          "minimum": 0.0,
++          "type": [
++            "integer",
++            "null"
++          ]
++        }
++      },
++      "additionalProperties": false,
++      "required": [
++        "id"
++      ],
++      "type": "object"
++    },
++    "StepStatus": {
++      "enum": [
++        "pending",
++        "in_progress",
++        "completed"
++      ],
++      "type": "string"
++    },
++    "PlanItemArg": {
++      "properties": {
++        "step": {
++          "type": "string"
++        },
++        "status": {
++          "$ref": "#/definitions/StepStatus"
++        },
++        "progress": {
++          "anyOf": [
++            {
++              "$ref": "#/definitions/PlanProgress"
++            },
++            {
++              "type": "null"
++            }
++          ]
++        }
++      },
++      "additionalProperties": false,
++      "required": [
++        "step",
++        "status"
++      ],
++      "type": "object"
++    },
++    "UpdatePlanArgs": {
++      "properties": {
++        "explanation": {
++          "type": [
++            "string",
++            "null"
++          ]
++        },
++        "plan": {
++          "items": {
++            "$ref": "#/definitions/PlanItemArg"
++          },
++          "type": "array"
++        }
++      },
++      "additionalProperties": false,
++      "required": [
++        "plan"
++      ],
++      "type": "object"
+     }
+   },
+   "properties": {
+diff --git a/codex-rs/app-server-protocol/schema/json/v2/TurnPlanUpdatedNotification.json b/codex-rs/app-server-protocol/schema/json/v2/TurnPlanUpdatedNotification.json
+index 5a28ffb..45c2f35 100644
+--- a/codex-rs/app-server-protocol/schema/json/v2/TurnPlanUpdatedNotification.json
++++ b/codex-rs/app-server-protocol/schema/json/v2/TurnPlanUpdatedNotification.json
+@@ -8,6 +8,16 @@
+         },
+         "step": {
+           "type": "string"
++        },
++        "progress": {
++          "anyOf": [
++            {
++              "$ref": "#/definitions/TurnPlanProgress"
++            },
++            {
++              "type": "null"
++            }
++          ]
+         }
+       },
+       "required": [
+@@ -23,6 +33,68 @@
+         "completed"
+       ],
+       "type": "string"
++    },
++    "TurnPlanProgress": {
++      "properties": {
++        "id": {
++          "type": "string"
++        },
++        "current": {
++          "type": [
++            "string",
++            "null"
++          ]
++        },
++        "remaining": {
++          "type": [
++            "string",
++            "null"
++          ]
++        },
++        "remainingSeconds": {
++          "type": [
++            "integer",
++            "null"
++          ]
++        },
++        "percentComplete": {
++          "format": "uint8",
++          "maximum": 100,
++          "minimum": 0.0,
++          "type": [
++            "integer",
++            "null"
++          ]
++        },
++        "estimated": {
++          "type": [
++            "boolean",
++            "null"
++          ]
++        },
++        "startedAtMs": {
++          "type": [
++            "integer",
++            "null"
++          ]
++        },
++        "completedAtMs": {
++          "type": [
++            "integer",
++            "null"
++          ]
++        },
++        "deadlineAtMs": {
++          "type": [
++            "integer",
++            "null"
++          ]
++        }
++      },
++      "required": [
++        "id"
++      ],
++      "type": "object"
+     }
+   },
+   "properties": {
+@@ -52,4 +124,4 @@
+   ],
+   "title": "TurnPlanUpdatedNotification",
+   "type": "object"
+-}
+\ No newline at end of file
++}
+diff --git a/codex-rs/app-server-protocol/schema/typescript/v2/PlanItemArg.ts b/codex-rs/app-server-protocol/schema/typescript/v2/PlanItemArg.ts
+index a9c8acf..676371f 100644
+--- a/codex-rs/app-server-protocol/schema/typescript/v2/PlanItemArg.ts
++++ b/codex-rs/app-server-protocol/schema/typescript/v2/PlanItemArg.ts
+@@ -1,6 +1,7 @@
+ // GENERATED CODE! DO NOT MODIFY BY HAND!
+ 
+ // This file was generated by [ts-rs](https://github.com/Aleph-Alpha/ts-rs). Do not edit this file manually.
++import type { PlanProgress } from "./PlanProgress";
+ import type { StepStatus } from "./StepStatus";
+ 
+-export type PlanItemArg = { step: string, status: StepStatus, };
++export type PlanItemArg = { step: string, status: StepStatus, progress?: PlanProgress, };
+diff --git a/codex-rs/app-server-protocol/schema/typescript/v2/PlanProgress.ts b/codex-rs/app-server-protocol/schema/typescript/v2/PlanProgress.ts
+new file mode 100644
+index 0000000..3645d88
+--- /dev/null
++++ b/codex-rs/app-server-protocol/schema/typescript/v2/PlanProgress.ts
+@@ -0,0 +1,5 @@
++// GENERATED CODE! DO NOT MODIFY BY HAND!
++
++// This file was generated by [ts-rs](https://github.com/Aleph-Alpha/ts-rs). Do not edit this file manually.
++
++export type PlanProgress = { id: string, current?: string, remaining?: string, remaining_seconds?: number, percent_complete?: number, estimated?: boolean, started_at_ms?: number, completed_at_ms?: number, deadline_at_ms?: number, };
+diff --git a/codex-rs/app-server-protocol/schema/typescript/v2/TurnPlanProgress.ts b/codex-rs/app-server-protocol/schema/typescript/v2/TurnPlanProgress.ts
+new file mode 100644
+index 0000000..198748d
+--- /dev/null
++++ b/codex-rs/app-server-protocol/schema/typescript/v2/TurnPlanProgress.ts
+@@ -0,0 +1,5 @@
++// GENERATED CODE! DO NOT MODIFY BY HAND!
++
++// This file was generated by [ts-rs](https://github.com/Aleph-Alpha/ts-rs). Do not edit this file manually.
++
++export type TurnPlanProgress = { id: string, current?: string, remaining?: string, remainingSeconds?: number, percentComplete?: number, estimated?: boolean, startedAtMs?: number, completedAtMs?: number, deadlineAtMs?: number, };
+diff --git a/codex-rs/app-server-protocol/schema/typescript/v2/TurnPlanStep.ts b/codex-rs/app-server-protocol/schema/typescript/v2/TurnPlanStep.ts
+index 22d1fbb..4eb189d 100644
+--- a/codex-rs/app-server-protocol/schema/typescript/v2/TurnPlanStep.ts
++++ b/codex-rs/app-server-protocol/schema/typescript/v2/TurnPlanStep.ts
+@@ -1,6 +1,7 @@
+ // GENERATED CODE! DO NOT MODIFY BY HAND!
+ 
+ // This file was generated by [ts-rs](https://github.com/Aleph-Alpha/ts-rs). Do not edit this file manually.
++import type { TurnPlanProgress } from "./TurnPlanProgress";
+ import type { TurnPlanStepStatus } from "./TurnPlanStepStatus";
+ 
+-export type TurnPlanStep = { step: string, status: TurnPlanStepStatus, };
++export type TurnPlanStep = { step: string, status: TurnPlanStepStatus, progress?: TurnPlanProgress, };
+diff --git a/codex-rs/app-server-protocol/schema/typescript/v2/index.ts b/codex-rs/app-server-protocol/schema/typescript/v2/index.ts
+index 20eec47..fc9337e 100644
+--- a/codex-rs/app-server-protocol/schema/typescript/v2/index.ts
++++ b/codex-rs/app-server-protocol/schema/typescript/v2/index.ts
+@@ -396,6 +396,7 @@ export type { PermissionsRequestApprovalParams } from "./PermissionsRequestAppro
+ export type { PermissionsRequestApprovalResponse } from "./PermissionsRequestApprovalResponse";
+ export type { PlanDeltaNotification } from "./PlanDeltaNotification";
+ export type { PlanItemArg } from "./PlanItemArg";
++export type { PlanProgress } from "./PlanProgress";
+ export type { PluginAuthPolicy } from "./PluginAuthPolicy";
+ export type { PluginAvailability } from "./PluginAvailability";
+ export type { PluginDetail } from "./PluginDetail";
+@@ -685,6 +686,7 @@ export type { TurnInterruptParams } from "./TurnInterruptParams";
+ export type { TurnInterruptResponse } from "./TurnInterruptResponse";
+ export type { TurnItemsView } from "./TurnItemsView";
+ export type { TurnModerationMetadataNotification } from "./TurnModerationMetadataNotification";
++export type { TurnPlanProgress } from "./TurnPlanProgress";
+ export type { TurnPlanStep } from "./TurnPlanStep";
+ export type { TurnPlanStepStatus } from "./TurnPlanStepStatus";
+ export type { TurnPlanUpdatedNotification } from "./TurnPlanUpdatedNotification";
+diff --git a/codex-rs/app-server-protocol/src/protocol/v2/tests.rs b/codex-rs/app-server-protocol/src/protocol/v2/tests.rs
+index a9829d9..7e6c82b 100644
+--- a/codex-rs/app-server-protocol/src/protocol/v2/tests.rs
++++ b/codex-rs/app-server-protocol/src/protocol/v2/tests.rs
+@@ -296,6 +296,17 @@ fn thread_resume_response_round_trips_initial_turns_page() {
+             plan: vec![codex_protocol::plan_tool::PlanItemArg {
+                 step: "review history".to_string(),
+                 status: codex_protocol::plan_tool::StepStatus::Completed,
++                progress: Some(codex_protocol::plan_tool::PlanProgress {
++                    id: "review".to_string(),
++                    current: Some("Reading stored plan".to_string()),
++                    remaining: None,
++                    remaining_seconds: None,
++                    percent_complete: Some(100),
++                    estimated: Some(false),
++                    started_at_ms: Some(1_000),
++                    completed_at_ms: Some(2_000),
++                    deadline_at_ms: None,
++                }),
+             }],
+         }),
+         thread: Thread {
+@@ -372,7 +383,15 @@ fn thread_resume_response_round_trips_initial_turns_page() {
+         json!({
+             "plan": [{
+                 "step": "review history",
+-                "status": "completed"
++                "status": "completed",
++                "progress": {
++                    "id": "review",
++                    "current": "Reading stored plan",
++                    "percent_complete": 100,
++                    "estimated": false,
++                    "started_at_ms": 1_000,
++                    "completed_at_ms": 2_000,
++                }
+             }],
+         })
+     );
+diff --git a/codex-rs/app-server-protocol/src/protocol/v2/turn.rs b/codex-rs/app-server-protocol/src/protocol/v2/turn.rs
+index 2db19fb..470a114 100644
+--- a/codex-rs/app-server-protocol/src/protocol/v2/turn.rs
++++ b/codex-rs/app-server-protocol/src/protocol/v2/turn.rs
+@@ -15,6 +15,7 @@ use codex_protocol::models::ImageDetail;
+ use codex_protocol::models::ImageReference as CoreImageReference;
+ use codex_protocol::openai_models::ReasoningEffort;
+ use codex_protocol::plan_tool::PlanItemArg as CorePlanItemArg;
++use codex_protocol::plan_tool::PlanProgress as CorePlanProgress;
+ use codex_protocol::plan_tool::StepStatus as CorePlanStepStatus;
+ use codex_protocol::turn_input::CyberAccessProgram as CoreCyberAccessProgram;
+ use codex_protocol::user_input::ByteRange as CoreByteRange;
+@@ -653,6 +654,44 @@ pub struct TurnPlanUpdatedNotification {
+ pub struct TurnPlanStep {
+     pub step: String,
+     pub status: TurnPlanStepStatus,
++    #[serde(default, skip_serializing_if = "Option::is_none")]
++    #[ts(optional)]
++    pub progress: Option<TurnPlanProgress>,
++}
++
++#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq, JsonSchema, TS)]
++#[serde(rename_all = "camelCase")]
++#[ts(export_to = "v2/")]
++pub struct TurnPlanProgress {
++    pub id: String,
++    #[serde(default, skip_serializing_if = "Option::is_none")]
++    #[ts(optional)]
++    pub current: Option<String>,
++    #[serde(default, skip_serializing_if = "Option::is_none")]
++    #[ts(optional)]
++    pub remaining: Option<String>,
++    #[serde(default, skip_serializing_if = "Option::is_none")]
++    #[ts(optional, type = "number")]
++    pub remaining_seconds: Option<u64>,
++    #[serde(default, skip_serializing_if = "Option::is_none")]
++    #[ts(optional)]
++    #[schemars(range(min = 0, max = 100))]
++    pub percent_complete: Option<u8>,
++    #[serde(default, skip_serializing_if = "Option::is_none")]
++    #[ts(optional)]
++    pub estimated: Option<bool>,
++    /// Server-owned start time in Unix milliseconds.
++    #[serde(default, skip_serializing_if = "Option::is_none")]
++    #[ts(optional, type = "number")]
++    pub started_at_ms: Option<u64>,
++    /// Server-owned completion time in Unix milliseconds.
++    #[serde(default, skip_serializing_if = "Option::is_none")]
++    #[ts(optional, type = "number")]
++    pub completed_at_ms: Option<u64>,
++    /// Server-owned expected completion time in Unix milliseconds.
++    #[serde(default, skip_serializing_if = "Option::is_none")]
++    #[ts(optional, type = "number")]
++    pub deadline_at_ms: Option<u64>,
+ }
+ 
+ #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq, JsonSchema, TS)]
+@@ -669,6 +708,39 @@ impl From<CorePlanItemArg> for TurnPlanStep {
+         Self {
+             step: value.step,
+             status: value.status.into(),
++            progress: value.progress.map(TurnPlanProgress::from),
++        }
++    }
++}
++
++impl From<CorePlanProgress> for TurnPlanProgress {
++    fn from(value: CorePlanProgress) -> Self {
++        Self {
++            id: value.id,
++            current: value.current,
++            remaining: value.remaining,
++            remaining_seconds: value.remaining_seconds,
++            percent_complete: value.percent_complete,
++            estimated: value.estimated,
++            started_at_ms: value.started_at_ms,
++            completed_at_ms: value.completed_at_ms,
++            deadline_at_ms: value.deadline_at_ms,
++        }
++    }
++}
++
++impl From<TurnPlanProgress> for CorePlanProgress {
++    fn from(value: TurnPlanProgress) -> Self {
++        Self {
++            id: value.id,
++            current: value.current,
++            remaining: value.remaining,
++            remaining_seconds: value.remaining_seconds,
++            percent_complete: value.percent_complete,
++            estimated: value.estimated,
++            started_at_ms: value.started_at_ms,
++            completed_at_ms: value.completed_at_ms,
++            deadline_at_ms: value.deadline_at_ms,
+         }
+     }
+ }
+diff --git a/codex-rs/core/src/session/mod.rs b/codex-rs/core/src/session/mod.rs
+index 0d4be50..eb9a475 100644
+--- a/codex-rs/core/src/session/mod.rs
++++ b/codex-rs/core/src/session/mod.rs
+@@ -149,6 +149,8 @@ use codex_protocol::openai_models::ModelPreset;
+ use codex_protocol::permissions::FileSystemSandboxPolicy;
+ use codex_protocol::permissions::FileSystemSandboxPolicyContext;
+ use codex_protocol::permissions::NetworkSandboxPolicy;
++use codex_protocol::plan_tool::StepStatus;
++use codex_protocol::plan_tool::UpdatePlanArgs;
+ use codex_protocol::protocol::FileChange;
+ use codex_protocol::protocol::HasLegacyEvent;
+ use codex_protocol::protocol::HistoryPosition;
+@@ -352,6 +354,7 @@ use crate::state::AutoCompactWindowIds;
+ use crate::state::AutoCompactWindowSnapshot;
+ use crate::state::PendingApproval;
+ use crate::state::PendingRequestPermissions;
++use crate::state::PlanProgressTimes;
+ use crate::state::ReasoningEffortPin;
+ use crate::state::SessionServices;
+ use crate::state::SessionState;
+@@ -1874,6 +1877,8 @@ impl Session {
+             InitialHistory::Resumed(resumed_history) => {
+                 let turn_context = self.new_default_turn().await;
+                 let rollout_items = resumed_history.history;
++                self.restore_plan_progress_times(&rollout_items, /* restore_active */ true)
++                    .await;
+                 if matches!(
+                     rollout_items
+                         .iter()
+@@ -1945,6 +1950,26 @@ impl Session {
+             }
+             InitialHistory::Forked(mut rollout_items) => {
+                 let turn_context = self.new_default_turn().await;
++                self.restore_plan_progress_times(&rollout_items, /* restore_active */ false)
++                    .await;
++                let mut fork_plan_snapshot = rollout_items.iter().rev().find_map(|item| match item
++                    .event_msg()
++                {
++                    Some(EventMsg::PlanUpdate(update)) => Some(update.clone()),
++                    _ => None,
++                });
++                if let Some(update) = fork_plan_snapshot.as_mut() {
++                    for item in &mut update.plan {
++                        if matches!(&item.status, StepStatus::InProgress) {
++                            item.status = StepStatus::Pending;
++                            if let Some(progress) = item.progress.as_mut() {
++                                progress.started_at_ms = None;
++                                progress.completed_at_ms = None;
++                                progress.deadline_at_ms = None;
++                            }
++                        }
++                    }
++                }
+                 for record in &mut rollout_items {
+                     if let RolloutItem::ResponseItem(envelope) = record {
+                         self.assign_missing_response_item_id(&mut envelope.item);
+@@ -1989,6 +2014,12 @@ impl Session {
+                     }
+                 }
+                 self.persist_rollout_items(&rollout_items).await;
++                if let Some(update) = fork_plan_snapshot {
++                    // A fork inherits task descriptions and completed history, but an active
++                    // parent's task is pending in the new thread until that thread starts it.
++                    self.send_event(&turn_context, EventMsg::PlanUpdate(update))
++                        .await;
++                }
+                 if self.preserve_parent_tool_declarations() {
+                     let notice = DeveloperInstructions::new(
+                         "<mcp_tools>\nMCP tools are unavailable for this request.\n</mcp_tools>",
+@@ -2819,6 +2850,109 @@ impl Session {
+             .await;
+     }
+ 
++    /// Normalize model-reported progress with thread-scoped server timestamps, then persist and
++    /// publish the same snapshot while holding only the dedicated plan lock.
++    pub(crate) async fn send_plan_update(
++        &self,
++        turn_context: &TurnContext,
++        mut update: UpdatePlanArgs,
++    ) {
++        let progress_state = {
++            let state = self.state.lock().await;
++            Arc::clone(&state.plan_progress_times)
++        };
++        let mut started_at = progress_state.lock().await;
++        let now_ms = now_unix_timestamp_ms().max(0) as u64;
++        let mut active_ids = HashSet::new();
++
++        for item in &mut update.plan {
++            let Some(progress) = item.progress.as_mut() else {
++                continue;
++            };
++            match &item.status {
++                StepStatus::InProgress => {
++                    active_ids.insert(progress.id.clone());
++                    let times =
++                        started_at
++                            .entry(progress.id.clone())
++                            .or_insert(PlanProgressTimes {
++                                started_at_ms: Some(now_ms),
++                                completed_at_ms: None,
++                            });
++                    if times.completed_at_ms.is_some() || times.started_at_ms.is_none() {
++                        times.started_at_ms = Some(now_ms);
++                        times.completed_at_ms = None;
++                    }
++                    progress.started_at_ms = times.started_at_ms;
++                    progress.completed_at_ms = times.completed_at_ms;
++                    progress.deadline_at_ms = progress
++                        .remaining_seconds
++                        .map(|seconds| now_ms.saturating_add(seconds.saturating_mul(1_000)));
++                }
++                StepStatus::Completed => {
++                    active_ids.insert(progress.id.clone());
++                    let times =
++                        started_at
++                            .entry(progress.id.clone())
++                            .or_insert(PlanProgressTimes {
++                                started_at_ms: None,
++                                completed_at_ms: Some(now_ms),
++                            });
++                    if times.completed_at_ms.is_none() {
++                        times.completed_at_ms = Some(now_ms);
++                    }
++                    progress.started_at_ms = times.started_at_ms;
++                    progress.completed_at_ms = times.completed_at_ms;
++                    progress.deadline_at_ms = None;
++                }
++                StepStatus::Pending => {
++                    started_at.remove(&progress.id);
++                    progress.started_at_ms = None;
++                    progress.completed_at_ms = None;
++                    progress.deadline_at_ms = None;
++                }
++            }
++        }
++        started_at.retain(|id, _| active_ids.contains(id));
++
++        self.send_event(turn_context, EventMsg::PlanUpdate(update))
++            .await;
++    }
++
++    async fn restore_plan_progress_times(&self, items: &[RolloutItem], restore_active: bool) {
++        let progress_state = {
++            let state = self.state.lock().await;
++            Arc::clone(&state.plan_progress_times)
++        };
++        let mut started_at = progress_state.lock().await;
++        started_at.clear();
++        for item in items {
++            let Some(EventMsg::PlanUpdate(update)) = item.event_msg() else {
++                continue;
++            };
++            started_at.clear();
++            for step in &update.plan {
++                if let Some(progress) = step.progress.as_ref() {
++                    let times = match &step.status {
++                        StepStatus::InProgress if restore_active => PlanProgressTimes {
++                            started_at_ms: progress.started_at_ms,
++                            completed_at_ms: None,
++                        },
++                        StepStatus::InProgress => continue,
++                        StepStatus::Completed => PlanProgressTimes {
++                            started_at_ms: progress.started_at_ms,
++                            completed_at_ms: progress.completed_at_ms,
++                        },
++                        StepStatus::Pending => continue,
++                    };
++                    if times.started_at_ms.is_some() || times.completed_at_ms.is_some() {
++                        started_at.insert(progress.id.clone(), times);
++                    }
++                }
++            }
++        }
++    }
++
+     /// Persist the event to rollout and send it to clients.
+     pub(crate) async fn send_event(&self, turn_context: &TurnContext, msg: EventMsg) {
+         crate::agent::turn_metrics::record_terminal_event(turn_context, &msg);
+diff --git a/codex-rs/core/src/state/mod.rs b/codex-rs/core/src/state/mod.rs
+index 36e95df..125a603 100644
+--- a/codex-rs/core/src/state/mod.rs
++++ b/codex-rs/core/src/state/mod.rs
+@@ -8,6 +8,7 @@ pub(crate) use crate::tools::ExecutedToolCalls;
+ pub(crate) use auto_compact_window::AutoCompactWindowIds;
+ pub(crate) use auto_compact_window::AutoCompactWindowSnapshot;
+ pub(crate) use service::SessionServices;
++pub(crate) use session::PlanProgressTimes;
+ pub(crate) use session::ReasoningEffortPin;
+ pub(crate) use session::SessionState;
+ pub(crate) use turn::ActiveTurn;
+diff --git a/codex-rs/core/src/state/session.rs b/codex-rs/core/src/state/session.rs
+index c10587f..617505a 100644
+--- a/codex-rs/core/src/state/session.rs
++++ b/codex-rs/core/src/state/session.rs
+@@ -6,6 +6,7 @@ use codex_protocol::models::BaseInstructionsProvenance;
+ use codex_protocol::models::ResponseItem;
+ use codex_protocol::openai_models::ReasoningEffort;
+ use std::collections::BTreeSet;
++use std::collections::HashMap;
+ use std::collections::HashSet;
+ use std::collections::VecDeque;
+ use std::sync::Arc;
+@@ -33,6 +34,7 @@ use codex_protocol::protocol::TokenUsage;
+ use codex_protocol::protocol::TokenUsageInfo;
+ use codex_protocol::protocol::TokenUsageRecord;
+ use codex_protocol::protocol::TurnContextItem;
++use tokio::sync::Mutex;
+ use tokio_util::sync::CancellationToken;
+ use tokio_util::task::AbortOnDropHandle;
+ 
+@@ -96,6 +98,8 @@ pub(crate) struct SessionState {
+     pub(crate) history_reset: CancellationToken,
+     pub(crate) latest_rate_limits: Option<RateLimitSnapshot>,
+     pub(crate) latest_token_usage_record: Option<TokenUsageRecord>,
++    /// Server-owned task timestamps for progress snapshots, scoped to this thread.
++    pub(crate) plan_progress_times: Arc<Mutex<HashMap<String, PlanProgressTimes>>>,
+     pub(crate) mcp_dependency_prompted: HashSet<String>,
+     /// Settings used by the latest regular user turn, used for turn-to-turn
+     /// model/realtime handling on subsequent regular turns (including full-context
+@@ -127,6 +131,12 @@ pub(crate) struct SessionState {
+     initial_settings_pending: bool,
+ }
+ 
++#[derive(Clone, Copy)]
++pub(crate) struct PlanProgressTimes {
++    pub(crate) started_at_ms: Option<u64>,
++    pub(crate) completed_at_ms: Option<u64>,
++}
++
+ impl SessionState {
+     /// Create a new session state mirroring previous `State::default()` semantics.
+     #[cfg(test)]
+@@ -158,6 +168,7 @@ impl SessionState {
+             history_reset: CancellationToken::new(),
+             latest_rate_limits: None,
+             latest_token_usage_record: None,
++            plan_progress_times: Arc::new(Mutex::new(HashMap::new())),
+             last_sampling_cot_removed: None,
+             mcp_dependency_prompted: HashSet::new(),
+             previous_turn_settings: None,
+diff --git a/codex-rs/core/src/tools/handlers/plan.rs b/codex-rs/core/src/tools/handlers/plan.rs
+index 92db3e7..29704a2 100644
+--- a/codex-rs/core/src/tools/handlers/plan.rs
++++ b/codex-rs/core/src/tools/handlers/plan.rs
+@@ -11,10 +11,10 @@ use codex_protocol::config_types::ModeKind;
+ use codex_protocol::models::FunctionCallOutputPayload;
+ use codex_protocol::models::ResponseInputItem;
+ use codex_protocol::plan_tool::UpdatePlanArgs;
+-use codex_protocol::protocol::EventMsg;
+ use codex_tools::ToolName;
+ use codex_tools::ToolSpec;
+ use serde_json::Value as JsonValue;
++use std::collections::HashSet;
+ 
+ pub struct PlanHandler;
+ 
+@@ -89,9 +89,8 @@ impl PlanHandler {
+         }
+ 
+         let args = parse_update_plan_arguments(&arguments)?;
+-        session
+-            .send_event(turn.as_ref(), EventMsg::PlanUpdate(args))
+-            .await;
++        validate_plan_progress(&args)?;
++        session.send_plan_update(turn.as_ref(), args).await;
+ 
+         Ok(boxed_tool_output(PlanToolOutput))
+     }
+@@ -108,3 +107,34 @@ fn parse_update_plan_arguments(arguments: &str) -> Result<UpdatePlanArgs, Functi
+         FunctionCallError::RespondToModel(format!("failed to parse function arguments: {e}"))
+     })
+ }
++
++fn validate_plan_progress(args: &UpdatePlanArgs) -> Result<(), FunctionCallError> {
++    let mut ids = HashSet::new();
++    for (index, item) in args.plan.iter().enumerate() {
++        let Some(progress) = item.progress.as_ref() else {
++            continue;
++        };
++        if progress.id.trim().is_empty() {
++            return Err(FunctionCallError::RespondToModel(format!(
++                "plan item {} has an empty progress.id",
++                index + 1
++            )));
++        }
++        if !ids.insert(progress.id.as_str()) {
++            return Err(FunctionCallError::RespondToModel(format!(
++                "plan contains duplicate progress.id `{}`",
++                progress.id
++            )));
++        }
++        if progress
++            .percent_complete
++            .is_some_and(|percent| percent > 100)
++        {
++            return Err(FunctionCallError::RespondToModel(format!(
++                "plan item `{}` has percent_complete above 100",
++                progress.id
++            )));
++        }
++    }
++    Ok(())
++}
+diff --git a/codex-rs/core/src/tools/handlers/plan_spec.rs b/codex-rs/core/src/tools/handlers/plan_spec.rs
+index d8ce957..d752570 100644
+--- a/codex-rs/core/src/tools/handlers/plan_spec.rs
++++ b/codex-rs/core/src/tools/handlers/plan_spec.rs
+@@ -5,6 +5,47 @@ use serde_json::json;
+ use std::collections::BTreeMap;
+ 
+ pub fn create_update_plan_tool() -> ToolSpec {
++    let progress_properties = BTreeMap::from([
++        (
++            "id".to_string(),
++            JsonSchema::string(Some(
++                "Stable identifier for this task within the conversation.".to_string(),
++            )),
++        ),
++        (
++            "current".to_string(),
++            JsonSchema::string(Some("Short description of the current state.".to_string())),
++        ),
++        (
++            "remaining".to_string(),
++            JsonSchema::string(Some("Short description of the remaining work.".to_string())),
++        ),
++        (
++            "remaining_seconds".to_string(),
++            JsonSchema::integer(Some(
++                "Estimated seconds until completion; omit when there is no justified estimate."
++                    .to_string(),
++            )),
++        ),
++        (
++            "percent_complete".to_string(),
++            JsonSchema::integer(Some(
++                "Completion percentage from 0 to 100, when known.".to_string(),
++            )),
++        ),
++        (
++            "estimated".to_string(),
++            JsonSchema::boolean(Some(
++                "Required when percent_complete is supplied; false only when the percentage is measured."
++                    .to_string(),
++            )),
++        ),
++    ]);
++    let progress = JsonSchema::object(
++        progress_properties,
++        Some(vec!["id".to_string()]),
++        Some(false.into()),
++    );
+     let plan_item_properties = BTreeMap::from([
+         (
+             "step".to_string(),
+@@ -17,6 +58,7 @@ pub fn create_update_plan_tool() -> ToolSpec {
+                 Some("Step status.".to_string()),
+             ),
+         ),
++        ("progress".to_string(), progress),
+     ]);
+ 
+     let properties = BTreeMap::from([
+@@ -43,7 +85,7 @@ pub fn create_update_plan_tool() -> ToolSpec {
+         name: "update_plan".to_string(),
+         description: r#"Updates the task plan.
+ Provide an optional explanation and a list of plan items, each with a step and status.
+-At most one step can be in_progress at a time.
++At most one step can be in_progress at a time. Update progress when the task state changes and keep the same progress.id for the same task across calls. Set estimated to false only for a measured percentage. Omit remaining_seconds and percent_complete when there is no justified estimate or measurement.
+ "#
+         .to_string(),
+         strict: false,
+diff --git a/codex-rs/protocol/src/plan_tool.rs b/codex-rs/protocol/src/plan_tool.rs
+index affb4c1..30ed665 100644
+--- a/codex-rs/protocol/src/plan_tool.rs
++++ b/codex-rs/protocol/src/plan_tool.rs
+@@ -4,7 +4,7 @@ use serde::Serialize;
+ use ts_rs::TS;
+ 
+ // Types for the TODO tool arguments matching codex-vscode/todo-mcp/src/main.rs
+-#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, TS)]
++#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, TS)]
+ #[serde(rename_all = "snake_case")]
+ pub enum StepStatus {
+     Pending,
+@@ -12,14 +12,59 @@ pub enum StepStatus {
+     Completed,
+ }
+ 
+-#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, TS)]
++#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, TS)]
+ #[serde(deny_unknown_fields)]
+ pub struct PlanItemArg {
+     pub step: String,
+     pub status: StepStatus,
++    /// Optional per-task progress and estimates.
++    #[serde(default, skip_serializing_if = "Option::is_none")]
++    #[ts(optional)]
++    pub progress: Option<PlanProgress>,
+ }
+ 
+-#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, TS)]
++/// Progress details supplied for one stable task ID within a thread.
++#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, TS)]
++#[serde(rename_all = "snake_case", deny_unknown_fields)]
++pub struct PlanProgress {
++    /// Stable identifier for this task within its conversation.
++    pub id: String,
++    /// Short description of the current state.
++    #[serde(default, skip_serializing_if = "Option::is_none")]
++    #[ts(optional)]
++    pub current: Option<String>,
++    /// Short description of the remaining work.
++    #[serde(default, skip_serializing_if = "Option::is_none")]
++    #[ts(optional)]
++    pub remaining: Option<String>,
++    /// Estimated seconds until completion, when known.
++    #[serde(default, skip_serializing_if = "Option::is_none")]
++    #[ts(optional)]
++    pub remaining_seconds: Option<u64>,
++    /// Completion percentage from 0 to 100, when measurable or estimated.
++    #[serde(default, skip_serializing_if = "Option::is_none")]
++    #[ts(optional)]
++    #[schemars(range(min = 0, max = 100))]
++    pub percent_complete: Option<u8>,
++    /// Whether `percent_complete` is an estimate.
++    #[serde(default, skip_serializing_if = "Option::is_none")]
++    #[ts(optional)]
++    pub estimated: Option<bool>,
++    /// Server-owned start time in Unix milliseconds.
++    #[serde(default, skip_serializing_if = "Option::is_none")]
++    #[ts(optional, type = "number")]
++    pub started_at_ms: Option<u64>,
++    /// Server-owned completion time in Unix milliseconds.
++    #[serde(default, skip_serializing_if = "Option::is_none")]
++    #[ts(optional, type = "number")]
++    pub completed_at_ms: Option<u64>,
++    /// Server-owned expected completion time in Unix milliseconds.
++    #[serde(default, skip_serializing_if = "Option::is_none")]
++    #[ts(optional, type = "number")]
++    pub deadline_at_ms: Option<u64>,
++}
++
++#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, TS)]
+ #[serde(deny_unknown_fields)]
+ pub struct UpdatePlanArgs {
+     /// Arguments for the `update_plan` todo/checklist tool (not plan mode).
+@@ -27,3 +72,48 @@ pub struct UpdatePlanArgs {
+     pub explanation: Option<String>,
+     pub plan: Vec<PlanItemArg>,
+ }
++
++#[cfg(test)]
++mod tests {
++    use super::{PlanItemArg, PlanProgress, StepStatus, UpdatePlanArgs};
++
++    #[test]
++    fn plan_without_progress_keeps_legacy_json_shape() {
++        let legacy = r#"{"plan":[{"step":"Build","status":"in_progress"}]}"#;
++        let parsed: UpdatePlanArgs = serde_json::from_str(legacy).expect("legacy plan parses");
++        let serialized = serde_json::to_value(parsed).expect("legacy plan serializes");
++
++        assert_eq!(
++            serialized,
++            serde_json::json!({
++                "plan": [{"step": "Build", "status": "in_progress"}]
++            })
++        );
++    }
++
++    #[test]
++    fn plan_progress_round_trips_server_timestamps() {
++        let item = PlanItemArg {
++            step: "Build".to_string(),
++            status: StepStatus::InProgress,
++            progress: Some(PlanProgress {
++                id: "build".to_string(),
++                current: Some("Compiling".to_string()),
++                remaining: None,
++                remaining_seconds: Some(30),
++                percent_complete: Some(60),
++                estimated: Some(true),
++                started_at_ms: Some(1_000),
++                completed_at_ms: None,
++                deadline_at_ms: Some(31_000),
++            }),
++        };
++        let serialized = serde_json::to_value(&item).expect("progress serializes");
++        let parsed: PlanItemArg =
++            serde_json::from_value(serialized.clone()).expect("progress with timestamps parses");
++
++        assert_eq!(parsed, item);
++        assert_eq!(serialized["progress"]["started_at_ms"], 1_000);
++        assert_eq!(serialized["progress"]["deadline_at_ms"], 31_000);
++    }
++}
+diff --git a/codex-rs/tui/Cargo.toml b/codex-rs/tui/Cargo.toml
+index c2db247..90fc6eb 100644
+--- a/codex-rs/tui/Cargo.toml
++++ b/codex-rs/tui/Cargo.toml
+@@ -119,7 +119,9 @@ textwrap = { workspace = true }
+ thiserror = { workspace = true }
+ tokio = { workspace = true, features = [
+     "io-std",
++    "io-util",
+     "macros",
++    "net",
+     "process",
+     "rt-multi-thread",
+     "signal",
+diff --git a/codex-rs/tui/src/chatwidget/protocol.rs b/codex-rs/tui/src/chatwidget/protocol.rs
+index d08b5ee..94e02c7 100644
+--- a/codex-rs/tui/src/chatwidget/protocol.rs
++++ b/codex-rs/tui/src/chatwidget/protocol.rs
+@@ -245,6 +245,7 @@ impl ChatWidget {
+                                 TurnPlanStepStatus::InProgress => UpdatePlanItemStatus::InProgress,
+                                 TurnPlanStepStatus::Completed => UpdatePlanItemStatus::Completed,
+                             },
++                            progress: step.progress.map(Into::into),
+                         })
+                         .collect(),
+                 })
+diff --git a/codex-rs/tui/src/chatwidget/tests/plan_mode.rs b/codex-rs/tui/src/chatwidget/tests/plan_mode.rs
+index 0f99fae..9b2999b 100644
+--- a/codex-rs/tui/src/chatwidget/tests/plan_mode.rs
++++ b/codex-rs/tui/src/chatwidget/tests/plan_mode.rs
+@@ -949,6 +949,8 @@ async fn plan_implementation_popup_skips_without_proposed_plan() {
+         plan: vec![PlanItemArg {
+             step: "First".to_string(),
+             status: StepStatus::Pending,
++
++            progress: None,
+         }],
+     });
+     chat.on_task_complete(
+@@ -1089,6 +1091,8 @@ async fn plan_implementation_popup_skips_when_rate_limit_prompt_pending() {
+         plan: vec![PlanItemArg {
+             step: "First".to_string(),
+             status: StepStatus::Pending,
++
++            progress: None,
+         }],
+     });
+     chat.on_rate_limit_snapshot(Some(snapshot(/*percent*/ 92.0)));
+@@ -1732,14 +1736,20 @@ async fn plan_update_renders_history_cell() {
+             PlanItemArg {
+                 step: "Explore codebase".into(),
+                 status: StepStatus::Completed,
++
++                progress: None,
+             },
+             PlanItemArg {
+                 step: "Implement feature".into(),
+                 status: StepStatus::InProgress,
++
++                progress: None,
+             },
+             PlanItemArg {
+                 step: "Write tests".into(),
+                 status: StepStatus::Pending,
++
++                progress: None,
+             },
+         ],
+     };
+diff --git a/codex-rs/tui/src/history_cell/plans.rs b/codex-rs/tui/src/history_cell/plans.rs
+index 830fb5d..d279bf9 100644
+--- a/codex-rs/tui/src/history_cell/plans.rs
++++ b/codex-rs/tui/src/history_cell/plans.rs
+@@ -360,7 +360,7 @@ impl HistoryCell for PlanUpdateCell {
+                 "(no steps provided)".dim().italic(),
+             )));
+         } else {
+-            for PlanItemArg { step, status } in self.plan.iter() {
++            for PlanItemArg { step, status, .. } in self.plan.iter() {
+                 indented_lines.extend(render_step(status, step));
+             }
+         }
+@@ -390,7 +390,7 @@ impl HistoryCell for PlanUpdateCell {
+         if self.plan.is_empty() {
+             lines.push(Line::from("(no steps provided)"));
+         } else {
+-            for PlanItemArg { step, status } in &self.plan {
++            for PlanItemArg { step, status, .. } in &self.plan {
+                 lines.push(Line::from(format!("{status:?}: {step}")));
+             }
+         }
+diff --git a/codex-rs/tui/src/history_cell/tests.rs b/codex-rs/tui/src/history_cell/tests.rs
+index 2d603fb..fae8adb 100644
+--- a/codex-rs/tui/src/history_cell/tests.rs
++++ b/codex-rs/tui/src/history_cell/tests.rs
+@@ -2487,18 +2487,22 @@ fn plan_update_with_note_and_wrapping_snapshot() {
+                 PlanItemArg {
+                     step: "Investigate existing error paths and logging around HTTP timeouts".into(),
+                     status: StepStatus::Completed,
++                    progress: None,
+                 },
+                 PlanItemArg {
+                     step: "Harden Grafana client error handling with retry/backoff and user‑friendly messages".into(),
+                     status: StepStatus::InProgress,
++                    progress: None,
+                 },
+                 PlanItemArg {
+                     step: "Add tests for transient failure scenarios and surfacing to the UI".into(),
+                     status: StepStatus::Pending,
++                    progress: None,
+                 },
+                 PlanItemArg {
+                     step: "Document the retry behavior".into(),
+                     status: StepStatus::Pending,
++                    progress: None,
+                 },
+             ],
+         };
+@@ -2524,11 +2528,13 @@ fn plan_update_without_note_snapshot() {
+                 step: "Define error taxonomy".into(),
+                 status: StepStatus::InProgress,
+ 
++                progress: None,
+             },
+             PlanItemArg {
+                 step: "Implement mapping to user messages".into(),
+                 status: StepStatus::Pending,
+ 
++                progress: None,
+             },
+         ],
+     };
+@@ -2551,6 +2557,7 @@ fn plan_update_does_not_split_url_like_tokens_in_note_or_step() {
+             step: format!("Validate callbacks under {step_url} before rollout."),
+             status: StepStatus::InProgress,
+ 
++            progress: None,
+         }],
+     };
+ 
+diff --git a/codex-rs/tui/src/transcript_view/source_cell_tests.rs b/codex-rs/tui/src/transcript_view/source_cell_tests.rs
+index 9a28857..e95bc74 100644
+--- a/codex-rs/tui/src/transcript_view/source_cell_tests.rs
++++ b/codex-rs/tui/src/transcript_view/source_cell_tests.rs
+@@ -44,6 +44,8 @@ fn plan_copy_retains_checkboxes_but_omits_wrapping_gutters() {
+         plan: vec![PlanItemArg {
+             step: step.to_owned(),
+             status: StepStatus::Completed,
++
++            progress: None,
+         }],
+     });
+     let width = 38;

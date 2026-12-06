@@ -1,0 +1,377 @@
+diff --git a/codex-rs/tui/src/app/agent_center/render.rs b/codex-rs/tui/src/app/agent_center/render.rs
+index 4938468..a63271d 100644
+--- a/codex-rs/tui/src/app/agent_center/render.rs
++++ b/codex-rs/tui/src/app/agent_center/render.rs
+@@ -13,6 +13,8 @@ use crossterm::cursor::SetCursorStyle;
+ use ratatui::widgets::WidgetRef;
+ use unicode_segmentation::UnicodeSegmentation;
+ 
++const SEARCH_LABEL: &str = "Search by name › ";
++
+ pub(super) fn row(area: Rect, offset: u16, height: u16) -> Rect {
+     let offset = offset.min(area.height);
+     Rect::new(
+@@ -127,7 +129,7 @@ impl Renderable for AgentsOverviewView {
+                 return state.input.cursor_pos(area);
+             }
+             let input = &state.search;
+-            let prefix = "Search › ";
++            let prefix = SEARCH_LABEL;
+             let available = usize::from(layout.search.width).saturating_sub(prefix.width() + 1);
+             return Some((
+                 layout.search.x
+@@ -261,7 +263,7 @@ impl Renderable for AgentsOverviewView {
+                 area.width -= prefix_width;
+                 WidgetRef::render_ref(&&state.input, area, buf);
+             } else {
+-                let label = "Search › ";
++                let label = SEARCH_LABEL;
+                 let available = usize::from(layout.search.width).saturating_sub(label.width() + 1);
+                 line(
+                     vec![
+diff --git a/codex-rs/tui/src/app/agent_center_tests.rs b/codex-rs/tui/src/app/agent_center_tests.rs
+index bea9b09..f65f7ce 100644
+--- a/codex-rs/tui/src/app/agent_center_tests.rs
++++ b/codex-rs/tui/src/app/agent_center_tests.rs
+@@ -828,7 +828,7 @@ async fn live_center_navigates_sections() {
+     }
+     view.handle_key_event(KeyCode::Char('/').into());
+     view.handle_key_event(KeyCode::Char('J').into());
+-    assert!(screen(&view, /*width*/ 80, /*height*/ 18).contains("Search › J"));
++    assert!(screen(&view, /*width*/ 80, /*height*/ 18).contains("Search by name › J"));
+     view.handle_key_event(KeyCode::Esc.into());
+     view.handle_key_event(KeyCode::Char('r').into());
+     view.handle_key_event(KeyCode::F(8).into());
+@@ -848,7 +848,7 @@ async fn live_center_metadata_clips_at_grapheme_boundaries() {
+         /*selected_thread_id*/ None,
+     );
+     let input = format!("{}日本語 e\u{301} 👩\u{200d}💻", "界".repeat(/*n*/ 100_000));
+-    for (key, label) in [('r', "Rename › "), ('/', "Search › ")] {
++    for (key, label) in [('r', "Rename › "), ('/', "Search by name › ")] {
+         view.handle_key_event(KeyCode::Char(key).into());
+         view.handle_paste(input.clone());
+         let rendered = screen(&view, /*width*/ 40, /*height*/ 18);
+@@ -1216,6 +1216,7 @@ async fn live_center_search_row_appears_only_while_editing() {
+         branch: Some("Fix/Resume".to_string()),
+         origin_url: None,
+     });
++    thread.preview = "Unrelated prompt".to_string();
+     let mut view = app.agents_overview_view(vec![thread], /*selected_thread_id*/ None);
+     let area = Rect::new(
+         /*x*/ 0, /*y*/ 0, /*width*/ 88, /*height*/ 16,
+@@ -1250,10 +1251,21 @@ async fn live_center_search_row_appears_only_while_editing() {
+         assert_eq!(screen(&view, area.width, area.height), idle);
+     }
+ 
+-    for query in ["FIX/RES", "ABCDEF", "find Task"] {
++    for (query, matches) in [
++        ("TTF", true),
++        ("FIX/RES", false),
++        ("ABCDEF", false),
++        ("project", false),
++        ("Unrelated prompt", false),
++        ("find Task", false),
++    ] {
+         view.handle_key_event(KeyCode::Char('/').into());
+         view.handle_paste(query.into());
+-        assert!(screen(&view, area.width, area.height).contains("Task to find"));
++        assert_eq!(
++            screen(&view, area.width, area.height).contains("Task to find"),
++            matches,
++            "query: {query}",
++        );
+         view.handle_key_event(KeyCode::Esc.into());
+     }
+ }
+diff --git a/codex-rs/tui/src/app/agents_overview.rs b/codex-rs/tui/src/app/agents_overview.rs
+index ed9a244..0498832 100644
+--- a/codex-rs/tui/src/app/agents_overview.rs
++++ b/codex-rs/tui/src/app/agents_overview.rs
+@@ -595,13 +595,13 @@ impl App {
+                 .as_ref()
+                 .is_some_and(|search| search.id == overview.search_id)
+             {
+-                let query = state.search.to_lowercase();
++                let query = &state.search;
+                 threads.extend(
+                     overview
+                         .search_matches
+                         .values()
+                         .filter(|thread| {
+-                            super::agents_overview_discovery::matches_query(thread, &query)
++                            super::agents_overview_discovery::matches_query(thread, query)
+                         })
+                         .cloned(),
+                 );
+diff --git a/codex-rs/tui/src/app/agents_overview_discovery.rs b/codex-rs/tui/src/app/agents_overview_discovery.rs
+index db5c34f..2fc512f 100644
+--- a/codex-rs/tui/src/app/agents_overview_discovery.rs
++++ b/codex-rs/tui/src/app/agents_overview_discovery.rs
+@@ -3,6 +3,7 @@
+ //! Each new query scans the active backend from the start with its own paging cursor.
+ 
+ use super::App;
++use super::agents_overview_view::display_title;
+ use crate::app_event::AppEvent;
+ use crate::app_server_session::AppServerSession;
+ use crate::backend_id::BackendId;
+@@ -19,6 +20,7 @@ use codex_app_server_protocol::ThreadSourceKind;
+ use codex_protocol::ThreadId;
+ use codex_protocol::protocol::SubAgentSource;
+ use codex_state::PINNED_THREAD_SECTION_ID;
++use codex_utils_fuzzy_match::fuzzy_match;
+ use std::collections::HashSet;
+ use std::collections::VecDeque;
+ use std::sync::PoisonError;
+@@ -454,17 +456,7 @@ pub(super) struct HistorySearch {
+ }
+ 
+ pub(super) fn matches_query(thread: &Thread, query: &str) -> bool {
+-    let name = thread.name.as_deref().unwrap_or_default();
+-    let cwd = &thread.cwd;
+-    format!("{name} {} {cwd}", thread.preview)
+-        .to_lowercase()
+-        .contains(query)
+-        || thread.id.to_lowercase().contains(query)
+-        || thread
+-            .git_info
+-            .as_ref()
+-            .and_then(|git| git.branch.as_deref())
+-            .is_some_and(|branch| branch.to_lowercase().contains(query))
++    fuzzy_match(display_title(thread), query).is_some()
+ }
+ 
+ impl App {
+@@ -478,9 +470,9 @@ impl App {
+         let handle = app_server.request_handle();
+         let shared = &self.agents_overview.view_state;
+         let mut state = shared.lock().unwrap_or_else(PoisonError::into_inner);
+-        let query = state.search.to_lowercase();
+         let sort = state.search_sort;
+-        let Some(search) = state.history.as_mut().filter(|search| search.scan_id == id) else {
++        let query = state.search.clone();
++        let Some(search) = state.history.as_mut().filter(|search| search.id == id) else {
+             return;
+         };
+         let first = self.agents_overview.search_id != search.id;
+diff --git a/codex-rs/tui/src/app/agents_overview_discovery_tests.rs b/codex-rs/tui/src/app/agents_overview_discovery_tests.rs
+index 3794f2c..72fbf5e 100644
+--- a/codex-rs/tui/src/app/agents_overview_discovery_tests.rs
++++ b/codex-rs/tui/src/app/agents_overview_discovery_tests.rs
+@@ -1702,9 +1702,7 @@ async fn check_discovery(mixed_sources: bool) -> Result<()> {
+     // Another CLI inserts a matching session ahead of the exhausted browse cursor.
+     show_reopened_pin.store(true, Ordering::SeqCst);
+     view.handle_key_event(KeyCode::Char('/').into());
+-    for c in "DA7ABA5E-0000-4000".chars() {
+-        view.handle_key_event(KeyCode::Char(c).into());
+-    }
++    view.handle_paste("pnafropn".into());
+     finish_history_search(&mut app, &mut tui, &mut session, &mut rx).await?;
+     assert_eq!(
+         app.agents_overview
+diff --git a/codex-rs/tui/src/app/agents_overview_grouping.rs b/codex-rs/tui/src/app/agents_overview_grouping.rs
+index b52f906..846a355 100644
+--- a/codex-rs/tui/src/app/agents_overview_grouping.rs
++++ b/codex-rs/tui/src/app/agents_overview_grouping.rs
+@@ -153,7 +153,7 @@ impl AgentsOverviewView {
+ 
+     pub(in crate::app) fn visible_indices(&self) -> Vec<usize> {
+         let state = self.state();
+-        let search = state.search.to_lowercase();
++        let search = &state.search;
+         let (_, status_group) = super::command_center::TASK_FILTERS[state.status_filter];
+         let (mut pinned, mut visible): (Vec<_>, Vec<_>) = self
+             .rows
+@@ -162,7 +162,7 @@ impl AgentsOverviewView {
+             .filter_map(|(index, row)| {
+                 (state.rename_target == Some(row.thread_id)
+                     || (state.includes_row(row)
+-                        && (search.is_empty() || matches_query(&row.thread, &search))
++                        && matches_query(&row.thread, search)
+                         && status_group.is_none_or(|group| group == row.group)))
+                 .then_some(index)
+             })
+diff --git a/codex-rs/tui/src/app/agents_overview_tests.rs b/codex-rs/tui/src/app/agents_overview_tests.rs
+index ae83567..4bfb4bf 100644
+--- a/codex-rs/tui/src/app/agents_overview_tests.rs
++++ b/codex-rs/tui/src/app/agents_overview_tests.rs
+@@ -3074,7 +3074,7 @@ async fn command_center_cursor_tracks_fixed_footer() {
+         )],
+         /*selected_thread_id*/ None,
+     );
+-    for (key, label) in [('/', "Search ›"), ('r', "Rename ›")] {
++    for (key, label) in [('/', "Search by name ›"), ('r', "Rename ›")] {
+         view.handle_key_event(KeyCode::Esc.into());
+         view.handle_key_event(KeyEvent::new(KeyCode::Char(key), KeyModifiers::NONE));
+         for width in [48, 96, 120] {
+diff --git a/codex-rs/tui/src/app/agents_overview_view.rs b/codex-rs/tui/src/app/agents_overview_view.rs
+index d3cc147..09d5d1f 100644
+--- a/codex-rs/tui/src/app/agents_overview_view.rs
++++ b/codex-rs/tui/src/app/agents_overview_view.rs
+@@ -124,7 +124,7 @@ pub(super) struct AgentsOverviewRow {
+     pub(super) has_voice: bool,
+ }
+ 
+-fn display_title(thread: &Thread) -> &str {
++pub(super) fn display_title(thread: &Thread) -> &str {
+     let title = thread.name.as_deref().unwrap_or(&thread.preview);
+     title.trim().lines().next().unwrap_or("Untitled task")
+ }
+diff --git a/codex-rs/tui/src/app/snapshots/codex_tui__app__agents_overview__tests__command_center__live_center_search_active.snap b/codex-rs/tui/src/app/snapshots/codex_tui__app__agents_overview__tests__command_center__live_center_search_active.snap
+index 2eec3be..ca8d799 100644
+--- a/codex-rs/tui/src/app/snapshots/codex_tui__app__agents_overview__tests__command_center__live_center_search_active.snap
++++ b/codex-rs/tui/src/app/snapshots/codex_tui__app__agents_overview__tests__command_center__live_center_search_active.snap
+@@ -5,8 +5,8 @@ expression: "screen(&view, area.width, area.height)"
+   Agent command center  Group: Project
+    All 1   Needs you 0   Working 0   Ready 1   Inactive 0
+   ────────────────────────────────────────────────────────────────────────────────────
+-  Search › find
+-      Tasks                                                           Status  Updated
++  Search by name › find
++      Tasks                                                    Status         Updated
+   /tmp/project  1
+   › ○ Task to find                                                    Ready    2m ago
+ 
+diff --git a/codex-rs/tui/src/app/snapshots/codex_tui__app__agents_overview__tests__command_center__live_center_show_more_search_retry.snap b/codex-rs/tui/src/app/snapshots/codex_tui__app__agents_overview__tests__command_center__live_center_show_more_search_retry.snap
+index 656111b..c2f592f 100644
+--- a/codex-rs/tui/src/app/snapshots/codex_tui__app__agents_overview__tests__command_center__live_center_show_more_search_retry.snap
++++ b/codex-rs/tui/src/app/snapshots/codex_tui__app__agents_overview__tests__command_center__live_center_show_more_search_retry.snap
+@@ -5,8 +5,8 @@ expression: "screen(&view, 80, 12)"
+   Agent command center  Group: Project
+    All 1   Needs you 0   Working 0   Ready 0   Inactive 1
+   ────────────────────────────────────────────────────────────────────────────
+-  Search › Older task
+-      Tasks                                                   Status  Updated
++  Search by name › Older task
++      Tasks                                            Status         Updated
+ 
+   ›   Show more (retry)
+ 
+diff --git a/codex-rs/tui/src/resume_picker.rs b/codex-rs/tui/src/resume_picker.rs
+index 375d264..24a808a 100644
+--- a/codex-rs/tui/src/resume_picker.rs
++++ b/codex-rs/tui/src/resume_picker.rs
+@@ -51,6 +51,7 @@ use codex_app_server_protocol::ThreadUnarchiveParams;
+ use codex_app_server_protocol::ThreadUnarchiveResponse;
+ use codex_config::types::SessionPickerViewMode;
+ use codex_protocol::ThreadId;
++use codex_utils_fuzzy_match::fuzzy_match;
+ use codex_utils_path as path_utils;
+ use color_eyre::eyre::Result;
+ use crossterm::event::KeyCode;
+@@ -1317,35 +1318,7 @@ impl Row {
+     }
+ 
+     fn matches_query(&self, query: &str) -> bool {
+-        if self.preview.to_lowercase().contains(query) {
+-            return true;
+-        }
+-        if let Some(thread_name) = self.thread_name.as_ref()
+-            && thread_name.to_lowercase().contains(query)
+-        {
+-            return true;
+-        }
+-        if self
+-            .thread_id
+-            .is_some_and(|thread_id| thread_id.to_string().to_lowercase().contains(query))
+-        {
+-            return true;
+-        }
+-        if self
+-            .git_branch
+-            .as_ref()
+-            .is_some_and(|branch| branch.to_lowercase().contains(query))
+-        {
+-            return true;
+-        }
+-        if self
+-            .cwd
+-            .as_ref()
+-            .is_some_and(|cwd| cwd.to_string_lossy().to_lowercase().contains(query))
+-        {
+-            return true;
+-        }
+-        false
++        fuzzy_match(self.display_preview(), query).is_some()
+     }
+ }
+ 
+@@ -2183,8 +2156,10 @@ impl PickerState {
+         if self.query.is_empty() {
+             self.filtered_rows = base_iter.cloned().collect();
+         } else {
+-            let q = self.query.to_lowercase();
+-            self.filtered_rows = base_iter.filter(|r| r.matches_query(&q)).cloned().collect();
++            self.filtered_rows = base_iter
++                .filter(|row| row.matches_query(&self.query))
++                .cloned()
++                .collect();
+         }
+         if self.selected >= self.filtered_rows.len() {
+             self.selected = self.filtered_rows.len().saturating_sub(1);
+@@ -2718,7 +2693,11 @@ fn search_line(state: &PickerState, width: u16) -> Line<'_> {
+     if state.query.is_empty() {
+         "Type to search".set_style(secondary_text_style()).into()
+     } else {
+-        truncate_text(&format!("Search: {}", state.query), usize::from(width)).into()
++        truncate_text(
++            &format!("Search by name › {}", state.query),
++            usize::from(width),
++        )
++        .into()
+     }
+ }
+ 
+@@ -4803,7 +4782,7 @@ mod tests {
+     }
+ 
+     #[test]
+-    fn row_search_matches_metadata_fields() {
++    fn row_search_matches_name_fuzzily_and_excludes_metadata() {
+         let thread_id =
+             ThreadId::from_string("019dabc1-0ef5-7431-b81c-03037f51f62c").expect("thread id");
+         let row = Row {
+@@ -4812,16 +4791,39 @@ mod tests {
+             path: Some(PathBuf::from("/tmp/a.jsonl")),
+             preview: String::from("first message"),
+             thread_id: Some(thread_id),
+-            thread_name: Some(String::from("My session")),
++            thread_name: Some(String::from("Quartz Build Review")),
+             created_at: None,
+             updated_at: None,
+             cwd: Some(PathBuf::from("/tmp/codex-session-picker")),
+             git_branch: Some(String::from("fcoury/session-picker")),
+         };
+ 
+-        assert!(row.matches_query("session-picker"));
+-        assert!(row.matches_query("fcoury"));
+-        assert!(row.matches_query(&thread_id.to_string()[..8]));
++        assert!(row.matches_query("build"));
++        assert!(row.matches_query("qbr"));
++        assert!(row.matches_query("bUiLd"));
++        assert!(!row.matches_query("session-picker"));
++        assert!(!row.matches_query("fcoury"));
++        assert!(!row.matches_query(&thread_id.to_string()[..8]));
++        assert!(!row.matches_query("first message"));
++    }
++
++    #[test]
++    fn row_search_uses_preview_when_name_is_missing() {
++        let row = Row {
++            backend_id: None,
++            history_mode: None,
++            path: None,
++            preview: String::from("History Ledger"),
++            thread_id: None,
++            thread_name: None,
++            created_at: None,
++            updated_at: None,
++            cwd: None,
++            git_branch: None,
++        };
++
++        assert!(row.matches_query("hld"));
++        assert!(row.matches_query("lEdGeR"));
+     }
+ 
+     #[test]

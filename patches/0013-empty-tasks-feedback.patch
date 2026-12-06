@@ -1,0 +1,281 @@
+diff --git a/codex-rs/tui/src/bottom_pane/chat_composer/composer_layout.rs b/codex-rs/tui/src/bottom_pane/chat_composer/composer_layout.rs
+index b10600e..0d5401b 100644
+--- a/codex-rs/tui/src/bottom_pane/chat_composer/composer_layout.rs
++++ b/codex-rs/tui/src/bottom_pane/chat_composer/composer_layout.rs
+@@ -144,10 +144,7 @@ pub(super) fn render_tasks_panel(
+         if gap > 0 {
+             header.push(Span::raw(" ".repeat(gap)));
+         }
+-        header.push(Span::styled(
+-            label,
+-            Style::default().add_modifier(Modifier::DIM),
+-        ));
++        header.push(Span::raw(label));
+     }
+     let block =
+         ratatui::widgets::Block::bordered().padding(ratatui::widgets::Padding::horizontal(1));
+diff --git a/codex-rs/tui/src/bottom_pane/chat_composer/footer_state.rs b/codex-rs/tui/src/bottom_pane/chat_composer/footer_state.rs
+index fa9cb4d..87ec99e 100644
+--- a/codex-rs/tui/src/bottom_pane/chat_composer/footer_state.rs
++++ b/codex-rs/tui/src/bottom_pane/chat_composer/footer_state.rs
+@@ -427,6 +427,7 @@ pub(super) struct FooterState {
+     pub(super) status_line_value: Option<StatusLine>,
+     pub(super) labeled_status_line: std::cell::RefCell<Option<StatusLine>>,
+     pub(super) status_line_area: std::cell::Cell<Rect>,
++    pub(super) status_action_feedback_expires_at: Option<Instant>,
+     pub(super) tasks_panel_area: std::cell::Cell<Rect>,
+     pub(super) tasks_scroll_offset: std::cell::Cell<u16>,
+     pub(super) tasks_scroll_max: std::cell::Cell<u16>,
+diff --git a/codex-rs/tui/src/bottom_pane/chat_composer/status_surface.rs b/codex-rs/tui/src/bottom_pane/chat_composer/status_surface.rs
+index a3a443d..6219341 100644
+--- a/codex-rs/tui/src/bottom_pane/chat_composer/status_surface.rs
++++ b/codex-rs/tui/src/bottom_pane/chat_composer/status_surface.rs
+@@ -26,6 +26,25 @@ impl ChatComposer {
+             .action_at(area, point)
+     }
+ 
++    pub(crate) fn show_status_action_feedback(&mut self, duration: std::time::Duration) {
++        let expires_at = std::time::Instant::now() + duration;
++        self.footer.status_action_feedback_expires_at = Some(expires_at);
++        if let Some(requester) = &self.frame_requester {
++            requester.schedule_frame();
++        }
++    }
++
++    pub(crate) fn clear_status_action_feedback(&mut self) {
++        let had_feedback = self
++            .footer
++            .status_action_feedback_expires_at
++            .take()
++            .is_some();
++        if had_feedback && let Some(requester) = &self.frame_requester {
++            requester.schedule_frame();
++        }
++    }
++
+     pub(super) fn mode_indicator_line(&self, show_cycle_hint: bool) -> Option<Line<'static>> {
+         let mut spans: Vec<Span<'static>> = Vec::new();
+         if let Some(vim_mode) = self.vim_mode_indicator_span() {
+@@ -149,6 +168,15 @@ impl ChatComposer {
+             return;
+         }
+         let focus = options.status_line_focus();
++        let action_feedback_remaining = self
++            .footer
++            .status_action_feedback_expires_at
++            .and_then(|expires_at| expires_at.checked_duration_since(std::time::Instant::now()));
++        if let Some(remaining) = action_feedback_remaining
++            && let Some(requester) = &self.frame_requester
++        {
++            requester.schedule_frame_in(remaining);
++        }
+         self.with_status_surface_content(focus, |status| {
+             if focus == StatusLineFocus::Focused
+                 && let Some(transition) = self.active_status_transition()
+@@ -161,7 +189,12 @@ impl ChatComposer {
+                     requester.schedule_frame_in(EFFORT_STATUS_LINE_FRAME_TICK);
+                 }
+             } else if let Some(status) = status {
+-                status.render(area, buf, focus);
++                status.render_with_action_feedback(
++                    area,
++                    buf,
++                    focus,
++                    action_feedback_remaining.is_some(),
++                );
+             }
+         });
+     }
+diff --git a/codex-rs/tui/src/bottom_pane/chat_composer.rs b/codex-rs/tui/src/bottom_pane/chat_composer.rs
+index e20da5c..57b9f0a 100644
+--- a/codex-rs/tui/src/bottom_pane/chat_composer.rs
++++ b/codex-rs/tui/src/bottom_pane/chat_composer.rs
+@@ -829,6 +829,7 @@ impl ChatComposer {
+                 status_line_value: None,
+                 labeled_status_line: Default::default(),
+                 status_line_area: std::cell::Cell::default(),
++                status_action_feedback_expires_at: None,
+                 tasks_panel_area: std::cell::Cell::default(),
+                 tasks_scroll_offset: std::cell::Cell::default(),
+                 tasks_scroll_max: std::cell::Cell::default(),
+diff --git a/codex-rs/tui/src/bottom_pane/mod.rs b/codex-rs/tui/src/bottom_pane/mod.rs
+index 4ad4cb6..717c242 100644
+--- a/codex-rs/tui/src/bottom_pane/mod.rs
++++ b/codex-rs/tui/src/bottom_pane/mod.rs
+@@ -1460,6 +1460,14 @@ impl BottomPane {
+         self.composer.status_line_action_at(point)
+     }
+ 
++    pub(crate) fn show_status_action_feedback(&mut self, duration: std::time::Duration) {
++        self.composer.show_status_action_feedback(duration);
++    }
++
++    pub(crate) fn clear_status_action_feedback(&mut self) {
++        self.composer.clear_status_action_feedback();
++    }
++
+     pub(crate) fn show_esc_backtrack_hint(&mut self) {
+         self.esc_backtrack_hint = true;
+         self.composer.set_esc_backtrack_hint(/*show*/ true);
+diff --git a/codex-rs/tui/src/bottom_pane/status_line.rs b/codex-rs/tui/src/bottom_pane/status_line.rs
+index 720174e..07cd800 100644
+--- a/codex-rs/tui/src/bottom_pane/status_line.rs
++++ b/codex-rs/tui/src/bottom_pane/status_line.rs
+@@ -168,6 +168,16 @@ impl StatusLine {
+ 
+     /// Paint within the final content rectangle after the caller applies padding.
+     pub(crate) fn render(&self, area: Rect, buf: &mut Buffer, focus: StatusLineFocus) {
++        self.render_with_action_feedback(area, buf, focus, false);
++    }
++
++    pub(crate) fn render_with_action_feedback(
++        &self,
++        area: Rect,
++        buf: &mut Buffer,
++        focus: StatusLineFocus,
++        highlight_tasks_action: bool,
++    ) {
+         if area.is_empty() {
+             return;
+         }
+@@ -191,7 +201,15 @@ impl StatusLine {
+             StatusContent::Extension(extension) => {
+                 let plain_style =
+                     (focus == StatusLineFocus::Unfocused).then(|| Style::reset().dim());
+-                with_syntax_theme(|theme| extension.content.render(area, theme, buf, plain_style));
++                with_syntax_theme(|theme| {
++                    extension.content.render_with_action_feedback(
++                        area,
++                        theme,
++                        buf,
++                        plain_style,
++                        highlight_tasks_action,
++                    )
++                });
+             }
+         }
+     }
+diff --git a/codex-rs/tui/src/chatwidget/session_flow.rs b/codex-rs/tui/src/chatwidget/session_flow.rs
+index d16c11a..b336911 100644
+--- a/codex-rs/tui/src/chatwidget/session_flow.rs
++++ b/codex-rs/tui/src/chatwidget/session_flow.rs
+@@ -413,6 +413,7 @@ impl ChatWidget {
+         self.transcript.last_plan_progress = None;
+         self.transcript.last_plan = None;
+         self.transcript.show_tasks = false;
++        self.bottom_pane.clear_status_action_feedback();
+         self.last_rendered_user_message_display = None;
+         self.last_rendered_user_message_client_id = None;
+         self.clear_pending_rate_limit_reset_hint();
+diff --git a/codex-rs/tui/src/chatwidget/tests/statusline_state_tests.rs b/codex-rs/tui/src/chatwidget/tests/statusline_state_tests.rs
+index f8a2f6d..3b1dfbb 100644
+--- a/codex-rs/tui/src/chatwidget/tests/statusline_state_tests.rs
++++ b/codex-rs/tui/src/chatwidget/tests/statusline_state_tests.rs
+@@ -127,6 +127,8 @@ async fn restored_plan_updates_task_panel_without_replaying_history_and_empty_pl
+     }));
+     assert!(!chat.tasks_visible());
+     assert!(chat.tasks_plan().is_none());
++    chat.toggle_tasks();
++    assert!(!chat.tasks_visible());
+ }
+ 
+ #[tokio::test]
+diff --git a/codex-rs/tui/src/chatwidget/turn_runtime.rs b/codex-rs/tui/src/chatwidget/turn_runtime.rs
+index 4b21a5d..676c452 100644
+--- a/codex-rs/tui/src/chatwidget/turn_runtime.rs
++++ b/codex-rs/tui/src/chatwidget/turn_runtime.rs
+@@ -610,6 +610,9 @@ impl ChatWidget {
+     /// Restore the server's latest plan snapshot without replaying it into transcript history.
+     pub(crate) fn restore_plan_update(&mut self, update: Option<UpdatePlanArgs>) {
+         let update = update.filter(|update| !update.plan.is_empty());
++        if update.is_some() {
++            self.bottom_pane.clear_status_action_feedback();
++        }
+         self.transcript.last_plan_progress = update.as_ref().and_then(|update| {
+             let total = update.plan.len();
+             let completed = update
+@@ -627,9 +630,18 @@ impl ChatWidget {
+     }
+ 
+     pub(crate) fn toggle_tasks(&mut self) {
+-        if self.transcript.last_plan.is_some() {
++        if self
++            .transcript
++            .last_plan
++            .as_ref()
++            .is_some_and(|plan| !plan.plan.is_empty())
++        {
+             self.transcript.show_tasks = !self.transcript.show_tasks;
+             self.request_redraw();
++        } else {
++            self.bottom_pane
++                .show_status_action_feedback(std::time::Duration::from_secs(1));
++            self.request_redraw();
+         }
+     }
+ 
+diff --git a/codex-rs/tui/src/ui_tree/render.rs b/codex-rs/tui/src/ui_tree/render.rs
+index 8ca8bfd..88c9133 100644
+--- a/codex-rs/tui/src/ui_tree/render.rs
++++ b/codex-rs/tui/src/ui_tree/render.rs
+@@ -18,6 +18,7 @@ use crate::terminal_hyperlinks::mark_hyperlink_cells;
+ use ratatui::buffer::Buffer;
+ use ratatui::layout::Rect;
+ use ratatui::layout::Size;
++use ratatui::style::Color;
+ use ratatui::style::Modifier;
+ use ratatui::style::Style;
+ use std::borrow::Cow;
+@@ -45,12 +46,24 @@ impl PreparedUiTree {
+     }
+ 
+     /// A plain style paints the same layout with theme styling and hyperlinks suppressed.
++    #[cfg(test)]
+     pub(crate) fn render(
+         &self,
+         area: Rect,
+         theme: &Theme,
+         buf: &mut Buffer,
+         plain_style: Option<Style>,
++    ) {
++        self.render_with_action_feedback(area, theme, buf, plain_style, false);
++    }
++
++    pub(crate) fn render_with_action_feedback(
++        &self,
++        area: Rect,
++        theme: &Theme,
++        buf: &mut Buffer,
++        plain_style: Option<Style>,
++        highlight_tasks_action: bool,
+     ) {
+         let area = area.intersection(buf.area);
+         let mut theme = RenderTheme::new(theme);
+@@ -60,12 +73,21 @@ impl PreparedUiTree {
+             Some(&mut |row, col, text, cells, paint| {
+                 let x = area.x + col as u16;
+                 let y = area.y + row as u16;
+-                buf.set_string(
+-                    x,
+-                    y,
+-                    text,
+-                    plain_style.unwrap_or_else(|| paint.style(&mut theme)),
+-                );
++                let style = plain_style.unwrap_or_else(|| paint.style(&mut theme));
++                let style = if highlight_tasks_action
++                    && plain_style.is_none()
++                    && paint.action == Some("toggle_tasks")
++                {
++                    let feedback = crate::style::history_prompt_style();
++                    if feedback.bg.is_some() {
++                        Style::default().fg(Color::Reset).patch(feedback)
++                    } else {
++                        style.reversed()
++                    }
++                } else {
++                    style
++                };
++                buf.set_string(x, y, text, style);
+                 if plain_style.is_none()
+                     && let Some(href) = &paint.href
+                 {
