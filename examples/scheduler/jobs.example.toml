@@ -1,0 +1,25 @@
+# Replace these paths with the output of command -v codex and command -v websocat.
+# Absolute paths and paths starting with ~/ are supported.
+codex = "~/.local/bin/codex"
+codex_home = "~/.codex"
+websocat = "~/.local/bin/websocat"
+# Optional environment file for the scheduler's own model server.
+# environment_file = "~/.config/codex-schedule/model-network.env"
+
+[jobs.example-two-minutes]
+enabled = false
+thread = "00000000-0000-0000-0000-000000000001"
+calendar = "*-*-* *:00/2:00"
+timezone = "Etc/UTC"
+duration_hours = 1
+prompt = "Reply with SCHEDULE-CHECK in this conversation."
+
+[jobs.example-daily]
+enabled = false
+thread = "00000000-0000-0000-0000-000000000002"
+calendar = "*-*-* 09:00:00"
+timezone = "Etc/UTC"
+duration_hours = 48
+prompt = "Summarize the sample checklist already discussed in this conversation."
+# Optional Unix socket of this session's existing app-server. Use an absolute path.
+# socket = "/path/to/private/codex/app-server.sock"

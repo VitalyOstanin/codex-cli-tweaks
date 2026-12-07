@@ -8,6 +8,7 @@ Patches, build recipes, and example settings for the [Codex CLI](https://github.
 - [Patch series](#patch-series)
 - [Build for Linux x86-64](#build-for-linux-x86-64)
 - [Status line](#status-line)
+- [Scheduled turns](#scheduled-turns)
 - [Installation and rollback](#installation-and-rollback)
 - [Verification](#verification)
 - [License](#license)
@@ -47,6 +48,10 @@ The container uses Rust 1.99.1. The release script verifies the V8 artifacts aga
 The [personal status line guide](docs/statusline.md) includes a Spotlight screenshot with fictional values and explains every field. The example uses a local [MCP provider](examples/statusline/statusline-provider.py), a [formatting script](examples/statusline/statusline.sh), and a [TOML fragment](examples/statusline/config.toml). It requires Python 3 and uses Git to display the branch, repository link, commit divergence from upstream, and working-tree status. An optional quota label shows available saved resets.
 
 Copy both scripts to one directory. Merge the example fields into the corresponding sections of your Codex configuration and set the absolute path to the Python script. Restart Codex to load the provider. Subsequent edits to `statusline.sh` take effect on the next status-line refresh. The example displays the reset time in UTC+3 and uses the process locale for weekday names.
+
+## Scheduled turns
+
+Schedule prompts in existing Codex sessions and verify that the answer reaches the same conversation. The Linux example uses a user systemd timer and a local app server. The guide covers setup and the behavior to preserve when implementing the scheduler on another OS. [Scheduler guide](docs/scheduler.md)
 
 ## Installation and rollback
 
