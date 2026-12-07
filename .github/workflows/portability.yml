@@ -8,8 +8,36 @@ permissions:
   contents: read
 
 jobs:
+  statusline:
+    name: ${{ matrix.os }} status-line example
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macOS
+            runner: macos-15-intel
+          - os: Windows
+            runner: windows-2025
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Run the platform-specific MCP check
+        shell: bash
+        run: |
+          if [[ "$RUNNER_OS" == macOS ]]; then
+            check=check-statusline.py
+            python_command=python3
+          else
+            check=check-windows-limitations.py
+            python_command=python
+          fi
+          "$python_command" scripts/portability/run-ci-step.py "$python_command" "scripts/portability/$check" examples/statusline
+
   native:
-    name: ${{ matrix.os }} native checks
+    name: ${{ matrix.os }} native Rust tests
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 75
     strategy:
@@ -30,21 +58,26 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
-      - name: Check the status-line example on macOS
-        if: runner.os == 'macOS'
-        run: python3 scripts/portability/check-statusline.py examples/statusline
-      - name: Reproduce the status-line example limits on Windows
-        if: runner.os == 'Windows'
-        run: python scripts/portability/check-windows-limitations.py examples/statusline
-      - name: Apply the patch series to the pinned upstream tag
-        id: prepare
-        if: ${{ !cancelled() }}
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          repository: openai/codex
+          ref: 2d42293d1d32079068f1e4ed8aa70fdbf146ec01  # rust-v0.174.0
+          path: source
+          persist-credentials: false
+      - name: Apply the patch series
         shell: bash
         run: |
-          git clone --quiet --single-branch --depth 1 --branch rust-v0.174.0 --no-checkout https://github.com/openai/codex.git upstream
-          bash scripts/prepare-source.sh upstream source
-          rm -rf -- upstream
+          export PYTHON_COMMAND=python3
+          if [[ "$RUNNER_OS" == Windows ]]; then export PYTHON_COMMAND=python; fi
+          "$PYTHON_COMMAND" scripts/portability/run-ci-step.py bash -euo pipefail -c '
+            while IFS= read -r patch; do
+              printf "Applying %s\n" "$patch"
+              git -C source apply --whitespace=error "../patches/$patch"
+            done < patches/series
+          '
       - name: Run native TUI and history tests
-        if: ${{ !cancelled() && steps.prepare.outcome != 'failure' }}
         shell: bash
-        run: python scripts/portability/run-native-tests.py source
+        run: |
+          python_command=python3
+          if [[ "$RUNNER_OS" == Windows ]]; then python_command=python; fi
+          "$python_command" scripts/portability/run-ci-step.py "$python_command" scripts/portability/run-native-tests.py source

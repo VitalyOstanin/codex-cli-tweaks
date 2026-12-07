@@ -42,7 +42,13 @@ def main():
         assert hello["result"]["serverInfo"]["name"] == "personal-statusline", hello
         tree = json.loads(read["result"]["contents"][0]["text"])
         if tree is None:
-            raise RuntimeError(result.stderr.decode(errors="replace").strip())
+            renderer = subprocess.run(
+                ["/bin/sh", str(example / "statusline.sh")], input=json.dumps(state).encode(),
+                capture_output=True, timeout=5,
+            )
+            raise RuntimeError(f"{result.stderr.decode(errors='replace').strip()}; "
+                               f"direct formatter exit={renderer.returncode}: "
+                               f"{renderer.stderr.decode(errors='replace').strip()}")
         rendered = json.dumps(tree, ensure_ascii=False)
         for token in ("Release checklist", "demo project café", "portability",
                       "Tasks 1/3", "toggle_tasks", "https://github.com/example/demo"):
