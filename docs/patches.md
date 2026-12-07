@@ -17,6 +17,7 @@
 - [13 Empty task feedback](#13-empty-task-feedback)
 - [14 Align task numbers](#14-align-task-numbers)
 - [15 Guide wrapped task details](#15-guide-wrapped-task-details)
+- [16 Highlight the task counter on hover](#16-highlight-the-task-counter-on-hover)
 - [Translating task progress labels](#translating-task-progress-labels)
 
 Apply the patches in the order listed in [the patch series](../patches/series). Screenshots show the combined build. Each acceptance check explains how to exercise the corresponding behavior.
@@ -63,7 +64,10 @@ The TUI shows the retry attempt, the reason and HTTP code when available, and th
 
 ## 06 Notification session routing
 
-A local notification hook can ask the TUI to open a target session through its local endpoint.
+A local notification hook can ask the TUI to open a target session through
+its local endpoint. The bridge is available on Linux and requires Kitty with
+a Unix control socket. On macOS and Windows, this patch leaves native
+notification handling in place.
 
 **Acceptance check** — Start in one sample conversation. Leave one local endpoint connection waiting for input and use a second connection to open another session. Check that the session changes in the same window and its current-session record is published while the first connection is still open.
 
@@ -140,6 +144,14 @@ A vertical guide groups elapsed time, progress estimates, current work, and the 
 **Acceptance check** — Open a plan with a long progress update at 52 and 134 columns. Verify that the guide follows every visible detail row, including wrapped rows, and stops before the next task. Scroll through a wrapped detail to confirm it stays aligned.
 
 [Screenshot](screenshots.md#15-guide-wrapped-task-details)
+
+## 16 Highlight the task counter on hover
+
+In the default and custom status lines, move the pointer over the task counter. Its foreground changes with the terminal palette, indicating that a click opens or closes the task panel. Move the pointer away to restore the usual color. The custom status line's `No tasks` label keeps its usual appearance on hover. The short feedback after pressing Alt+T with an empty list still works.
+
+**Acceptance check** — In wide and narrow terminal layouts, move the pointer onto the counter, across it, and onto the cell just outside it. Check that the entire counter highlights while pointed at and that clicking it toggles the panel. Clear the plan and repeat the hover check over `No tasks` in the custom footer.
+
+[Screenshots](screenshots.md#16-highlight-the-task-counter-on-hover)
 
 ## Translating task progress labels
 

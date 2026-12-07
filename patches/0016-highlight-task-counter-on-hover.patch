@@ -1,0 +1,113 @@
+--- a/codex-rs/tui/src/app/link_hover.rs
++++ b/codex-rs/tui/src/app/link_hover.rs
+@@ -94,9 +94,20 @@
+         if !ordinary_input {
+             return None;
+         }
+-        if self.chat_widget.status_line_area().contains(point)
+-            || ((passive || !self.transcript_view.is_select_mode())
+-                && self.transcript_link_at(mouse).is_some())
++        let status_line = self.chat_widget.status_line_area();
++        if status_line.contains(point) {
++            if mouse.modifiers.is_empty()
++                && !self.chat_widget.is_external_writer_view()
++                && self.chat_widget.has_task_plan()
++                && self.chat_widget.status_line_action_at(point) == Some("toggle_tasks")
++            {
++                return status_line_action_area(status_line, point, |position| {
++                    self.chat_widget.status_line_action_at(position)
++                });
++            }
++            painted_link_area(buf, point)
++        } else if (passive || !self.transcript_view.is_select_mode())
++            && self.transcript_link_at(mouse).is_some()
+         {
+             painted_link_area(buf, point)
+         } else {
+@@ -317,6 +328,32 @@
+     }
+ }
+ 
++fn status_line_action_area(
++    area: Rect,
++    point: Position,
++    mut action_at: impl FnMut(Position) -> Option<&'static str>,
++) -> Option<Rect> {
++    if !area.contains(point) {
++        return None;
++    }
++    let action = action_at(point)?;
++    let first_column = (area.left()..point.x)
++        .rev()
++        .find(|column| action_at(Position::new(*column, point.y)) != Some(action))
++        .map_or(area.left(), |column| column.saturating_add(1));
++    let end_column = (point.x..area.right())
++        .find(|column| action_at(Position::new(*column, point.y)) != Some(action))
++        .unwrap_or_else(|| area.right());
++    (first_column < end_column).then(|| {
++        Rect::new(
++            first_column,
++            point.y,
++            end_column.saturating_sub(first_column),
++            1,
++        )
++    })
++}
++
+ /// Read a single visible link fragment from the OSC 8 markers attached by the renderer.
+ fn painted_link_area(buf: &Buffer, point: Position) -> Option<Rect> {
+     let mut column = buf.area.left();
+@@ -343,6 +380,40 @@
+     destination.map(|_| Rect::new(start, point.y, column - start, /*height*/ 1))
+ }
+ 
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn status_line_action_area_tracks_contiguous_cells_and_bounds() {
++        let area = Rect::new(4, 9, 12, 2);
++        let action = |point: Position| {
++            (point.y == 9 && (7..11).contains(&point.x)).then_some("toggle_tasks")
++        };
++
++        assert_eq!(
++            status_line_action_area(area, Position::new(8, 9), action),
++            Some(Rect::new(7, 9, 4, 1))
++        );
++        assert_eq!(
++            status_line_action_area(area, Position::new(10, 9), action),
++            Some(Rect::new(7, 9, 4, 1))
++        );
++        assert_eq!(
++            status_line_action_area(area, Position::new(7, 10), action),
++            None
++        );
++        assert_eq!(
++            status_line_action_area(area, Position::new(5, 9), action),
++            None
++        );
++        assert_eq!(
++            status_line_action_area(area, Position::new(16, 9), action),
++            None
++        );
++    }
++}
++
+ pub(super) fn paint_hover_foreground(area: Rect, buf: &mut Buffer) {
+     for point in area.intersection(buf.area).positions() {
+         let cell = &mut buf[point];
+--- a/codex-rs/tui/src/chatwidget/turn_runtime.rs
++++ b/codex-rs/tui/src/chatwidget/turn_runtime.rs
+@@ -656,6 +656,10 @@
+             .flatten()
+     }
+ 
++    pub(crate) fn has_task_plan(&self) -> bool {
++        self.transcript.last_plan_progress.is_some()
++    }
++
+     pub(crate) fn tasks_visible(&self) -> bool {
+         self.transcript.show_tasks && self.transcript.last_plan.is_some()
+     }

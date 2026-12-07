@@ -19,6 +19,7 @@ The screenshots show all 15 patches in the combined Codex build. The sessions, p
 13. [Empty task feedback](#13-empty-task-feedback)
 14. [Align task numbers](#14-align-task-numbers)
 15. [Guide wrapped task details](#15-guide-wrapped-task-details)
+16. [Highlight the task counter on hover](#16-highlight-the-task-counter-on-hover)
 
 ## 01 Wrapped local links
 
@@ -151,3 +152,11 @@ Numbers with one, two, or three digits share the same right edge. The first task
 The guide runs through every detail row under the active task, including wrapped lines in a 52-column terminal. It stops before the next task title.
 
 ![The vertical guide connects wrapped progress details under the active task](screenshots/15-task-detail-guide-narrow.png)
+
+## 16 Highlight the task counter on hover
+
+The task counter uses the terminal's hover color when you point at it, and a click opens or closes the task panel. The label keeps the same width, including in the compact layout. With an empty list, `No tasks` keeps its ordinary appearance when pointed at.
+
+![The task counter at rest in a sample Codex session](screenshots/16-task-counter-normal.png)
+
+![The same task counter after moving the pointer over it](screenshots/16-task-counter-hover.png)
