@@ -63,8 +63,8 @@ pending.
 On native Windows, use the built-in Codex status line. This example starts a
 POSIX shell, and its optional saved-reset query waits on a subprocess pipe
 using a selector. Windows selectors support sockets and cannot wait on that
-pipe. A native port needs a renderer launcher and a pipe reader that work on
-Windows.
+pipe. A native Windows 11 check confirmed both limits. A native port needs a
+renderer launcher and a pipe reader that work on Windows.
 
 The notification session bridge compiles on Linux only and requires a
 Kitty Unix control socket. The task panel and status-line rendering are

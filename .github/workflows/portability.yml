@@ -1,0 +1,50 @@
+name: CCT portability
+
+on:
+  push:
+    branches: [ci/cct-portability]
+
+permissions:
+  contents: read
+
+jobs:
+  native:
+    name: ${{ matrix.os }} native checks
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macOS
+            runner: macos-15-intel
+          - os: Windows
+            runner: windows-2025
+    env:
+      CARGO_INCREMENTAL: '0'
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_PROFILE_TEST_DEBUG: '0'
+      CARGO_BUILD_JOBS: '2'
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check the status-line example on macOS
+        if: runner.os == 'macOS'
+        run: python3 scripts/portability/check-statusline.py examples/statusline
+      - name: Reproduce the status-line example limits on Windows
+        if: runner.os == 'Windows'
+        run: python scripts/portability/check-windows-limitations.py examples/statusline
+      - name: Apply the patch series to the pinned upstream tag
+        id: prepare
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          git clone --quiet --single-branch --depth 1 --branch rust-v0.174.0 --no-checkout https://github.com/openai/codex.git upstream
+          bash scripts/prepare-source.sh upstream source
+          rm -rf -- upstream
+      - name: Run native TUI and history tests
+        if: ${{ !cancelled() && steps.prepare.outcome != 'failure' }}
+        shell: bash
+        run: python scripts/portability/run-native-tests.py source

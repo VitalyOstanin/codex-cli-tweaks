@@ -18,13 +18,14 @@
 - [14 Align task numbers](#14-align-task-numbers)
 - [15 Guide wrapped task details](#15-guide-wrapped-task-details)
 - [16 Highlight the task counter on hover](#16-highlight-the-task-counter-on-hover)
+- [17 Restore plans after compaction](#17-restore-plans-after-compaction)
 - [Translating task progress labels](#translating-task-progress-labels)
 
 Apply the patches in the order listed in [the patch series](../patches/series). Screenshots show the combined build. Each acceptance check explains how to exercise the corresponding behavior.
 
 ## 01 Wrapped local links
 
-All visible portions of a wrapped Markdown link resolve to the original destination. Local HTML links preserve fragments such as `#details` and `#L12`. Editor links preserve line and column.
+All visible portions of a wrapped Markdown link resolve to the original destination. Local HTML links preserve fragments such as `#details` and `#L12`. Editor links preserve line and column. On Windows, the editor launcher uses the same `PATH` and `PATHEXT` lookup as the external editor, including installations that expose `code.cmd`.
 
 **Acceptance check** — Check plain HTML links, HTML fragments (including `#L12`), and source links with an explicit line and column at 52 and 180 columns. Ctrl+Click each visible row and compare the captured browser or editor destination.
 
@@ -152,6 +153,14 @@ In the default and custom status lines, move the pointer over the task counter. 
 **Acceptance check** — In wide and narrow terminal layouts, move the pointer onto the counter, across it, and onto the cell just outside it. Check that the entire counter highlights while pointed at and that clicking it toggles the panel. Clear the plan and repeat the hover check over `No tasks` in the custom footer.
 
 [Screenshots](screenshots.md#16-highlight-the-task-counter-on-hover)
+
+## 17 Restore plans after compaction
+
+Reopening a session through `/resume` restores the latest saved plan even when its update predates the most recent compaction. The task counter and panel are available before the next model turn. A saved empty plan keeps the list empty.
+
+**Acceptance check** — Set a plan with active and completed tasks, compact the conversation, exit Codex, then reopen the session from the `/resume` picker. Check the task count and active task in the panel before sending another prompt. Clear the plan and repeat to check `No tasks`.
+
+[Screenshot](screenshots.md#17-restore-plans-after-compaction)
 
 ## Translating task progress labels
 

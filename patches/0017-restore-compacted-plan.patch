@@ -1,0 +1,499 @@
+diff --git a/codex-rs/app-server/src/request_processors/thread_lifecycle.rs b/codex-rs/app-server/src/request_processors/thread_lifecycle.rs
+index 847633e..de41e32 100644
+--- a/codex-rs/app-server/src/request_processors/thread_lifecycle.rs
++++ b/codex-rs/app-server/src/request_processors/thread_lifecycle.rs
+@@ -1312,17 +1312,43 @@ async fn handle_pending_thread_resume_request(
+     let session_id = conversation.startup_metadata().session_id.to_string();
+     thread.session_id = session_id;
+
+-    let last_update_plan = match conversation.load_history(/*include_archived*/ true).await {
+-        Ok(history) => super::thread_processor::last_successful_update_plan(&history.items),
+-        Err(error) => {
+-            tracing::warn!(
+-                %conversation_id,
++    let mut last_update_plan =
++        super::thread_processor::last_successful_update_plan(&pending.history_items);
++    if let Some(thread_store) = pending.resume_cursor_store.as_ref() {
++        if thread.forked_from_id.is_some() {
++            last_update_plan = None;
++        }
++        match thread_store
++            .load_update_plan_items(StoreLoadThreadHistoryParams {
++                thread_id: conversation_id,
++                include_archived: true,
++            })
++            .await
++        {
++            Ok(items) => {
++                if !items.is_empty() || thread.forked_from_id.is_some() {
++                    last_update_plan = super::thread_processor::last_successful_update_plan(&items);
++                }
++            }
++            Err(error) => tracing::warn!(
++                thread_id = %conversation_id,
++                %error,
++                "failed to read the latest persisted plan for resumed thread"
++            ),
++        }
++    } else if last_update_plan.is_none() {
++        match conversation.load_history(/*include_archived*/ true).await {
++            Ok(history) => {
++                last_update_plan =
++                    super::thread_processor::last_successful_update_plan(&history.items);
++            }
++            Err(error) => tracing::warn!(
++                thread_id = %conversation_id,
+                 %error,
+                 "failed to load update plan for resumed thread"
+-            );
+-            None
++            ),
+         }
+-    };
++    }
+     let response = ThreadResumeResponse {
+         thread,
+         last_update_plan,
+diff --git a/codex-rs/app-server/src/request_processors/thread_processor.rs b/codex-rs/app-server/src/request_processors/thread_processor.rs
+index 1cb5244..160b43c 100644
+--- a/codex-rs/app-server/src/request_processors/thread_processor.rs
++++ b/codex-rs/app-server/src/request_processors/thread_processor.rs
+@@ -3293,7 +3293,8 @@ impl ThreadRequestProcessor {
+                     ))
+                 })?;
+         let loaded_thread = self.thread_manager.get_thread(thread_id).await.ok();
+-        let (mut thread, last_update_plan) = if let Some(loaded_thread) = loaded_thread.as_ref() {
++        let (mut thread, mut last_update_plan) = if let Some(loaded_thread) = loaded_thread.as_ref()
++        {
+             self.load_live_thread_view(thread_id, include_turns, loaded_thread)
+                 .await?
+         } else {
+@@ -3304,6 +3305,31 @@ impl ThreadRequestProcessor {
+                 })?
+         };
+
++        if matches!(thread.history_mode, ApiThreadHistoryMode::Paginated) {
++            if thread.forked_from_id.is_some() {
++                last_update_plan = None;
++            }
++            match self
++                .thread_store
++                .load_update_plan_items(StoreLoadThreadHistoryParams {
++                    thread_id,
++                    include_archived: true,
++                })
++                .await
++            {
++                Ok(plan_items) => {
++                    if !plan_items.is_empty() || thread.forked_from_id.is_some() {
++                        last_update_plan = last_successful_update_plan(&plan_items);
++                    }
++                }
++                Err(error) => tracing::warn!(
++                    thread_id = %thread_id,
++                    %error,
++                    "failed to read the latest persisted plan"
++                ),
++            }
++        }
++
+         thread.daybreak_enabled = pending_preference.resolve(thread.daybreak_enabled);
+
+         let has_live_in_progress_turn = if let Some(loaded_thread) = loaded_thread.as_ref() {
+@@ -4734,11 +4760,35 @@ impl ThreadRequestProcessor {
+                 }
+
+                 let thread_originator = config_snapshot.originator.clone();
++                let mut last_update_plan =
++                    last_successful_update_plan(response_history.get_rollout_items());
++                if paginated_resume {
++                    if thread.forked_from_id.is_some() {
++                        last_update_plan = None;
++                    }
++                    match self
++                        .thread_store
++                        .load_update_plan_items(StoreLoadThreadHistoryParams {
++                            thread_id,
++                            include_archived: true,
++                        })
++                        .await
++                    {
++                        Ok(items) => {
++                            if !items.is_empty() || thread.forked_from_id.is_some() {
++                                last_update_plan = last_successful_update_plan(&items);
++                            }
++                        }
++                        Err(error) => tracing::warn!(
++                            thread_id = %thread_id,
++                            %error,
++                            "failed to read the latest persisted plan"
++                        ),
++                    }
++                }
+                 let response = ThreadResumeResponse {
+                     thread,
+-                    last_update_plan: last_successful_update_plan(
+-                        response_history.get_rollout_items(),
+-                    ),
++                    last_update_plan,
+                     disabled_plugin_ids: config_snapshot.disabled_plugin_ids,
+                     model: session_configured.model,
+                     model_provider: session_configured.model_provider_id,
+diff --git a/codex-rs/thread-store/src/local/mod.rs b/codex-rs/thread-store/src/local/mod.rs
+index ff3823b..296d3e6 100644
+--- a/codex-rs/thread-store/src/local/mod.rs
++++ b/codex-rs/thread-store/src/local/mod.rs
+@@ -690,6 +690,13 @@ impl ThreadStore for LocalThreadStore {
+         Box::pin(async move { model_context::load_latest_model_context(self, params).await })
+     }
+
++    fn load_update_plan_items(
++        &self,
++        params: LoadThreadHistoryParams,
++    ) -> ThreadStoreFuture<'_, Vec<RolloutItem>> {
++        Box::pin(async move { model_context::load_update_plan_items(self, params).await })
++    }
++
+     fn read_original_history(
+         &self,
+         thread_id: ThreadId,
+diff --git a/codex-rs/thread-store/src/local/model_context.rs b/codex-rs/thread-store/src/local/model_context.rs
+index bbe9622..828ca57 100644
+--- a/codex-rs/thread-store/src/local/model_context.rs
++++ b/codex-rs/thread-store/src/local/model_context.rs
+@@ -3,6 +3,8 @@
+ use std::io;
+ use std::path::Path;
+
++use codex_protocol::plan_tool::UpdatePlanArgs;
++use codex_protocol::protocol::EventMsg;
+ use codex_protocol::protocol::HistoryPosition;
+ use codex_protocol::protocol::ThreadHistoryMode;
+ use codex_rollout::ModelContextScan;
+@@ -51,6 +53,106 @@ pub(super) async fn load_latest_model_context(
+     load_from_rollout_path(store, params.thread_id, &path).await
+ }
+
++/// Loads only the newest explicit plan state from the current rollout segment.
++/// Unlike model context, a compaction does not supersede the latest plan snapshot.
++pub(super) async fn load_update_plan_items(
++    store: &LocalThreadStore,
++    params: LoadThreadHistoryParams,
++) -> ThreadStoreResult<Vec<RolloutItem>> {
++    let resolved = if params.include_archived {
++        thread_rollout_resolver::resolve_current_including_archived(store, params.thread_id).await?
++    } else {
++        thread_rollout_resolver::resolve_current(store, params.thread_id).await?
++    };
++    let path =
++        resolved
++            .map(|resolved| resolved.path)
++            .ok_or_else(|| ThreadStoreError::InvalidRequest {
++                message: format!("no rollout found for thread id {}", params.thread_id),
++            })?;
++    let meta = codex_rollout::read_session_meta_line(&path)
++        .await
++        .map_err(|err| ThreadStoreError::Internal {
++            message: format!("failed to read session metadata {}: {err}", path.display()),
++        })?;
++    if meta.meta.id != params.thread_id {
++        return Err(ThreadStoreError::InvalidRequest {
++            message: format!(
++                "rollout at {} belongs to thread {}, not {}",
++                path.display(),
++                meta.meta.id,
++                params.thread_id
++            ),
++        });
++    }
++    if !matches!(meta.meta.history_mode, ThreadHistoryMode::Paginated) {
++        return Ok(read_thread::load_history_items(&path).await?);
++    }
++
++    let lineage = store
++        .resolve_rollout_lineage(params.thread_id, Some(path))
++        .await?;
++    let Some(segment) = lineage.segments().last() else {
++        return Ok(Vec::new());
++    };
++    let segment = segment.clone();
++    let reads = lineage.reads.clone();
++    let (stop, keep_running) = tokio::sync::oneshot::channel::<()>();
++    let scan = tokio::task::spawn_blocking(move || {
++        let file = reads.open(&segment.rollout_path, || stop.is_closed())?;
++        let mut scanner = match segment.end.map(|end| end.end_byte_offset) {
++            Some(end_byte_offset) => ReverseJsonlScanner::new_at(file, end_byte_offset)?,
++            None => ReverseJsonlScanner::new(file)?,
++        };
++        let mut successful_outputs = std::collections::HashMap::new();
++        while let Some(outcome) = scanner.scan_next_rollout_line()? {
++            let ScanOutcome::Parsed(line) = outcome else {
++                continue;
++            };
++            match &line.item {
++                RolloutItem::SessionMeta(_) => break,
++                RolloutItem::EventMsg {
++                    event: EventMsg::PlanUpdate(_),
++                    ..
++                } => return Ok(vec![line.item.clone()]),
++                RolloutItem::ResponseItem(envelope) => match &envelope.item {
++                    codex_protocol::models::ResponseItem::FunctionCallOutput {
++                        call_id: Some(call_id),
++                        output,
++                        ..
++                    } if output.body.to_text().as_deref() == Some("Plan updated") => {
++                        successful_outputs.insert(call_id.clone(), line.item.clone());
++                    }
++                    codex_protocol::models::ResponseItem::FunctionCall {
++                        name,
++                        arguments,
++                        call_id,
++                        ..
++                    } if name == "update_plan"
++                        && serde_json::from_str::<UpdatePlanArgs>(arguments).is_ok() =>
++                    {
++                        if let Some(output) = successful_outputs.remove(call_id) {
++                            return Ok(vec![line.item.clone(), output]);
++                        }
++                    }
++                    _ => {}
++                },
++                _ => {}
++            }
++        }
++        Ok(Vec::new())
++    })
++    .await
++    .map_err(|err| ThreadStoreError::Internal {
++        message: format!("failed to join update plan scan: {err}"),
++    })?
++    .map_err(|err: io::Error| ThreadStoreError::Internal {
++        message: format!("failed to read update plan: {err}"),
++    })?;
++    drop(keep_running);
++    Ok(scan)
++}
++
+ pub(super) async fn load_from_rollout_path(
+     store: &LocalThreadStore,
+     thread_id: codex_protocol::ThreadId,
+diff --git a/codex-rs/thread-store/src/local/model_context_tests.rs b/codex-rs/thread-store/src/local/model_context_tests.rs
+index 54533ab..c7ec58f 100644
+--- a/codex-rs/thread-store/src/local/model_context_tests.rs
++++ b/codex-rs/thread-store/src/local/model_context_tests.rs
+@@ -9,6 +9,7 @@ use codex_protocol::items::TurnItem;
+ use codex_protocol::items::UserMessageItem;
+ use codex_protocol::models::ContentItem;
+ use codex_protocol::models::ResponseItem;
++use codex_protocol::plan_tool::UpdatePlanArgs;
+ use codex_protocol::protocol::AskForApproval;
+ use codex_protocol::protocol::EventMsg;
+ use codex_protocol::protocol::HistoryPosition;
+@@ -21,6 +22,7 @@ use codex_protocol::protocol::TurnStartedEvent;
+ use codex_protocol::protocol::WorldStateItem;
+ use codex_protocol::user_input::UserInput;
+ use codex_rollout::CompactedItem;
++use codex_rollout::ResponseItemEnvelope;
+ use codex_rollout::RolloutItem;
+ use codex_rollout::RolloutLine;
+ use pretty_assertions::assert_eq;
+@@ -88,6 +90,105 @@ async fn model_context_revision_invalidates_after_append_or_removal() {
+     );
+ }
+
++#[tokio::test]
++async fn latest_plan_snapshot_is_restored_after_compaction() {
++    let home = TempDir::new().expect("temp dir");
++    let uuid = Uuid::from_u128(/*v*/ 1018);
++    let thread_id = ThreadId::from_string(&uuid.to_string()).expect("thread id");
++    let empty_plan = UpdatePlanArgs {
++        explanation: Some("cleared".to_string()),
++        plan: Vec::new(),
++    };
++    let path = write_paginated_rollout(
++        home.path(),
++        "2025-01-03T13-00-18",
++        uuid,
++        [
++            RolloutItem::EventMsg(EventMsg::PlanUpdate(UpdatePlanArgs {
++                explanation: Some("before compact".to_string()),
++                plan: Vec::new(),
++            })),
++            compacted("compacted history", Some(Vec::new())),
++            RolloutItem::EventMsg(EventMsg::PlanUpdate(empty_plan.clone())),
++            compacted("compacted after clear", Some(Vec::new())),
++        ],
++    );
++    let store = LocalThreadStore::new(test_config(home.path()), /*state_db*/ None);
++
++    let plan_items = store
++        .load_update_plan_items(LoadThreadHistoryParams {
++            thread_id,
++            include_archived: false,
++        })
++        .await
++        .expect("load latest plan state");
++
++    assert_eq!(
++        plan_items,
++        vec![RolloutItem::EventMsg(EventMsg::PlanUpdate(empty_plan))]
++    );
++    assert!(matches!(
++        store
++            .load_latest_model_context(LoadThreadHistoryParams {
++                thread_id,
++                include_archived: false,
++            })
++            .await
++            .expect("load compacted model context")
++            .items
++            .as_slice(),
++        [RolloutItem::SessionMeta(_), RolloutItem::Compacted(_)]
++    ));
++    assert!(path.exists());
++}
++
++#[tokio::test]
++async fn latest_successful_plan_call_is_restored_after_compaction() {
++    let home = TempDir::new().expect("temp dir");
++    let uuid = Uuid::from_u128(/*v*/ 1019);
++    let thread_id = ThreadId::from_string(&uuid.to_string()).expect("thread id");
++    let plan_call = RolloutItem::ResponseItem(ResponseItemEnvelope {
++        item: serde_json::from_value(serde_json::json!({
++            "type": "function_call",
++            "name": "update_plan",
++            "call_id": "plan-call",
++            "arguments": "{\"plan\":[{\"step\":\"restore\",\"status\":\"in_progress\"}]}"
++        }))
++        .expect("parse plan call"),
++        metadata: None,
++    });
++    let plan_output = RolloutItem::ResponseItem(ResponseItemEnvelope {
++        item: serde_json::from_value(serde_json::json!({
++            "type": "function_call_output",
++            "call_id": "plan-call",
++            "output": "Plan updated"
++        }))
++        .expect("parse plan output"),
++        metadata: None,
++    });
++    write_paginated_rollout(
++        home.path(),
++        "2025-01-03T13-00-19",
++        uuid,
++        [
++            plan_call.clone(),
++            plan_output.clone(),
++            compacted("compact", Some(Vec::new())),
++        ],
++    );
++    let store = LocalThreadStore::new(test_config(home.path()), /*state_db*/ None);
++
++    let plan_items = store
++        .load_update_plan_items(LoadThreadHistoryParams {
++            thread_id,
++            include_archived: false,
++        })
++        .await
++        .expect("load latest plan call");
++
++    assert_eq!(plan_items, vec![plan_call, plan_output]);
++}
++
+ #[tokio::test]
+ async fn stops_at_newest_usable_compaction_and_keeps_companions() {
+     let home = TempDir::new().expect("temp dir");
+diff --git a/codex-rs/thread-store/src/local/rollout_lineage_tests.rs b/codex-rs/thread-store/src/local/rollout_lineage_tests.rs
+index 9e47bd1..b894a9c 100644
+--- a/codex-rs/thread-store/src/local/rollout_lineage_tests.rs
++++ b/codex-rs/thread-store/src/local/rollout_lineage_tests.rs
+@@ -3,6 +3,8 @@ use std::io::Write;
+ use std::path::Path;
+
+ use codex_protocol::ThreadId;
++use codex_protocol::plan_tool::UpdatePlanArgs;
++use codex_protocol::protocol::EventMsg;
+ use codex_protocol::protocol::HistoryPosition;
+ use codex_protocol::protocol::SessionMeta;
+ use codex_protocol::protocol::SessionMetaLine;
+@@ -266,6 +268,60 @@ async fn unreadable_ancestor_recovers_from_another_copy_of_the_same_rollout() {
+     assert_archive_projected(projected).await;
+ }
+
++#[tokio::test]
++async fn update_plan_scan_does_not_inherit_a_parent_plan() {
++    let home = TempDir::new().expect("temp dir");
++    let store = LocalThreadStore::new(test_config(home.path()), /*state_db*/ None);
++    let parent = ThreadId::new();
++    let child = ThreadId::new();
++    let parent_path = write_rollout(
++        home.path(),
++        parent,
++        /*history_base*/ None,
++        /*next_ordinal*/ 2,
++    );
++    let mut parent_file = fs::OpenOptions::new()
++        .append(true)
++        .open(&parent_path)
++        .expect("open parent rollout");
++    writeln!(
++        parent_file,
++        "{}",
++        rollout_line(
++            2,
++            RolloutItem::EventMsg(EventMsg::PlanUpdate(UpdatePlanArgs {
++                explanation: Some("parent plan".to_string()),
++                plan: Vec::new(),
++            }))
++        )
++    )
++    .expect("append parent plan");
++    let parent_end = history_position(
++        parent_path.as_path(),
++        parent,
++        /*end_ordinal_exclusive*/ 3,
++    );
++    write_rollout(
++        home.path(),
++        child,
++        Some(parent_end),
++        /*next_ordinal*/ 1,
++    );
++
++    let plan_items = store
++        .load_update_plan_items(LoadThreadHistoryParams {
++            thread_id: child,
++            include_archived: false,
++        })
++        .await
++        .expect("load child plan state");
++
++    assert!(
++        plan_items.is_empty(),
++        "child must not inherit the parent's plan"
++    );
++}
++
+ async fn store_with_state(home: &Path) -> LocalThreadStore {
+     let config = test_config(home);
+     let state = codex_state::StateRuntime::init(
+diff --git a/codex-rs/thread-store/src/store.rs b/codex-rs/thread-store/src/store.rs
+index a465f92..17eaa98 100644
+--- a/codex-rs/thread-store/src/store.rs
++++ b/codex-rs/thread-store/src/store.rs
+@@ -454,6 +454,15 @@ pub trait ThreadStore: Any + Send + Sync {
+         })
+     }
+
++    /// Loads the latest persisted plan state, including plan updates before compaction.
++    /// Implementations may return only the items needed to reconstruct that state.
++    fn load_update_plan_items(
++        &self,
++        params: LoadThreadHistoryParams,
++    ) -> ThreadStoreFuture<'_, Vec<RolloutItem>> {
++        Box::pin(async move { Ok(self.load_history(params).await?.items) })
++    }
++
+     /// Checks whether a previously loaded model context still represents the stored history.
+     ///
+     /// Stores that cannot validate the opaque revision must return false. A false result or an

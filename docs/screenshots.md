@@ -1,6 +1,6 @@
 # Screenshot gallery
 
-The screenshots show all 15 patches in the combined Codex build. The sessions, paths, plan data, and status-line values are synthetic. The spotlight keeps the relevant regions at their original brightness and dims the surrounding terminal. Each caption describes what to look for. The [patch guide](patches.md) gives the steps to verify each feature.
+The screenshots show all 17 patches in the combined Codex build. The sessions, paths, plan data, and status-line values are synthetic. The spotlight keeps the relevant regions at their original brightness and dims the surrounding terminal. Each caption describes what to look for. The [patch guide](patches.md) gives the steps to verify each feature.
 
 ## Contents
 
@@ -20,6 +20,7 @@ The screenshots show all 15 patches in the combined Codex build. The sessions, p
 14. [Align task numbers](#14-align-task-numbers)
 15. [Guide wrapped task details](#15-guide-wrapped-task-details)
 16. [Highlight the task counter on hover](#16-highlight-the-task-counter-on-hover)
+17. [Restore plans after compaction](#17-restore-plans-after-compaction)
 
 ## 01 Wrapped local links
 
@@ -160,3 +161,9 @@ The task counter uses the terminal's hover color when you point at it, and a cli
 ![The task counter at rest in a sample Codex session](screenshots/16-task-counter-normal.png)
 
 ![The same task counter after moving the pointer over it](screenshots/16-task-counter-hover.png)
+
+## 17 Restore plans after compaction
+
+After reopening a compacted session through `/resume`, the counter shows `Tasks 1/3` before a new model turn. Open the panel with Alt+T to see the saved task and its progress.
+
+![The reopened session shows its saved plan and active task progress](screenshots/17-restore-compacted-plan.png)
