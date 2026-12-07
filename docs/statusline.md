@@ -6,6 +6,7 @@
 - [Field reference](#field-reference)
 - [Components and data flow](#components-and-data-flow)
 - [Configuration and refresh](#configuration-and-refresh)
+- [Platform support](#platform-support)
 
 ## Spotlight
 
@@ -48,3 +49,25 @@ The session and goal appear first. A long goal can use the space after the sessi
 4. Restart Codex to load the provider configuration. Once the server is running, edits to `statusline.sh` take effect at the next footer refresh. Changes to `statusline-provider.py` require restarting the provider, for example by restarting Codex.
 
 The Spotlight capture runs the Codex TUI and formatter in an isolated terminal with synthetic session, quota, and Git inputs. The other gallery captures illustrate the patches using the status-line configuration available when those images were made.
+
+## Platform support
+
+The published build recipe and runtime checks cover Linux x86-64. The
+formatter uses `/bin/sh`, `/dev/fd/3`, and Python at
+`/usr/bin/python3`. Git is needed for repository fields.
+
+On macOS, check that the interpreter exists at that path or update the
+formatter to use an installed Python 3. Native macOS runtime checks are
+pending.
+
+On native Windows, use the built-in Codex status line. This example starts a
+POSIX shell, and its optional saved-reset query waits on a subprocess pipe
+using a selector. Windows selectors support sockets and cannot wait on that
+pipe. A native port needs a renderer launcher and a pipe reader that work on
+Windows.
+
+The notification session bridge compiles on Linux only and requires a
+Kitty Unix control socket. The task panel and status-line rendering are
+independent of that bridge. File links with an editor position use the
+`code` command from `PATH`. Local click targets accept hostless file
+URLs and exclude UNC share URLs with a host.
