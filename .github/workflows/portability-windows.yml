@@ -1,0 +1,21 @@
+name: CCT Windows portability
+
+on:
+  push:
+    branches: [ci/cct-portability]
+    paths:
+      - '.github/workflows/portability-windows.yml'
+      - '.github/workflows/portability-native.yml'
+      - 'patches/**'
+      - 'scripts/portability/apply-series.py'
+      - 'scripts/portability/run-native-tests.py'
+      - 'scripts/portability/windows-editor-test.rs'
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    uses: ./.github/workflows/portability-native.yml
+    with:
+      runner: windows-2025

@@ -1,4 +1,4 @@
-name: CCT portability
+name: CCT macOS portability
 
 on:
   push:
@@ -13,43 +13,7 @@ permissions:
   contents: read
 
 jobs:
-  native:
-    name: ${{ matrix.os }} native Rust tests
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 75
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: macOS
-            runner: macos-15-intel
-          - os: Windows
-            runner: windows-2025
-    env:
-      CARGO_INCREMENTAL: '0'
-      CARGO_PROFILE_DEV_DEBUG: '0'
-      CARGO_PROFILE_TEST_DEBUG: '0'
-      CARGO_BUILD_JOBS: '2'
-      PYTHONDONTWRITEBYTECODE: '1'
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-        with:
-          repository: openai/codex
-          ref: 2d42293d1d32079068f1e4ed8aa70fdbf146ec01  # rust-v0.174.0
-          path: source
-          persist-credentials: false
-      - name: Apply the patch series
-        shell: bash
-        run: |
-          python_command=python3
-          if [[ "$RUNNER_OS" == Windows ]]; then python_command=python; fi
-          "$python_command" scripts/portability/run-ci-step.py "$python_command" scripts/portability/apply-series.py source
-      - name: Run native TUI and history tests
-        shell: bash
-        run: |
-          python_command=python3
-          if [[ "$RUNNER_OS" == Windows ]]; then python_command=python; fi
-          "$python_command" scripts/portability/run-ci-step.py "$python_command" scripts/portability/run-native-tests.py source
+  macos:
+    uses: ./.github/workflows/portability-native.yml
+    with:
+      runner: macos-15-intel
