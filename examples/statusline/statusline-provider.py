@@ -63,6 +63,8 @@ def read_reset_credits():
 class Provider:
     def __init__(self, cache_dir):
         self.script_env = dict(os.environ, CODEX_STATUSLINE_GIT_CACHE=str(Path(cache_dir) / "git.json"))
+        if sys.platform == "darwin":
+            self.script_env.setdefault("CODEX_STATUSLINE_PYTHON", sys.executable)
         self.thread_id = None
         self.last_tree = None
         self.script_failed = False

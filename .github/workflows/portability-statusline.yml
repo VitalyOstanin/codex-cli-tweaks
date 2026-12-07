@@ -1,0 +1,42 @@
+name: CCT status-line portability
+
+on:
+  push:
+    branches: [ci/cct-portability]
+    paths:
+      - '.github/workflows/portability-statusline.yml'
+      - 'examples/statusline/**'
+      - 'scripts/portability/check-*.py'
+      - 'scripts/portability/run-ci-step.py'
+
+permissions:
+  contents: read
+
+jobs:
+  statusline:
+    name: ${{ matrix.os }} status-line example
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macOS
+            runner: macos-15-intel
+          - os: Windows
+            runner: windows-2025
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Run the platform-specific MCP check
+        shell: bash
+        run: |
+          if [[ "$RUNNER_OS" == macOS ]]; then
+            check=check-statusline.py
+            python_command=python3
+          else
+            check=check-windows-limitations.py
+            python_command=python
+          fi
+          "$python_command" scripts/portability/run-ci-step.py "$python_command" "scripts/portability/$check" examples/statusline

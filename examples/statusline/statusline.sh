@@ -1,6 +1,6 @@
 #!/bin/sh
 # Snapshot JSON arrives on stdin. Keep it open while loading this file's Python.
-exec /usr/bin/python3 /dev/fd/3 3<<'PYTHON'
+exec "${CODEX_STATUSLINE_PYTHON:-/usr/bin/python3}" /dev/fd/3 3<<'PYTHON'
 from datetime import datetime, timedelta, timezone
 import json
 import locale

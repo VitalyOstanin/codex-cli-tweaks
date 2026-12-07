@@ -53,12 +53,12 @@ The Spotlight capture runs the Codex TUI and formatter in an isolated terminal w
 ## Platform support
 
 The published build recipe and runtime checks cover Linux x86-64. The
-formatter uses `/bin/sh`, `/dev/fd/3`, and Python at
-`/usr/bin/python3`. Git is needed for repository fields.
+formatter uses `/bin/sh`, `/dev/fd/3`, and Python. Git is needed for
+repository fields. The shell script defaults to `/usr/bin/python3` and
+accepts an interpreter path in `CODEX_STATUSLINE_PYTHON`.
 
-On macOS, check that the interpreter exists at that path or update the
-formatter to use an installed Python 3. Native macOS runtime checks are
-pending.
+On macOS, the provider passes its own Python interpreter to the formatter.
+This avoids starting Apple's system Python launcher on each refresh.
 
 On native Windows, use the built-in Codex status line. This example starts a
 POSIX shell, and its optional saved-reset query waits on a subprocess pipe
