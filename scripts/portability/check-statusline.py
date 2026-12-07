@@ -29,19 +29,21 @@ def main():
             },
             "config": {"statusline_items": ["thread-name", "current-dir", "git-branch", "task-progress"]},
         }
-        requests = [request("initialize"), request(
+        read_request = request(
             "resources/read", uri="ui://personal-statusline/footer",
             _meta={"com.openai/codex-statusline-state": state},
-        )]
+        )
+        requests = [request("initialize"), read_request, read_request, read_request]
         result = subprocess.run(
             [sys.executable, "-u", str(example / "statusline-provider.py")],
             input=("\n".join(map(json.dumps, requests)) + "\n").encode(),
             capture_output=True, check=True, timeout=10,
         )
-        hello, read = (json.loads(line) for line in result.stdout.splitlines())
+        hello, *reads = (json.loads(line) for line in result.stdout.splitlines())
+        assert len(reads) == 3, result
         assert hello["result"]["serverInfo"]["name"] == "personal-statusline", hello
-        tree = json.loads(read["result"]["contents"][0]["text"])
-        if tree is None:
+        trees = [json.loads(read["result"]["contents"][0]["text"]) for read in reads]
+        if trees[-1] is None:
             renderer = subprocess.run(
                 ["/bin/sh", str(example / "statusline.sh")], input=json.dumps(state).encode(),
                 capture_output=True, timeout=5,
@@ -49,7 +51,8 @@ def main():
             raise RuntimeError(f"{result.stderr.decode(errors='replace').strip()}; "
                                f"direct formatter exit={renderer.returncode}: "
                                f"{renderer.stderr.decode(errors='replace').strip()}")
-        rendered = json.dumps(tree, ensure_ascii=False)
+        print(f"MCP rendered {sum(tree is not None for tree in trees)}/{len(trees)} refreshes")
+        rendered = json.dumps(trees[-1], ensure_ascii=False)
         for token in ("Release checklist", "demo project café", "portability",
                       "Tasks 1/3", "toggle_tasks", "https://github.com/example/demo"):
             assert token in rendered, (token, rendered)

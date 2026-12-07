@@ -67,14 +67,9 @@ jobs:
       - name: Apply the patch series
         shell: bash
         run: |
-          export PYTHON_COMMAND=python3
-          if [[ "$RUNNER_OS" == Windows ]]; then export PYTHON_COMMAND=python; fi
-          "$PYTHON_COMMAND" scripts/portability/run-ci-step.py bash -euo pipefail -c '
-            while IFS= read -r patch; do
-              printf "Applying %s\n" "$patch"
-              git -C source apply --whitespace=error "../patches/$patch"
-            done < patches/series
-          '
+          python_command=python3
+          if [[ "$RUNNER_OS" == Windows ]]; then python_command=python; fi
+          "$python_command" scripts/portability/run-ci-step.py "$python_command" scripts/portability/apply-series.py source
       - name: Run native TUI and history tests
         shell: bash
         run: |
