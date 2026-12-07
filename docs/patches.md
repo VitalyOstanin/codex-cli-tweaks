@@ -15,6 +15,8 @@
 - [11 Ctrl+Click on status-line links](#11-ctrlclick-on-status-line-links)
 - [12 Task panel](#12-task-panel)
 - [13 Empty task feedback](#13-empty-task-feedback)
+- [14 Align task numbers](#14-align-task-numbers)
+- [15 Guide wrapped task details](#15-guide-wrapped-task-details)
 - [Translating task progress labels](#translating-task-progress-labels)
 
 Apply the patches in the order listed in [the patch series](../patches/series). Screenshots show the combined build. Each acceptance check explains how to exercise the corresponding behavior.
@@ -122,6 +124,22 @@ When the plan is empty, the status line displays No tasks. Alt+T briefly highlig
 **Acceptance check** — Start without a plan, press Alt+T, and check that the highlight disappears after about one second. Repeat after clearing a populated plan.
 
 [Screenshot](screenshots.md#13-empty-task-feedback)
+
+## 14 Align task numbers
+
+The task panel right-aligns one-, two-, and three-digit task numbers, so the periods and the task titles line up. Task titles remain readable when they wrap in a narrow terminal.
+
+**Acceptance check** — Open a plan with tasks numbered 8, 17, and 123 at 52 and 134 columns. Verify that the periods and title starts share their respective columns.
+
+[Screenshot](screenshots.md#14-align-task-numbers)
+
+## 15 Guide wrapped task details
+
+A vertical guide groups elapsed time, progress estimates, current work, and the next step under the active task. The guide stays visible on wrapped detail rows and ends before the next task title.
+
+**Acceptance check** — Open a plan with a long progress update at 52 and 134 columns. Verify that the guide follows every visible detail row, including wrapped rows, and stops before the next task. Scroll through a wrapped detail to confirm it stays aligned.
+
+[Screenshot](screenshots.md#15-guide-wrapped-task-details)
 
 ## Translating task progress labels
 

@@ -1,6 +1,6 @@
 # Screenshot gallery
 
-The screenshots show all 13 patches in the combined Codex build. The sessions, paths, plan data, and status-line values are synthetic. The spotlight keeps the relevant regions at their original brightness and dims the surrounding terminal. Each caption describes what to look for. The [patch guide](patches.md) gives the steps to verify each feature.
+The screenshots show all 15 patches in the combined Codex build. The sessions, paths, plan data, and status-line values are synthetic. The spotlight keeps the relevant regions at their original brightness and dims the surrounding terminal. Each caption describes what to look for. The [patch guide](patches.md) gives the steps to verify each feature.
 
 ## Contents
 
@@ -17,6 +17,8 @@ The screenshots show all 13 patches in the combined Codex build. The sessions, p
 11. [Ctrl+Click on status-line links](#11-ctrlclick-on-status-line-links)
 12. [Task panel](#12-task-panel)
 13. [Empty task feedback](#13-empty-task-feedback)
+14. [Align task numbers](#14-align-task-numbers)
+15. [Guide wrapped task details](#15-guide-wrapped-task-details)
 
 ## 01 Wrapped local links
 
@@ -137,3 +139,15 @@ The screenshot shows the panel expanded during a turn. The footer counter remain
 When a session has an empty plan, the footer shows `No tasks` in place of the counter. Alt+T gives the label a one-second highlight to acknowledge the keypress. The screenshot captures the label during that highlight. The timing check confirms that it returns to its regular appearance.
 
 ![The footer highlights No tasks after Alt+T](screenshots/13-empty-tasks-feedback.png)
+
+## 14 Align task numbers
+
+Numbers with one, two, or three digits share the same right edge. The first task title wraps in this 52-column terminal.
+
+![Tasks numbered 8, 17, and 123 are right-aligned in the panel](screenshots/14-task-number-alignment.png)
+
+## 15 Guide wrapped task details
+
+The guide runs through every detail row under the active task, including wrapped lines in a 52-column terminal. It stops before the next task title.
+
+![The vertical guide connects wrapped progress details under the active task](screenshots/15-task-detail-guide-narrow.png)

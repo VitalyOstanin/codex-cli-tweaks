@@ -1,0 +1,56 @@
+diff --git a/codex-rs/tui/src/bottom_pane/chat_composer/composer_layout.rs b/codex-rs/tui/src/bottom_pane/chat_composer/composer_layout.rs
+index 0d5401b..d036b56 100644
+--- a/codex-rs/tui/src/bottom_pane/chat_composer/composer_layout.rs
++++ b/codex-rs/tui/src/bottom_pane/chat_composer/composer_layout.rs
+@@ -192,7 +192,7 @@ fn task_lines(
+         };
+         lines.push(Line::from(vec![
+             Span::styled(format!("{marker} "), style),
+-            Span::raw(task.step.clone()),
++            Span::raw(format_task_number(&task.step)),
+         ]));
+         if task.status == codex_protocol::plan_tool::StepStatus::InProgress
+             && let Some(progress) = &task.progress
+@@ -203,6 +203,17 @@ fn task_lines(
+     lines
+ }
+ 
++fn format_task_number(step: &str) -> String {
++    if let Some((number, description)) = step.trim_start_matches(' ').split_once(". ")
++        && !number.is_empty()
++        && number.bytes().all(|byte| byte.is_ascii_digit())
++    {
++        format!("{number:>3}. {description}")
++    } else {
++        step.to_owned()
++    }
++}
++
+ impl ChatComposer {
+     pub(super) fn layout_with_options(
+         &self,
+@@ -459,3 +470,24 @@ impl ChatComposer {
+         }
+     }
+ }
++
++#[cfg(test)]
++mod tests {
++    use super::format_task_number;
++
++    #[test]
++    fn aligns_task_numbers_in_a_three_column_field() {
++        assert_eq!(format_task_number("8. Read"), "  8. Read");
++        assert_eq!(format_task_number("17. Review"), " 17. Review");
++        assert_eq!(format_task_number("123. Publish"), "123. Publish");
++        assert_eq!(format_task_number("  8. Read"), "  8. Read");
++        assert_eq!(format_task_number("1234. Verify"), "1234. Verify");
++    }
++
++    #[test]
++    fn preserves_labels_without_a_task_number() {
++        assert_eq!(format_task_number("Review"), "Review");
++        assert_eq!(format_task_number("Section 8. Review"), "Section 8. Review");
++        assert_eq!(format_task_number("8.5 days"), "8.5 days");
++    }
++}

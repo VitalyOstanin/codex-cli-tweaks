@@ -1,0 +1,282 @@
+diff --git a/codex-rs/tui/src/bottom_pane/chat_composer/composer_layout.rs b/codex-rs/tui/src/bottom_pane/chat_composer/composer_layout.rs
+index d036b56..c6ca56b 100644
+--- a/codex-rs/tui/src/bottom_pane/chat_composer/composer_layout.rs
++++ b/codex-rs/tui/src/bottom_pane/chat_composer/composer_layout.rs
+@@ -162,21 +162,90 @@ pub(super) fn render_tasks_panel(
+     if body.is_empty() {
+         return 0;
+     }
+-    let paragraph = Paragraph::new(task_lines(tasks, now)).wrap(Wrap { trim: false });
+-    let content_rows = paragraph.line_count(body.width);
++    let lines = task_lines(tasks, now);
++    let content_rows = lines
++        .iter()
++        .map(|task_line| task_line.row_count(body.width))
++        .sum::<usize>();
+     let max_scroll = content_rows
+         .saturating_sub(usize::from(body.height))
+         .min(usize::from(u16::MAX)) as u16;
+-    paragraph
+-        .scroll((scroll_offset.min(max_scroll), 0))
+-        .render(body, buf);
++    render_task_lines(&lines, body, scroll_offset.min(max_scroll), buf);
+     max_scroll
+ }
+ 
++struct TaskPanelLine {
++    line: Line<'static>,
++    guide_column: Option<u16>,
++}
++
++impl TaskPanelLine {
++    fn row_count(&self, width: u16) -> usize {
++        let content_indent = self
++            .guide_column
++            .map_or(0, |column| column.saturating_add(2));
++        let content_width = width.saturating_sub(content_indent);
++        Paragraph::new(self.line.clone())
++            .wrap(Wrap { trim: false })
++            .line_count(content_width)
++    }
++}
++
++fn render_task_lines(lines: &[TaskPanelLine], area: Rect, scroll_offset: u16, buf: &mut Buffer) {
++    let mut skipped_rows = usize::from(scroll_offset);
++    let mut rendered_rows = 0u16;
++    for task_line in lines {
++        let rows = task_line.row_count(area.width);
++        if skipped_rows >= rows {
++            skipped_rows -= rows;
++            continue;
++        }
++        let visible_rows = rows
++            .saturating_sub(skipped_rows)
++            .min(usize::from(area.height.saturating_sub(rendered_rows)));
++        if visible_rows == 0 {
++            break;
++        }
++        let line_area = Rect {
++            x: area.x.saturating_add(
++                task_line
++                    .guide_column
++                    .map_or(0, |column| column.saturating_add(2)),
++            ),
++            y: area.y + rendered_rows,
++            width: area.width.saturating_sub(
++                task_line
++                    .guide_column
++                    .map_or(0, |column| column.saturating_add(2)),
++            ),
++            height: visible_rows as u16,
++        };
++        Paragraph::new(task_line.line.clone())
++            .wrap(Wrap { trim: false })
++            .scroll((skipped_rows as u16, 0))
++            .render(line_area, buf);
++        if let Some(guide_column) = task_line.guide_column {
++            for row in 0..visible_rows as u16 {
++                let column = area.x.saturating_add(guide_column);
++                if column < area.right() {
++                    buf[(column, area.y + rendered_rows + row)].set_char('│');
++                    buf[(column, area.y + rendered_rows + row)]
++                        .set_style(Style::default().fg(Color::Gray));
++                }
++            }
++        }
++        rendered_rows += visible_rows as u16;
++        skipped_rows = 0;
++        if rendered_rows >= area.height {
++            break;
++        }
++    }
++}
++
+ fn task_lines(
+     tasks: &codex_protocol::plan_tool::UpdatePlanArgs,
+     now: chrono::DateTime<chrono::Local>,
+-) -> Vec<Line<'static>> {
++) -> Vec<TaskPanelLine> {
+     let mut lines = Vec::new();
+     for task in &tasks.plan {
+         let (marker, style) = match &task.status {
+@@ -190,19 +259,51 @@ fn task_lines(
+                 ("○", Style::default().add_modifier(Modifier::DIM))
+             }
+         };
+-        lines.push(Line::from(vec![
+-            Span::styled(format!("{marker} "), style),
+-            Span::raw(format_task_number(&task.step)),
+-        ]));
++        let formatted_step = format_task_number(&task.step);
++        lines.push(TaskPanelLine {
++            line: Line::from(vec![
++                Span::styled(format!("{marker} "), style),
++                Span::raw(formatted_step),
++            ]),
++            guide_column: None,
++        });
+         if task.status == codex_protocol::plan_tool::StepStatus::InProgress
+             && let Some(progress) = &task.progress
+         {
+-            lines.extend(super::tasks_progress::progress_lines(progress, now));
++            lines.extend(
++                super::tasks_progress::progress_lines(progress, now)
++                    .into_iter()
++                    .map(|line| TaskPanelLine {
++                        line: without_progress_indent(line),
++                        guide_column: Some(task_details_column(&task.step)),
++                    }),
++            );
+         }
+     }
+     lines
+ }
+ 
++fn task_details_column(step: &str) -> u16 {
++    let number_width = step
++        .trim_start_matches(' ')
++        .split_once(". ")
++        .filter(|(number, _)| {
++            !number.is_empty() && number.bytes().all(|byte| byte.is_ascii_digit())
++        })
++        .map_or(0, |(number, _)| number.len().max(3) as u16 + 2);
++    2 + number_width
++}
++
++fn without_progress_indent(mut line: Line<'static>) -> Line<'static> {
++    if let Some(first) = line.spans.first_mut() {
++        let content = first.content.as_ref();
++        if content.starts_with("  ") {
++            first.content = content[2..].to_owned().into();
++        }
++    }
++    line
++}
++
+ fn format_task_number(step: &str) -> String {
+     if let Some((number, description)) = step.trim_start_matches(' ').split_once(". ")
+         && !number.is_empty()
+@@ -406,9 +507,10 @@ impl ChatComposer {
+             options.tasks.map_or(0, |tasks| {
+                 let content_width = width.saturating_sub(4).max(1);
+                 let now = options.tasks_now.unwrap_or_else(chrono::Local::now);
+-                let rows = Paragraph::new(task_lines(tasks, now))
+-                    .wrap(Wrap { trim: false })
+-                    .line_count(content_width);
++                let rows = task_lines(tasks, now)
++                    .iter()
++                    .map(|line| line.row_count(content_width))
++                    .sum::<usize>();
+                 rows.saturating_add(3).min(usize::from(u16::MAX)) as u16
+             })
+         } else {
+@@ -473,7 +575,34 @@ impl ChatComposer {
+ 
+ #[cfg(test)]
+ mod tests {
++    use super::TaskPanelLine;
+     use super::format_task_number;
++    use super::render_task_lines;
++    use super::task_details_column;
++    use ratatui::buffer::Buffer;
++    use ratatui::layout::Rect;
++    use ratatui::style::Style;
++    use ratatui::text::Line;
++    use ratatui::text::Span;
++
++    fn rendered_lines(guided: bool, text: &str, width: u16, height: u16) -> Vec<String> {
++        let area = Rect::new(0, 0, width, height);
++        let mut buffer = Buffer::empty(area);
++        let lines = [TaskPanelLine {
++            line: Line::from(text.to_owned()),
++            guide_column: guided.then_some(0),
++        }];
++        render_task_lines(&lines, area, 0, &mut buffer);
++        (0..height)
++            .map(|row| {
++                (0..width)
++                    .map(|column| buffer[(column, row)].symbol())
++                    .collect::<String>()
++                    .trim_end()
++                    .to_owned()
++            })
++            .collect()
++    }
+ 
+     #[test]
+     fn aligns_task_numbers_in_a_three_column_field() {
+@@ -490,4 +619,74 @@ mod tests {
+         assert_eq!(format_task_number("Section 8. Review"), "Section 8. Review");
+         assert_eq!(format_task_number("8.5 days"), "8.5 days");
+     }
++
++    #[test]
++    fn task_details_guide_aligns_with_the_title_after_the_number() {
++        assert_eq!(task_details_column("Read"), 2);
++        assert_eq!(task_details_column("8. Read"), 7);
++        assert_eq!(task_details_column("123. Publish"), 7);
++        assert_eq!(task_details_column("1234. Verify"), 8);
++    }
++
++    #[test]
++    fn progress_guide_follows_wrapped_rows_and_stops_before_next_task() {
++        let rendered = rendered_lines(
++            true,
++            "Now: Inspect the long test fixture output and confirm the wrapped status.",
++            28,
++            6,
++        );
++        assert!(rendered[0].starts_with('│'));
++        assert!(rendered[1].starts_with('│'));
++        assert!(rendered[2].starts_with('│'));
++
++        let area = Rect::new(0, 0, 28, 8);
++        let mut buffer = Buffer::empty(area);
++        let lines = [
++            TaskPanelLine {
++                line: Line::from("Now: Long details wrap over several rows."),
++                guide_column: Some(0),
++            },
++            TaskPanelLine {
++                line: Line::from(vec![
++                    Span::styled("○ ", Style::default()),
++                    Span::raw(" 27. Next task"),
++                ]),
++                guide_column: None,
++            },
++        ];
++        render_task_lines(&lines, area, 0, &mut buffer);
++        let rendered: Vec<String> = (0..area.height)
++            .map(|row| {
++                (0..area.width)
++                    .map(|column| buffer[(column, row)].symbol())
++                    .collect::<String>()
++                    .trim_end()
++                    .to_owned()
++            })
++            .collect();
++        let next_task_row = rendered
++            .iter()
++            .position(|line| line.contains("27."))
++            .unwrap();
++        assert!(
++            rendered[..next_task_row]
++                .iter()
++                .all(|line| line.starts_with('│'))
++        );
++        assert!(!rendered[next_task_row].starts_with('│'));
++    }
++
++    #[test]
++    fn progress_guide_respects_scroll_offset() {
++        let area = Rect::new(0, 0, 16, 2);
++        let mut buffer = Buffer::empty(area);
++        let lines = [TaskPanelLine {
++            line: Line::from("Now: A long status that wraps."),
++            guide_column: Some(0),
++        }];
++        render_task_lines(&lines, area, 1, &mut buffer);
++        assert_eq!(buffer[(0, 0)].symbol(), "│");
++        assert_eq!(buffer[(0, 1)].symbol(), "│");
++    }
+ }
