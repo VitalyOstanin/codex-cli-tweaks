@@ -20,6 +20,7 @@
 - [16 Highlight the task counter on hover](#16-highlight-the-task-counter-on-hover)
 - [17 Restore plans after compaction](#17-restore-plans-after-compaction)
 - [18 Compact and continue](#18-compact-and-continue)
+- [19 Refresh the saved reset indicator after redemption](#19-refresh-the-saved-reset-indicator-after-redemption)
 - [Translating task progress labels](#translating-task-progress-labels)
 
 Apply the patches in the order listed in [the patch series](../patches/series). Screenshots show the combined build. Each acceptance check explains how to exercise the corresponding behavior.
@@ -206,6 +207,24 @@ through the TUI and the external queue. Repeat with failed preparation and
 failed compaction to confirm that each failure stops the sequence.
 
 [See the immediate confirmation and completed cycle in the screenshot gallery.](screenshots.md#18-compact-and-continue)
+
+## 19 Refresh the saved reset indicator after redemption
+
+When the app server confirms a reset redeemed through `/usage`, it
+atomically changes a local signal in the Codex home. Each personal
+status-line provider using that Codex home detects the change on its next
+footer render and makes its own read-only quota request. The signal
+contains no account or credit details. A previous allowance is hidden
+while the provider refreshes it. The five-minute fallback continues to
+cover redemptions made outside this patched CLI.
+
+**Acceptance check** — Open two clients using the same Codex home against
+an isolated account fixture with one saved reset. Redeem it through
+`/usage` in one client. Both footers should hide the saved-reset label
+without a new model turn or a client restart. A failed redemption should
+leave the signal unchanged.
+
+[Provider setup and regression tests](statusline.md) and [before-and-after screenshots](screenshots.md#19-refresh-after-a-saved-reset).
 
 ## Translating task progress labels
 

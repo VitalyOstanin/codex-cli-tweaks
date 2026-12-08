@@ -11,3 +11,4 @@ status_line = [
 [mcp_servers.personal_statusline]
 command = "python3"
 args = ["-u", "/absolute/path/to/statusline-provider.py"]
+env_vars = ["CODEX_HOME"]

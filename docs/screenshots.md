@@ -1,6 +1,6 @@
 # Screenshot gallery
 
-The screenshots show all 18 patches in the combined Codex build. The sessions, paths, plan data, and status-line values are synthetic. The spotlight keeps the relevant regions at their original brightness and dims the surrounding terminal. Each caption describes what to look for. The [patch guide](patches.md) gives the steps to verify each feature.
+The screenshots show all 19 patches in the combined Codex build. The sessions, paths, plan data, and status-line values are synthetic. The spotlight keeps the relevant regions at their original brightness and dims the surrounding terminal. Each caption describes what to look for. The [patch guide](patches.md) gives the steps to verify each feature.
 
 ## Contents
 
@@ -22,6 +22,8 @@ The screenshots show all 18 patches in the combined Codex build. The sessions, p
 16. [Highlight the task counter on hover](#16-highlight-the-task-counter-on-hover)
 17. [Restore plans after compaction](#17-restore-plans-after-compaction)
 18. [Compact and continue](#18-compact-and-continue)
+19. [Refresh after a saved reset](#19-refresh-after-a-saved-reset)
+- [Active Git project](#active-git-project)
 
 ## 01 Wrapped local links
 
@@ -184,3 +186,19 @@ The full transcript (`Ctrl+T`) shows the original response, the completed
 compaction, and the first response after work resumes.
 
 ![The sample session shows the original response, completed compaction, and resumed response](screenshots/18-compact-and-continue.png)
+
+## 19 Refresh after a saved reset
+
+Both images show the same open TUI. A second CLI window redeems the saved
+reset through `/usage`. This window refreshes its saved-reset count and
+hides the spent allowance while keeping the weekly usage visible.
+
+![The independent session shows the available saved reset](screenshots/19-reset-before.png)
+
+![The same open session omits the saved reset after redemption in the other window](screenshots/19-reset-after.png)
+
+## Active Git project
+
+The session started in a release workspace and checked two separate repositories. After the check in Beta, the project link, branch, and working-tree status all describe Beta. Work back in the release workspace returns the footer to that directory.
+
+![The live Codex TUI highlights the completed Beta check and the project's matching footer fields](screenshots/active-git-project.png)

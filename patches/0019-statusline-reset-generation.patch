@@ -1,0 +1,77 @@
+--- a/codex-rs/app-server/src/request_processors/account_processor/rate_limit_resets.rs
++++ b/codex-rs/app-server/src/request_processors/account_processor/rate_limit_resets.rs
+@@ -78,6 +78,11 @@
+         .await
+         .map_err(|_| internal_error("rate limit reset consume timed out"))?
+         .map_err(|err| internal_error(format!("failed to consume rate limit reset: {err}")))?;
++        if should_publish_statusline_reset_generation(response.code) {
++            if let Err(error) = publish_statusline_reset_generation(&self.config.codex_home) {
++                tracing::warn!(%error, "failed to publish status-line reset refresh signal");
++            }
++        }
+         let outcome = match response.code {
+             BackendConsumeRateLimitResetCreditCode::Reset => {
+                 ConsumeAccountRateLimitResetCreditOutcome::Reset
+@@ -115,6 +120,62 @@
+     }
+ }
+ 
++fn publish_statusline_reset_generation(codex_home: &Path) -> std::io::Result<()> {
++    let generation_path = codex_home.join("statusline-reset-generation");
++    codex_core::path_utils::write_atomically(&generation_path, &uuid::Uuid::now_v7().to_string())
++}
++
++fn should_publish_statusline_reset_generation(
++    code: BackendConsumeRateLimitResetCreditCode,
++) -> bool {
++    matches!(
++        code,
++        BackendConsumeRateLimitResetCreditCode::Reset
++            | BackendConsumeRateLimitResetCreditCode::AlreadyRedeemed
++    )
++}
++
++#[cfg(test)]
++mod statusline_reset_generation_tests {
++    use super::publish_statusline_reset_generation;
++    use super::should_publish_statusline_reset_generation;
++    use codex_backend_client::ConsumeRateLimitResetCreditCode as BackendConsumeRateLimitResetCreditCode;
++    use std::fs;
++    use tempfile::tempdir;
++    use uuid::Uuid;
++
++    #[test]
++    fn publishes_a_new_generation_atomically() {
++        let codex_home = tempdir().expect("create Codex home");
++
++        publish_statusline_reset_generation(codex_home.path()).expect("publish first generation");
++        let path = codex_home.path().join("statusline-reset-generation");
++        let first = fs::read_to_string(&path).expect("read first generation");
++        assert!(Uuid::parse_str(&first).is_ok());
++
++        publish_statusline_reset_generation(codex_home.path()).expect("publish next generation");
++        let second = fs::read_to_string(&path).expect("read next generation");
++        assert!(Uuid::parse_str(&second).is_ok());
++        assert_ne!(first, second);
++    }
++
++    #[test]
++    fn publishes_only_after_a_reset_was_applied() {
++        assert!(should_publish_statusline_reset_generation(
++            BackendConsumeRateLimitResetCreditCode::Reset
++        ));
++        assert!(should_publish_statusline_reset_generation(
++            BackendConsumeRateLimitResetCreditCode::AlreadyRedeemed
++        ));
++        assert!(!should_publish_statusline_reset_generation(
++            BackendConsumeRateLimitResetCreditCode::NothingToReset
++        ));
++        assert!(!should_publish_statusline_reset_generation(
++            BackendConsumeRateLimitResetCreditCode::NoCredit
++        ));
++    }
++}
++
+ fn rate_limit_reset_credits_from_backend(
+     details: BackendRateLimitResetCreditsDetails,
+ ) -> Result<RateLimitResetCreditsSummary, String> {

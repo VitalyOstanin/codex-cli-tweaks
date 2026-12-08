@@ -15,6 +15,7 @@ SCRIPT = Path(__file__).resolve().with_name("statusline.sh")
 SCRIPT_TIMEOUT = 0.65
 RESET_REFRESH_SECONDS = 300
 RESET_READ_TIMEOUT = 8
+RESET_GENERATION_FILE = "statusline-reset-generation"
 URI = "ui://personal-statusline/footer"
 STATE_KEY = "com.openai/codex-statusline-state"
 TOOL = {
@@ -66,28 +67,45 @@ class Provider:
         self.thread_id = None
         self.last_tree = None
         self.script_failed = False
-        self.reset_summary = None
+        codex_home = Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex").expanduser()
+        self.reset_generation_file = codex_home / RESET_GENERATION_FILE
+        self.reset_generation = None
+        self.reset_sample = (None, None, 0)
         self.reset_refresh = None
-        self.reset_refresh_after = 0
 
-    def refresh_reset_summary(self):
+    def refresh_reset_summary(self, generation):
         try:
-            self.reset_summary = read_reset_credits()
+            summary = read_reset_credits()
         except (OSError, ValueError):
-            self.reset_summary = None
-        self.reset_refresh_after = time.monotonic() + RESET_REFRESH_SECONDS
+            summary = None
+        self.reset_sample = (generation, summary, time.monotonic() + RESET_REFRESH_SECONDS)
+
+    def fallback_reset_summary(self):
+        try:
+            generation = self.reset_generation_file.read_text(encoding="ascii").strip()
+        except (OSError, UnicodeError):
+            generation = ""
+        if generation and generation != self.reset_generation:
+            self.reset_generation = generation
+            self.last_tree = None
+
+        sample_generation, summary, refresh_after = self.reset_sample
+        invalidated = sample_generation != self.reset_generation
+        if (invalidated or time.monotonic() >= refresh_after) and (
+            self.reset_refresh is None or not self.reset_refresh.is_alive()
+        ):
+            self.reset_refresh = Thread(
+                target=self.refresh_reset_summary, args=(self.reset_generation,), daemon=True,
+            )
+            self.reset_refresh.start()
+        return None if invalidated else summary
 
     def render(self, state):
         account = state.get("account", {})
         items = state.get("config", {}).get("statusline_items", ("weekly-limit",))
         if ("weekly-limit" in items and "reset_credit_summary" not in account
                 and any(snapshot.get("limit_id") == "codex" for snapshot in account.get("rate_limits", []))):
-            if (self.reset_refresh is None or not self.reset_refresh.is_alive()) and (
-                time.monotonic() >= self.reset_refresh_after
-            ):
-                self.reset_refresh = Thread(target=self.refresh_reset_summary, daemon=True)
-                self.reset_refresh.start()
-            state = {**state, "account": {**account, "reset_credit_summary": self.reset_summary}}
+            state = {**state, "account": {**account, "reset_credit_summary": self.fallback_reset_summary()}}
         thread_id = state.get("thread", {}).get("id")
         if thread_id != self.thread_id:
             self.thread_id = thread_id

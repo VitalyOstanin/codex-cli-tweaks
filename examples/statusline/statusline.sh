@@ -8,16 +8,19 @@ import math
 import os
 from pathlib import Path
 import re
+import shlex
 import subprocess
 import sys
 import time
 import unicodedata
-from urllib.parse import urlsplit
+from urllib.parse import unquote, urlsplit
+from uuid import UUID
 
 
 MOSCOW = timezone(timedelta(hours=3))
 GIT_BUDGET = 0.45
 GIT_CACHE_SECONDS = 10
+PROJECT_HISTORY_BYTES = 2 * 1024 * 1024
 DEFAULT_ITEMS = (
     "thread-name", "model-with-reasoning", "task-progress", "context-used", "weekly-limit",
     "five-hour-limit", "current-dir", "git-branch", "codex-version", "branch-changes",
@@ -152,6 +155,162 @@ def cached_git_fields(cwd):
     except OSError:
         pass
     return fields
+
+
+def project_event_paths(record, session_cwd):
+    payload = record.get("payload", {})
+    if record.get("type") != "event_msg" or payload.get("type") != "item_completed":
+        return []
+    item = payload.get("item", {})
+    if item.get("status") != "completed":
+        return []
+    if item.get("type") == "FileChange":
+        changes = item.get("changes", {})
+        return [(change.get("move_path") or path, session_cwd) for path, change in changes.items()]
+    if item.get("type") != "CommandExecution" or item.get("exit_code") != 0:
+        return []
+    cwd = local_project_path(item.get("cwd"), session_cwd)
+    if cwd is None:
+        return []
+    actions = item.get("parsed_cmd", [])
+    for action in reversed(actions):
+        if action.get("type") != "unknown":
+            continue
+        try:
+            words = shlex.split(action.get("cmd", ""))
+        except ValueError:
+            continue
+        if len(words) >= 3 and words[0] in {"git", "make"} and words[1] == "-C":
+            return [(words[2], str(cwd))]
+        if len(words) >= 4 and words[0] == "cd" and words[2] == "&&":
+            return [(words[1], str(cwd))]
+    if not actions or any(action.get("type") == "unknown" for action in actions):
+        return [(str(cwd), session_cwd)]
+    return [
+        (action.get("path") or str(cwd), str(cwd))
+        for action in actions
+        if action.get("type") in {"read", "search", "list_files"}
+    ]
+
+
+def local_project_path(value, base):
+    if not isinstance(value, str) or not value or "\x00" in value:
+        return None
+    if value.startswith("file:"):
+        uri = urlsplit(value)
+        if uri.netloc not in ("", "localhost") or uri.query or uri.fragment:
+            return None
+        value = unquote(uri.path)
+    path = Path(value)
+    if not path.is_absolute():
+        if not base:
+            return None
+        path = Path(base) / path
+    return path
+
+
+def project_git_root(path, deadline):
+    if path.name in {"AGENTS.md", "AGENTS.override.md", "CLAUDE.md", "CLAUDE.local.md"}:
+        return None
+    if ".claude" in path.parts or ".codex" in path.parts:
+        return None
+    settings = os.environ.get("CODEX_STATUSLINE_PROJECT_EXCLUDES", "")
+    if any(path == excluded or excluded in path.parents
+           for entry in settings.split(os.pathsep) if entry
+           for excluded in [Path(entry).expanduser()]):
+        return None
+    directory = path if path.is_dir() else path.parent
+    if not directory.is_dir():
+        return None
+    budget = deadline - time.monotonic()
+    if budget <= 0:
+        return None
+    try:
+        result = subprocess.run(
+            ("git", "--no-optional-locks", "-C", str(directory), "rev-parse", "--show-toplevel"),
+            stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=budget, check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return result.stdout.strip() if result.returncode == 0 else None
+
+
+def active_project_directory(thread, cwd):
+    thread_id = thread.get("id")
+    cache_name = os.environ.get("CODEX_STATUSLINE_GIT_CACHE")
+    if not thread_id or not cache_name or os.environ.get("CODEX_STATUSLINE_ACTIVE_PROJECT") == "0":
+        return cwd
+    try:
+        thread_uuid = UUID(thread_id)
+        cache = Path(cache_name).with_suffix(".project.json")
+        try:
+            cached = json.loads(cache.read_text())
+        except (OSError, ValueError):
+            cached = {}
+        if cached.get("thread") != thread_id:
+            cached = {}
+        history = cached.get("history")
+        if not history or not Path(history).is_file():
+            home = Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex").expanduser()
+            sessions = home / "sessions"
+            pattern = f"rollout-*-{thread_uuid}.jsonl"
+            match = None
+            if thread_uuid.version == 7:
+                timestamp = datetime.fromtimestamp((thread_uuid.int >> 80) / 1000, timezone.utc)
+                for days in (0, -1, 1):
+                    day = timestamp + timedelta(days=days)
+                    match = next((sessions / day.strftime("%Y/%m/%d")).glob(pattern), None)
+                    if match is not None:
+                        break
+            if match is None:
+                match = next(sessions.glob(f"*/*/*/{pattern}"), None)
+            if match is None:
+                return cwd
+            history = str(match)
+            cached = {}
+        root = cached.get("project")
+        with Path(history).open("rb") as stream:
+            info = os.fstat(stream.fileno())
+            version = [info.st_ino, info.st_size, info.st_mtime_ns]
+            if cached.get("version") == version:
+                return root if root and (Path(root) / ".git").exists() else cwd
+            previous = cached.get("version", [None, 0, None])
+            if previous[0] == info.st_ino and previous[1] < info.st_size:
+                complete_offset = cached.get("offset", 0)
+            else:
+                complete_offset = 0
+                root = None
+            start = max(complete_offset, info.st_size - PROJECT_HISTORY_BYTES)
+            stream.seek(start)
+            contents = stream.read(PROJECT_HISTORY_BYTES)
+        lines = contents.split(b"\n")
+        deadline = time.monotonic() + 0.10
+        seen = set()
+        for line in reversed(lines[int(start > complete_offset):-1]):
+            if time.monotonic() >= deadline:
+                break
+            try:
+                paths = project_event_paths(json.loads(line), cwd)
+            except (ValueError, AttributeError, TypeError):
+                continue
+            for value, base in reversed(paths):
+                path = local_project_path(value, base)
+                if path is None or path in seen:
+                    continue
+                seen.add(path)
+                if candidate := project_git_root(path, deadline):
+                    root = candidate
+                    break
+            else:
+                continue
+            break
+        cache.write_text(json.dumps({
+            "thread": thread_id, "history": history, "version": version, "project": root,
+            "offset": start + len(contents) - len(lines[-1]) if len(lines) > 1 else complete_offset,
+        }))
+        return root if root and (Path(root) / ".git").exists() else cwd
+    except (OSError, ValueError, OverflowError, TypeError, subprocess.TimeoutExpired):
+        return cwd
 
 
 def text(value, color):
@@ -530,6 +689,8 @@ def render(state, *, now=None):
         else:
             context = text(f"Ctx {context_value}", color)
     show_git = {"current-dir", "git-branch", "branch-changes"}.intersection(items)
+    if show_git:
+        cwd = active_project_directory(thread, cwd)
     branch, changes, url = cached_git_fields(cwd) if show_git else (None, None, None)
     tasks = tasks_part(thread.get("task_progress", {}))
     if compact and tasks:

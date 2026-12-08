@@ -5,6 +5,7 @@
 - [Spotlight](#spotlight)
 - [Field reference](#field-reference)
 - [Components and data flow](#components-and-data-flow)
+- [Active Git project](#active-git-project)
 - [Configuration and refresh](#configuration-and-refresh)
 - [Platform support](#platform-support)
 
@@ -28,8 +29,8 @@ The session and goal appear first. A long goal can use the space after the sessi
 | 8 | Weekly reset | The weekday, date, and time in UTC+3. The provider uses the process locale for the weekday and falls back to English. |
 | 9 | Saved resets | Shows a positive available count and its expiry in UTC+3 when known. A single available reset uses `Limit reset expires …`. Zero and unknown counts are hidden. |
 | 10 | `5h:` | The share of the five-hour quota used, when the account reports this window. Parentheses show elapsed percentage, time remaining, and reset time. |
-| 11 | Project | The session working directory's name. Ctrl+Click opens a recognized GitHub, GitLab, or Gitea repository web URL. SSH remotes on recognized hosts can also produce web links. |
-| 12 | Git branch | The branch checked out in the session working directory. |
+| 11 | Project | The active Git project's name, with the session working directory as a fallback. Ctrl+Click opens a recognized GitHub, GitLab, or Gitea repository web URL. SSH remotes on recognized hosts can also produce web links. |
+| 12 | Git branch | The branch checked out in the selected project. |
 | 13 | Git status | `↑` and `↓` count commits ahead of and behind the configured upstream using local refs. `clean` and `dirty` describe the working tree, including staged and untracked changes. `no upstream` means the branch has no tracking branch. `upstream ?` means Git did not report divergence. |
 | 14 | Tasks | Completed plan items over total items, or `No tasks` when the plan is empty. The indicator can toggle the task panel. |
 | 15 | Model and reasoning | The model, its reasoning effort, and its service tier when present. GPT-6.2-Sol is green and Astra is red. |
@@ -39,13 +40,23 @@ The session and goal appear first. A long goal can use the space after the sessi
 
 - [`statusline-provider.py`](../examples/statusline/statusline-provider.py) is a local MCP server over standard input and output. Codex calls its status-line resource with a snapshot of the visible session, goal, width, model, context, quotas, and plan counts. The server starts the neighboring shell script for every resource read, passes the snapshot as JSON on standard input, and returns the display tree from the script's standard output. The renderer gets up to 650 ms. If it fails, the server can reuse the last valid tree for the same session.
 - [`statusline.sh`](../examples/statusline/statusline.sh) formats that snapshot. It uses Python 3 and local Git commands for branch, repository URL, upstream divergence, and working-tree status. Git results can be cached for up to 10 seconds. Codex renders the returned colors and handles links and task-panel actions.
-- [`config.toml`](../examples/statusline/config.toml) registers the server and selects the footer fields. The main TUI sends its snapshot to the provider over local stdio. When the weekly field is enabled and a Codex quota snapshot lacks a saved-reset summary, the provider also runs `codex app-server` from its `PATH` and makes the read-only `account/rateLimits/read` request. That process uses its inherited Codex profile and network settings to read the account's quota information. The provider caches the summary for five minutes and gives the read up to eight seconds in the background.
+- [`config.toml`](../examples/statusline/config.toml) registers the server and selects the footer fields. The main TUI sends its snapshot to the provider over local stdio. When the weekly field is enabled and a Codex quota snapshot lacks a saved-reset summary, the provider also runs `codex app-server` from its `PATH` and makes the read-only `account/rateLimits/read` request. That process uses its inherited Codex profile and network settings to read the account's quota information. The provider gives the read up to eight seconds in the background and refreshes the summary every five minutes. A confirmed reset through the patched CLI also changes a local signal in that Codex home. Providers sharing the home refresh on the next footer request and hide the cached allowance while the query runs. The signal contains only a generation value. Each provider obtains the actual allowance through its own account request.
+
+## Active Git project
+
+When Codex works across repositories from a shared workspace, the footer's project link, branch, and Git status follow whichever repository it worked in last. A completed file change, a source read or search with a structured path, or a successful command in a repository can switch the footer. Reading agent instructions keeps the current project. Work in the session's working directory returns the footer to that directory. The working directory also provides the fallback before any project activity and when the selected checkout is unavailable.
+
+The formatter reads completed tool events from the visible thread's local session log under `CODEX_HOME` (defaults to `~/.codex`). It reads up to 2 MiB from the end on a cold lookup and checks appended records as the log grows. The formatter uses local Git to resolve the selected path. Log contents stay local. Remote workspaces with no accessible local session log use the working-directory fallback.
+
+Set `CODEX_STATUSLINE_ACTIVE_PROJECT=0` to always use the session's working directory. To ignore activity under specific directories, set `CODEX_STATUSLINE_PROJECT_EXCLUDES` to absolute paths separated by the system path separator. Forward either variable in the MCP server's `env_vars` when you use it.
+
+The [Spotlight capture](screenshots.md#active-git-project) shows a session following work from Alpha to Beta.
 
 ## Configuration and refresh
 
 1. Use the Codex build with this patch series applied. Have Python 3 available for the provider and Git available for repository fields.
 2. Keep the provider and formatter in the same directory. Merge the example TOML into your Codex config and replace the example Python-script path with the absolute path on your machine. Keep the server name `personal_statusline` to receive the goal objective from the local TUI.
-3. Ensure the provider's `PATH` resolves the intended Codex installation and that its environment selects the intended account. If the account request requires a proxy, forward the necessary variables with the MCP server's `env_vars` setting.
+3. Pass `CODEX_HOME` in the MCP server's `env_vars` when you use a custom Codex home. Ensure the provider's `PATH` resolves the intended Codex installation and that its environment selects the intended account. If the account request requires a proxy, forward the necessary variables with the MCP server's `env_vars` setting.
 4. Restart Codex to load the provider configuration. Once the server is running, edits to `statusline.sh` take effect at the next footer refresh. Changes to `statusline-provider.py` require restarting the provider, for example by restarting Codex.
 
 The Spotlight capture runs the Codex TUI and formatter in an isolated terminal with synthetic session, quota, and Git inputs. The other gallery captures illustrate the patches using the status-line configuration available when those images were made.
@@ -71,3 +82,5 @@ Kitty Unix control socket. The task panel and status-line rendering are
 independent of that bridge. File links with an editor position use the
 `code` command from `PATH`. Local click targets accept hostless file
 URLs and exclude UNC share URLs with a host.
+
+Run the saved-reset refresh regressions with `python3 examples/statusline/test_statusline_provider.py`.
