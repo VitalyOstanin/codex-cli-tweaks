@@ -52,14 +52,15 @@ Copy both scripts to one directory. Merge the example fields into the correspond
 
 ## Line breaks in Kitty
 
-With these optional [Kitty key mappings](https://sw.kovidgoyal.net/kitty/conf/), Shift+Enter splits the Codex draft at the cursor. Ctrl+Enter moves to the end of the current logical line and inserts a line break there. The mappings apply to the Kitty instance and may also affect other applications in that terminal.
+With these optional [Kitty key mappings](https://sw.kovidgoyal.net/kitty/conf/), Shift+Enter splits the Codex draft at the cursor. Ctrl+Enter moves to the end of the current logical line and inserts a line break there. Ctrl+Shift+Enter opens an empty line above the current logical line and puts the cursor there. The mappings apply to the Kitty instance and may also affect other applications in that terminal.
 
 ```conf
 map shift+enter send_text all \x1b[13;2u
 map ctrl+enter send_text all \x1b[F\x1b[13;2u
+map ctrl+shift+enter send_text all \x1b[H\x1b[13;2u\x1b[A
 ```
 
-With Kitty remote control enabled, run `kitten @ load-config` to apply the mappings. To verify them, type a draft, place the cursor between two characters, and check where each key opens a line. Both shortcuts keep the draft in the composer.
+With Kitty remote control enabled, run `kitten @ load-config` to apply the mappings. To verify them, type a draft, place the cursor between two characters, and check where each key opens a line. All three shortcuts keep the draft in the composer.
 
 ## Scheduled turns
 
