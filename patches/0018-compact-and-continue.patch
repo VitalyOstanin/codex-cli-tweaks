@@ -1,0 +1,2668 @@
+diff --git a/codex-rs/app-server-protocol/schema/json/ClientRequest.json b/codex-rs/app-server-protocol/schema/json/ClientRequest.json
+index 13febb1f25..5ce122ee59 100644
+--- a/codex-rs/app-server-protocol/schema/json/ClientRequest.json
++++ b/codex-rs/app-server-protocol/schema/json/ClientRequest.json
+@@ -7136,6 +7136,30 @@
+       "title": "Thread/compact/startRequest",
+       "type": "object"
+     },
++    {
++      "properties": {
++        "id": {
++          "$ref": "#/definitions/RequestId"
++        },
++        "method": {
++          "enum": [
++            "thread/compactAndContinue"
++          ],
++          "title": "Thread/compactAndContinueRequestMethod",
++          "type": "string"
++        },
++        "params": {
++          "$ref": "#/definitions/ThreadCompactStartParams"
++        }
++      },
++      "required": [
++        "id",
++        "method",
++        "params"
++      ],
++      "title": "Thread/compactAndContinueRequest",
++      "type": "object"
++    },
+     {
+       "properties": {
+         "id": {
+diff --git a/codex-rs/app-server-protocol/schema/json/codex_app_server_protocol.schemas.json b/codex-rs/app-server-protocol/schema/json/codex_app_server_protocol.schemas.json
+index c407136679..6c53bfcda0 100644
+--- a/codex-rs/app-server-protocol/schema/json/codex_app_server_protocol.schemas.json
++++ b/codex-rs/app-server-protocol/schema/json/codex_app_server_protocol.schemas.json
+@@ -660,6 +660,30 @@
+           "title": "Thread/compact/startRequest",
+           "type": "object"
+         },
++        {
++          "properties": {
++            "id": {
++              "$ref": "#/definitions/v2/RequestId"
++            },
++            "method": {
++              "enum": [
++                "thread/compactAndContinue"
++              ],
++              "title": "Thread/compactAndContinueRequestMethod",
++              "type": "string"
++            },
++            "params": {
++              "$ref": "#/definitions/v2/ThreadCompactStartParams"
++            }
++          },
++          "required": [
++            "id",
++            "method",
++            "params"
++          ],
++          "title": "Thread/compactAndContinueRequest",
++          "type": "object"
++        },
+         {
+           "properties": {
+             "id": {
+@@ -23611,6 +23635,11 @@
+         "title": "ThreadClosedNotification",
+         "type": "object"
+       },
++      "ThreadCompactAndContinueResponse": {
++        "$schema": "http://json-schema.org/draft-07/schema#",
++        "title": "ThreadCompactAndContinueResponse",
++        "type": "object"
++      },
+       "ThreadCompactStartParams": {
+         "$schema": "http://json-schema.org/draft-07/schema#",
+         "properties": {
+diff --git a/codex-rs/app-server-protocol/schema/json/codex_app_server_protocol.v2.schemas.json b/codex-rs/app-server-protocol/schema/json/codex_app_server_protocol.v2.schemas.json
+index f85d6e954f..652db56f8c 100644
+--- a/codex-rs/app-server-protocol/schema/json/codex_app_server_protocol.v2.schemas.json
++++ b/codex-rs/app-server-protocol/schema/json/codex_app_server_protocol.v2.schemas.json
+@@ -2700,6 +2700,30 @@
+           "title": "Thread/compact/startRequest",
+           "type": "object"
+         },
++        {
++          "properties": {
++            "id": {
++              "$ref": "#/definitions/RequestId"
++            },
++            "method": {
++              "enum": [
++                "thread/compactAndContinue"
++              ],
++              "title": "Thread/compactAndContinueRequestMethod",
++              "type": "string"
++            },
++            "params": {
++              "$ref": "#/definitions/ThreadCompactStartParams"
++            }
++          },
++          "required": [
++            "id",
++            "method",
++            "params"
++          ],
++          "title": "Thread/compactAndContinueRequest",
++          "type": "object"
++        },
+         {
+           "properties": {
+             "id": {
+@@ -21233,6 +21257,11 @@
+       "title": "ThreadClosedNotification",
+       "type": "object"
+     },
++    "ThreadCompactAndContinueResponse": {
++      "$schema": "http://json-schema.org/draft-07/schema#",
++      "title": "ThreadCompactAndContinueResponse",
++      "type": "object"
++    },
+     "ThreadCompactStartParams": {
+       "$schema": "http://json-schema.org/draft-07/schema#",
+       "properties": {
+diff --git a/codex-rs/app-server-protocol/schema/json/v2/ThreadCompactAndContinueResponse.json b/codex-rs/app-server-protocol/schema/json/v2/ThreadCompactAndContinueResponse.json
+new file mode 100644
+index 0000000000..092883c05d
+--- /dev/null
++++ b/codex-rs/app-server-protocol/schema/json/v2/ThreadCompactAndContinueResponse.json
+@@ -0,0 +1,5 @@
++{
++  "$schema": "http://json-schema.org/draft-07/schema#",
++  "title": "ThreadCompactAndContinueResponse",
++  "type": "object"
++}
+\ No newline at end of file
+diff --git a/codex-rs/app-server-protocol/schema/typescript/ClientRequest.ts b/codex-rs/app-server-protocol/schema/typescript/ClientRequest.ts
+index 7573b9afbf..3256437797 100644
+--- a/codex-rs/app-server-protocol/schema/typescript/ClientRequest.ts
++++ b/codex-rs/app-server-protocol/schema/typescript/ClientRequest.ts
+@@ -111,4 +111,4 @@ import type { WindowsSandboxSetupStartParams } from "./v2/WindowsSandboxSetupSta
+ /**
+  * Request from the client to the server.
+  */
+-export type ClientRequest ={ "method": "initialize", id: RequestId, params: InitializeParams, } | { "method": "thread/start", id: RequestId, params: ThreadStartParams, } | { "method": "thread/resume", id: RequestId, params: ThreadResumeParams, } | { "method": "thread/fork", id: RequestId, params: ThreadForkParams, } | { "method": "thread/archive", id: RequestId, params: ThreadArchiveParams, } | { "method": "thread/delete", id: RequestId, params: ThreadDeleteParams, } | { "method": "thread/unsubscribe", id: RequestId, params: ThreadUnsubscribeParams, } | { "method": "thread/name/set", id: RequestId, params: ThreadSetNameParams, } | { "method": "thread/goal/set", id: RequestId, params: ThreadGoalSetParams, } | { "method": "thread/goal/get", id: RequestId, params: ThreadGoalGetParams, } | { "method": "thread/goal/clear", id: RequestId, params: ThreadGoalClearParams, } | { "method": "thread/metadata/update", id: RequestId, params: ThreadMetadataUpdateParams, } | { "method": "thread/attachment/add", id: RequestId, params: ThreadAttachmentAddParams, } | { "method": "thread/attachment/list", id: RequestId, params: ThreadAttachmentListParams, } | { "method": "thread/attachmentOwner/list", id: RequestId, params: ThreadAttachmentOwnerListParams, } | { "method": "thread/attachment/remove", id: RequestId, params: ThreadAttachmentRemoveParams, } | { "method": "thread/section/move", id: RequestId, params: ThreadSectionMoveParams, } | { "method": "thread/unarchive", id: RequestId, params: ThreadUnarchiveParams, } | { "method": "thread/compact/start", id: RequestId, params: ThreadCompactStartParams, } | { "method": "thread/shellCommand", id: RequestId, params: ThreadShellCommandParams, } | { "method": "thread/approveGuardianDeniedAction", id: RequestId, params: ThreadApproveGuardianDeniedActionParams, } | { "method": "thread/revert", id: RequestId, params: ThreadRevertParams, } | { "method": "thread/list", id: RequestId, params: ThreadListParams, } | { "method": "threadSection/list", id: RequestId, params: ThreadSectionListParams, } | { "method": "threadSection/create", id: RequestId, params: ThreadSectionCreateParams, } | { "method": "threadSection/update", id: RequestId, params: ThreadSectionUpdateParams, } | { "method": "threadSection/delete", id: RequestId, params: ThreadSectionDeleteParams, } | { "method": "thread/loaded/list", id: RequestId, params: ThreadLoadedListParams, } | { "method": "thread/read", id: RequestId, params: ThreadReadParams, } | { "method": "thread/turns/list", id: RequestId, params: ThreadTurnsListParams, } | { "method": "thread/items/list", id: RequestId, params: ThreadItemsListParams, } | { "method": "thread/inject_items", id: RequestId, params: ThreadInjectItemsParams, } | { "method": "skills/list", id: RequestId, params: SkillsListParams, } | { "method": "skills/extraRoots/set", id: RequestId, params: SkillsExtraRootsSetParams, } | { "method": "hooks/list", id: RequestId, params: HooksListParams, } | { "method": "marketplace/add", id: RequestId, params: MarketplaceAddParams, } | { "method": "marketplace/remove", id: RequestId, params: MarketplaceRemoveParams, } | { "method": "marketplace/upgrade", id: RequestId, params: MarketplaceUpgradeParams, } | { "method": "plugin/list", id: RequestId, params: PluginListParams, } | { "method": "plugin/installed", id: RequestId, params: PluginInstalledParams, } | { "method": "plugin/reconcile", id: RequestId, params: PluginReconcileParams, } | { "method": "plugin/read", id: RequestId, params: PluginReadParams, } | { "method": "plugin/skill/read", id: RequestId, params: PluginSkillReadParams, } | { "method": "plugin/share/save", id: RequestId, params: PluginShareSaveParams, } | { "method": "plugin/share/updateTargets", id: RequestId, params: PluginShareUpdateTargetsParams, } | { "method": "plugin/share/list", id: RequestId, params: PluginShareListParams, } | { "method": "plugin/share/checkout", id: RequestId, params: PluginShareCheckoutParams, } | { "method": "plugin/share/delete", id: RequestId, params: PluginShareDeleteParams, } | { "method": "app/read", id: RequestId, params: AppsReadParams, } | { "method": "app/list", id: RequestId, params: AppsListParams, } | { "method": "app/installed", id: RequestId, params: AppsInstalledParams, } | { "method": "fs/readFile", id: RequestId, params: FsReadFileParams, } | { "method": "fs/writeFile", id: RequestId, params: FsWriteFileParams, } | { "method": "fs/createDirectory", id: RequestId, params: FsCreateDirectoryParams, } | { "method": "fs/getMetadata", id: RequestId, params: FsGetMetadataParams, } | { "method": "fs/readDirectory", id: RequestId, params: FsReadDirectoryParams, } | { "method": "fs/remove", id: RequestId, params: FsRemoveParams, } | { "method": "fs/copy", id: RequestId, params: FsCopyParams, } | { "method": "fs/watch", id: RequestId, params: FsWatchParams, } | { "method": "fs/unwatch", id: RequestId, params: FsUnwatchParams, } | { "method": "skills/config/write", id: RequestId, params: SkillsConfigWriteParams, } | { "method": "plugin/install", id: RequestId, params: PluginInstallParams, } | { "method": "plugin/uninstall", id: RequestId, params: PluginUninstallParams, } | { "method": "turn/start", id: RequestId, params: TurnStartParams, } | { "method": "turn/steer", id: RequestId, params: TurnSteerParams, } | { "method": "turn/interrupt", id: RequestId, params: TurnInterruptParams, } | { "method": "review/start", id: RequestId, params: ReviewStartParams, } | { "method": "model/list", id: RequestId, params: ModelListParams, } | { "method": "account/gatewayOAuth/read", id: RequestId, params?: GatewayOAuthReadParams | null | undefined, } | { "method": "account/gatewayOAuth/login", id: RequestId, params?: GatewayOAuthLoginParams | null | undefined, } | { "method": "account/gatewayOAuth/cancel", id: RequestId, params: undefined, } | { "method": "modelProvider/list", id: RequestId, params: ModelProviderListParams, } | { "method": "modelProvider/config/write", id: RequestId, params: ModelProviderConfigWriteParams, } | { "method": "modelProvider/default/set", id: RequestId, params: ModelProviderDefaultSetParams, } | { "method": "modelProvider/capabilities/read", id: RequestId, params: ModelProviderCapabilitiesReadParams, } | { "method": "experimentalFeature/list", id: RequestId, params: ExperimentalFeatureListParams, } | { "method": "permissionProfile/list", id: RequestId, params: PermissionProfileListParams, } | { "method": "experimentalFeature/enablement/set", id: RequestId, params: ExperimentalFeatureEnablementSetParams, } | { "method": "mcpServer/oauth/login", id: RequestId, params: McpServerOauthLoginParams, } | { "method": "config/mcpServer/reload", id: RequestId, params: undefined, } | { "method": "mcpServerStatus/list", id: RequestId, params: ListMcpServerStatusParams, } | { "method": "mcpServer/resource/read", id: RequestId, params: McpResourceReadParams, } | { "method": "mcpServer/tool/call", id: RequestId, params: McpServerToolCallParams, } | { "method": "windowsSandbox/setupStart", id: RequestId, params: WindowsSandboxSetupStartParams, } | { "method": "windowsSandbox/readiness", id: RequestId, params: undefined, } | { "method": "account/login/start", id: RequestId, params: LoginAccountParams, } | { "method": "account/login/cancel", id: RequestId, params: CancelLoginAccountParams, } | { "method": "account/logout", id: RequestId, params: undefined, } | { "method": "account/securitySetup/read", id: RequestId, params: undefined, } | { "method": "account/rateLimits/read", id: RequestId, params?: GetAccountRateLimitsParams | undefined, } | { "method": "account/rateLimitResetCredit/consume", id: RequestId, params: ConsumeAccountRateLimitResetCreditParams, } | { "method": "account/usage/read", id: RequestId, params?: GetAccountTokenUsageParams | undefined, } | { "method": "account/workspaceMessages/read", id: RequestId, params: undefined, } | { "method": "account/sendAddCreditsNudgeEmail", id: RequestId, params: SendAddCreditsNudgeEmailParams, } | { "method": "feedback/upload", id: RequestId, params: FeedbackUploadParams, } | { "method": "feedback/save", id: RequestId, params: FeedbackSaveParams, } | { "method": "command/exec", id: RequestId, params: CommandExecParams, } | { "method": "command/exec/write", id: RequestId, params: CommandExecWriteParams, } | { "method": "command/exec/terminate", id: RequestId, params: CommandExecTerminateParams, } | { "method": "command/exec/resize", id: RequestId, params: CommandExecResizeParams, } | { "method": "config/read", id: RequestId, params: ConfigReadParams, } | { "method": "externalAgentConfig/detect", id: RequestId, params: ExternalAgentConfigDetectParams, } | { "method": "externalAgentConfig/import", id: RequestId, params: ExternalAgentConfigImportParams, } | { "method": "externalAgentConfig/import/recordHistory", id: RequestId, params: ExternalAgentConfigImportHistoryRecordParams, } | { "method": "externalAgentConfig/import/readHistories", id: RequestId, params: undefined, } | { "method": "config/value/write", id: RequestId, params: ConfigValueWriteParams, } | { "method": "config/batchWrite", id: RequestId, params: ConfigBatchWriteParams, } | { "method": "configRequirements/read", id: RequestId, params: undefined, } | { "method": "account/read", id: RequestId, params: GetAccountParams, } | { "method": "getConversationSummary", id: RequestId, params: GetConversationSummaryParams, } | { "method": "gitDiffToRemote", id: RequestId, params: GitDiffToRemoteParams, } | { "method": "getAuthStatus", id: RequestId, params: GetAuthStatusParams, } | { "method": "fuzzyFileSearch", id: RequestId, params: FuzzyFileSearchParams, };
++export type ClientRequest ={ "method": "initialize", id: RequestId, params: InitializeParams, } | { "method": "thread/start", id: RequestId, params: ThreadStartParams, } | { "method": "thread/resume", id: RequestId, params: ThreadResumeParams, } | { "method": "thread/fork", id: RequestId, params: ThreadForkParams, } | { "method": "thread/archive", id: RequestId, params: ThreadArchiveParams, } | { "method": "thread/delete", id: RequestId, params: ThreadDeleteParams, } | { "method": "thread/unsubscribe", id: RequestId, params: ThreadUnsubscribeParams, } | { "method": "thread/name/set", id: RequestId, params: ThreadSetNameParams, } | { "method": "thread/goal/set", id: RequestId, params: ThreadGoalSetParams, } | { "method": "thread/goal/get", id: RequestId, params: ThreadGoalGetParams, } | { "method": "thread/goal/clear", id: RequestId, params: ThreadGoalClearParams, } | { "method": "thread/metadata/update", id: RequestId, params: ThreadMetadataUpdateParams, } | { "method": "thread/attachment/add", id: RequestId, params: ThreadAttachmentAddParams, } | { "method": "thread/attachment/list", id: RequestId, params: ThreadAttachmentListParams, } | { "method": "thread/attachmentOwner/list", id: RequestId, params: ThreadAttachmentOwnerListParams, } | { "method": "thread/attachment/remove", id: RequestId, params: ThreadAttachmentRemoveParams, } | { "method": "thread/section/move", id: RequestId, params: ThreadSectionMoveParams, } | { "method": "thread/unarchive", id: RequestId, params: ThreadUnarchiveParams, } | { "method": "thread/compact/start", id: RequestId, params: ThreadCompactStartParams, } | { "method": "thread/compactAndContinue", id: RequestId, params: ThreadCompactStartParams, } | { "method": "thread/shellCommand", id: RequestId, params: ThreadShellCommandParams, } | { "method": "thread/approveGuardianDeniedAction", id: RequestId, params: ThreadApproveGuardianDeniedActionParams, } | { "method": "thread/revert", id: RequestId, params: ThreadRevertParams, } | { "method": "thread/list", id: RequestId, params: ThreadListParams, } | { "method": "threadSection/list", id: RequestId, params: ThreadSectionListParams, } | { "method": "threadSection/create", id: RequestId, params: ThreadSectionCreateParams, } | { "method": "threadSection/update", id: RequestId, params: ThreadSectionUpdateParams, } | { "method": "threadSection/delete", id: RequestId, params: ThreadSectionDeleteParams, } | { "method": "thread/loaded/list", id: RequestId, params: ThreadLoadedListParams, } | { "method": "thread/read", id: RequestId, params: ThreadReadParams, } | { "method": "thread/turns/list", id: RequestId, params: ThreadTurnsListParams, } | { "method": "thread/items/list", id: RequestId, params: ThreadItemsListParams, } | { "method": "thread/inject_items", id: RequestId, params: ThreadInjectItemsParams, } | { "method": "skills/list", id: RequestId, params: SkillsListParams, } | { "method": "skills/extraRoots/set", id: RequestId, params: SkillsExtraRootsSetParams, } | { "method": "hooks/list", id: RequestId, params: HooksListParams, } | { "method": "marketplace/add", id: RequestId, params: MarketplaceAddParams, } | { "method": "marketplace/remove", id: RequestId, params: MarketplaceRemoveParams, } | { "method": "marketplace/upgrade", id: RequestId, params: MarketplaceUpgradeParams, } | { "method": "plugin/list", id: RequestId, params: PluginListParams, } | { "method": "plugin/installed", id: RequestId, params: PluginInstalledParams, } | { "method": "plugin/reconcile", id: RequestId, params: PluginReconcileParams, } | { "method": "plugin/read", id: RequestId, params: PluginReadParams, } | { "method": "plugin/skill/read", id: RequestId, params: PluginSkillReadParams, } | { "method": "plugin/share/save", id: RequestId, params: PluginShareSaveParams, } | { "method": "plugin/share/updateTargets", id: RequestId, params: PluginShareUpdateTargetsParams, } | { "method": "plugin/share/list", id: RequestId, params: PluginShareListParams, } | { "method": "plugin/share/checkout", id: RequestId, params: PluginShareCheckoutParams, } | { "method": "plugin/share/delete", id: RequestId, params: PluginShareDeleteParams, } | { "method": "app/read", id: RequestId, params: AppsReadParams, } | { "method": "app/list", id: RequestId, params: AppsListParams, } | { "method": "app/installed", id: RequestId, params: AppsInstalledParams, } | { "method": "fs/readFile", id: RequestId, params: FsReadFileParams, } | { "method": "fs/writeFile", id: RequestId, params: FsWriteFileParams, } | { "method": "fs/createDirectory", id: RequestId, params: FsCreateDirectoryParams, } | { "method": "fs/getMetadata", id: RequestId, params: FsGetMetadataParams, } | { "method": "fs/readDirectory", id: RequestId, params: FsReadDirectoryParams, } | { "method": "fs/remove", id: RequestId, params: FsRemoveParams, } | { "method": "fs/copy", id: RequestId, params: FsCopyParams, } | { "method": "fs/watch", id: RequestId, params: FsWatchParams, } | { "method": "fs/unwatch", id: RequestId, params: FsUnwatchParams, } | { "method": "skills/config/write", id: RequestId, params: SkillsConfigWriteParams, } | { "method": "plugin/install", id: RequestId, params: PluginInstallParams, } | { "method": "plugin/uninstall", id: RequestId, params: PluginUninstallParams, } | { "method": "turn/start", id: RequestId, params: TurnStartParams, } | { "method": "turn/steer", id: RequestId, params: TurnSteerParams, } | { "method": "turn/interrupt", id: RequestId, params: TurnInterruptParams, } | { "method": "review/start", id: RequestId, params: ReviewStartParams, } | { "method": "model/list", id: RequestId, params: ModelListParams, } | { "method": "account/gatewayOAuth/read", id: RequestId, params?: GatewayOAuthReadParams | null | undefined, } | { "method": "account/gatewayOAuth/login", id: RequestId, params?: GatewayOAuthLoginParams | null | undefined, } | { "method": "account/gatewayOAuth/cancel", id: RequestId, params: undefined, } | { "method": "modelProvider/list", id: RequestId, params: ModelProviderListParams, } | { "method": "modelProvider/config/write", id: RequestId, params: ModelProviderConfigWriteParams, } | { "method": "modelProvider/default/set", id: RequestId, params: ModelProviderDefaultSetParams, } | { "method": "modelProvider/capabilities/read", id: RequestId, params: ModelProviderCapabilitiesReadParams, } | { "method": "experimentalFeature/list", id: RequestId, params: ExperimentalFeatureListParams, } | { "method": "permissionProfile/list", id: RequestId, params: PermissionProfileListParams, } | { "method": "experimentalFeature/enablement/set", id: RequestId, params: ExperimentalFeatureEnablementSetParams, } | { "method": "mcpServer/oauth/login", id: RequestId, params: McpServerOauthLoginParams, } | { "method": "config/mcpServer/reload", id: RequestId, params: undefined, } | { "method": "mcpServerStatus/list", id: RequestId, params: ListMcpServerStatusParams, } | { "method": "mcpServer/resource/read", id: RequestId, params: McpResourceReadParams, } | { "method": "mcpServer/tool/call", id: RequestId, params: McpServerToolCallParams, } | { "method": "windowsSandbox/setupStart", id: RequestId, params: WindowsSandboxSetupStartParams, } | { "method": "windowsSandbox/readiness", id: RequestId, params: undefined, } | { "method": "account/login/start", id: RequestId, params: LoginAccountParams, } | { "method": "account/login/cancel", id: RequestId, params: CancelLoginAccountParams, } | { "method": "account/logout", id: RequestId, params: undefined, } | { "method": "account/securitySetup/read", id: RequestId, params: undefined, } | { "method": "account/rateLimits/read", id: RequestId, params?: GetAccountRateLimitsParams | undefined, } | { "method": "account/rateLimitResetCredit/consume", id: RequestId, params: ConsumeAccountRateLimitResetCreditParams, } | { "method": "account/usage/read", id: RequestId, params?: GetAccountTokenUsageParams | undefined, } | { "method": "account/workspaceMessages/read", id: RequestId, params: undefined, } | { "method": "account/sendAddCreditsNudgeEmail", id: RequestId, params: SendAddCreditsNudgeEmailParams, } | { "method": "feedback/upload", id: RequestId, params: FeedbackUploadParams, } | { "method": "feedback/save", id: RequestId, params: FeedbackSaveParams, } | { "method": "command/exec", id: RequestId, params: CommandExecParams, } | { "method": "command/exec/write", id: RequestId, params: CommandExecWriteParams, } | { "method": "command/exec/terminate", id: RequestId, params: CommandExecTerminateParams, } | { "method": "command/exec/resize", id: RequestId, params: CommandExecResizeParams, } | { "method": "config/read", id: RequestId, params: ConfigReadParams, } | { "method": "externalAgentConfig/detect", id: RequestId, params: ExternalAgentConfigDetectParams, } | { "method": "externalAgentConfig/import", id: RequestId, params: ExternalAgentConfigImportParams, } | { "method": "externalAgentConfig/import/recordHistory", id: RequestId, params: ExternalAgentConfigImportHistoryRecordParams, } | { "method": "externalAgentConfig/import/readHistories", id: RequestId, params: undefined, } | { "method": "config/value/write", id: RequestId, params: ConfigValueWriteParams, } | { "method": "config/batchWrite", id: RequestId, params: ConfigBatchWriteParams, } | { "method": "configRequirements/read", id: RequestId, params: undefined, } | { "method": "account/read", id: RequestId, params: GetAccountParams, } | { "method": "getConversationSummary", id: RequestId, params: GetConversationSummaryParams, } | { "method": "gitDiffToRemote", id: RequestId, params: GitDiffToRemoteParams, } | { "method": "getAuthStatus", id: RequestId, params: GetAuthStatusParams, } | { "method": "fuzzyFileSearch", id: RequestId, params: FuzzyFileSearchParams, };
+diff --git a/codex-rs/app-server-protocol/schema/typescript/v2/ThreadCompactAndContinueResponse.ts b/codex-rs/app-server-protocol/schema/typescript/v2/ThreadCompactAndContinueResponse.ts
+new file mode 100644
+index 0000000000..64ce1e72da
+--- /dev/null
++++ b/codex-rs/app-server-protocol/schema/typescript/v2/ThreadCompactAndContinueResponse.ts
+@@ -0,0 +1,5 @@
++// GENERATED CODE! DO NOT MODIFY BY HAND!
++
++// This file was generated by [ts-rs](https://github.com/Aleph-Alpha/ts-rs). Do not edit this file manually.
++
++export type ThreadCompactAndContinueResponse = Record<string, never>;
+diff --git a/codex-rs/app-server-protocol/schema/typescript/v2/index.ts b/codex-rs/app-server-protocol/schema/typescript/v2/index.ts
+index fc9337e2a0..71d6cd1a5a 100644
+--- a/codex-rs/app-server-protocol/schema/typescript/v2/index.ts
++++ b/codex-rs/app-server-protocol/schema/typescript/v2/index.ts
+@@ -546,6 +546,7 @@ export type { ThreadAttachmentRemoveParams } from "./ThreadAttachmentRemoveParam
+ export type { ThreadAttachmentRemoveResponse } from "./ThreadAttachmentRemoveResponse";
+ export type { ThreadAttachmentUpdatedNotification } from "./ThreadAttachmentUpdatedNotification";
+ export type { ThreadClosedNotification } from "./ThreadClosedNotification";
++export type { ThreadCompactAndContinueResponse } from "./ThreadCompactAndContinueResponse";
+ export type { ThreadCompactStartParams } from "./ThreadCompactStartParams";
+ export type { ThreadCompactStartResponse } from "./ThreadCompactStartResponse";
+ export type { ThreadDeleteParams } from "./ThreadDeleteParams";
+diff --git a/codex-rs/app-server-protocol/src/protocol/common.rs b/codex-rs/app-server-protocol/src/protocol/common.rs
+index 9f9349b377..5a459d0e76 100644
+--- a/codex-rs/app-server-protocol/src/protocol/common.rs
++++ b/codex-rs/app-server-protocol/src/protocol/common.rs
+@@ -787,6 +787,11 @@ client_request_definitions! {
+         serialization: thread_id(params.thread_id),
+         response: v2::ThreadCompactStartResponse,
+     },
++    ThreadCompactAndContinue => "thread/compactAndContinue" {
++        params: v2::ThreadCompactStartParams,
++        serialization: thread_id(params.thread_id),
++        response: v2::ThreadCompactAndContinueResponse,
++    },
+     ThreadShellCommand => "thread/shellCommand" {
+         params: v2::ThreadShellCommandParams,
+         serialization: thread_id(params.thread_id),
+diff --git a/codex-rs/app-server-protocol/src/protocol/v2/thread.rs b/codex-rs/app-server-protocol/src/protocol/v2/thread.rs
+index baf8f3cb8c..2109fd557e 100644
+--- a/codex-rs/app-server-protocol/src/protocol/v2/thread.rs
++++ b/codex-rs/app-server-protocol/src/protocol/v2/thread.rs
+@@ -1261,6 +1261,11 @@ pub struct ThreadCompactStartParams {
+ #[ts(export_to = "v2/")]
+ pub struct ThreadCompactStartResponse {}
+ 
++#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, JsonSchema, TS)]
++#[serde(rename_all = "camelCase")]
++#[ts(export_to = "v2/")]
++pub struct ThreadCompactAndContinueResponse {}
++
+ #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, JsonSchema, TS)]
+ #[serde(rename_all = "camelCase")]
+ #[ts(export_to = "v2/")]
+diff --git a/codex-rs/app-server/src/message_processor.rs b/codex-rs/app-server/src/message_processor.rs
+index 8071e73bdb..a28f8803c0 100644
+--- a/codex-rs/app-server/src/message_processor.rs
++++ b/codex-rs/app-server/src/message_processor.rs
+@@ -1637,6 +1637,11 @@ impl MessageProcessor {
+                     .thread_compact_start(&request_id, params)
+                     .await
+             }
++            ClientRequest::ThreadCompactAndContinue { params, .. } => {
++                self.thread_processor
++                    .thread_compact_and_continue(&request_id, params)
++                    .await
++            }
+             ClientRequest::ThreadBackgroundTerminalsClean { params, .. } => {
+                 self.thread_processor
+                     .thread_background_terminals_clean(&request_id, params)
+diff --git a/codex-rs/app-server/src/request_processors/thread_processor.rs b/codex-rs/app-server/src/request_processors/thread_processor.rs
+index 160b43c9e2..0f003cc7b8 100644
+--- a/codex-rs/app-server/src/request_processors/thread_processor.rs
++++ b/codex-rs/app-server/src/request_processors/thread_processor.rs
+@@ -28,6 +28,7 @@ use crate::thread_sample::SampleTask;
+ use crate::thread_sample::SampleThread;
+ use crate::thread_sample::generate_sample;
+ use codex_app_server_protocol::SelectedCapabilityRoot;
++use codex_app_server_protocol::ThreadCompactAndContinueResponse;
+ use codex_app_server_protocol::ThreadHistoryMode as ApiThreadHistoryMode;
+ use codex_app_server_protocol::ThreadItem;
+ use codex_app_server_protocol::ThreadItemOutputDeferral;
+@@ -945,9 +946,19 @@ impl ThreadRequestProcessor {
+         request_id: &ConnectionRequestId,
+         params: ThreadCompactStartParams,
+     ) -> Result<Option<ClientResponsePayload>, JSONRPCErrorError> {
+-        self.thread_compact_start_inner(request_id, params)
+-            .await
+-            .map(|response| Some(response.into()))
++        self.submit_thread_compaction(request_id, params, Op::Compact)
++            .await?;
++        Ok(Some(ThreadCompactStartResponse {}.into()))
++    }
++
++    pub(crate) async fn thread_compact_and_continue(
++        &self,
++        request_id: &ConnectionRequestId,
++        params: ThreadCompactStartParams,
++    ) -> Result<Option<ClientResponsePayload>, JSONRPCErrorError> {
++        self.submit_thread_compaction(request_id, params, Op::CompactAndContinue)
++            .await?;
++        Ok(Some(ThreadCompactAndContinueResponse {}.into()))
+     }
+ 
+     pub(crate) async fn thread_background_terminals_clean(
+@@ -2639,11 +2650,12 @@ impl ThreadRequestProcessor {
+         })
+     }
+ 
+-    async fn thread_compact_start_inner(
++    async fn submit_thread_compaction(
+         &self,
+         request_id: &ConnectionRequestId,
+         params: ThreadCompactStartParams,
+-    ) -> Result<ThreadCompactStartResponse, JSONRPCErrorError> {
++        op: Op,
++    ) -> Result<(), JSONRPCErrorError> {
+         let ThreadCompactStartParams { thread_id } = params;
+ 
+         let (_, thread) = self.load_thread(&thread_id).await?;
+@@ -2652,10 +2664,10 @@ impl ThreadRequestProcessor {
+             .check_thread_model_provider(thread.config().await.as_ref())
+             .await
+             .map_err(|error| config_load_error(&error))?;
+-        self.submit_core_op(request_id, thread.as_ref(), Op::Compact)
++        self.submit_core_op(request_id, thread.as_ref(), op)
+             .await
+             .map_err(|err| internal_error(format!("failed to start compaction: {err}")))?;
+-        Ok(ThreadCompactStartResponse {})
++        Ok(())
+     }
+ 
+     async fn thread_background_terminals_clean_inner(
+diff --git a/codex-rs/core/src/session/extension_interruption.rs b/codex-rs/core/src/session/extension_interruption.rs
+index dfc5200d46..b818e07e0b 100644
+--- a/codex-rs/core/src/session/extension_interruption.rs
++++ b/codex-rs/core/src/session/extension_interruption.rs
+@@ -90,6 +90,8 @@ impl Session {
+                 turn_id: turn.turn_id.clone(),
+                 admitted: turn.admitted,
+                 task: None,
++                pending_compact_and_continue: None,
++                slot_released: Arc::clone(&turn.slot_released),
+                 sampling_interrupt: None,
+                 turn_state: Arc::clone(&turn.turn_state),
+                 finishing: turn.finishing.clone(),
+diff --git a/codex-rs/core/src/session/handlers.rs b/codex-rs/core/src/session/handlers.rs
+index 7ddcba6dce..b9587d6463 100644
+--- a/codex-rs/core/src/session/handlers.rs
++++ b/codex-rs/core/src/session/handlers.rs
+@@ -25,7 +25,10 @@ use crate::context::GuardianApprovedAction;
+ use crate::review_prompts::resolve_review_request;
+ use crate::session::spawn_review_thread;
+ use crate::state::PendingApproval;
++use crate::state::TaskKind;
++use crate::tasks::CompactAndContinueGuard;
+ use crate::tasks::CompactTask;
++use crate::tasks::RegularTask;
+ use crate::tasks::UserShellCommandMode;
+ use crate::tasks::UserShellCommandTask;
+ use crate::tasks::execute_user_shell_command;
+@@ -49,6 +52,7 @@ use codex_protocol::protocol::TurnAbortReason;
+ use codex_protocol::protocol::WarningEvent;
+ use codex_protocol::request_permissions::RequestPermissionsResponse;
+ use codex_protocol::request_user_input::RequestUserInputResponse;
++use codex_protocol::turn_input::TurnInputSubmission;
+ use codex_thread_store::PersistContext;
+ 
+ use crate::context_manager::is_instruction_turn_boundary;
+@@ -165,6 +169,210 @@ pub async fn interrupt(sess: &Arc<Session>) {
+     sess.interrupt_task(sess.active_turn.lock().await).await;
+ }
+ 
++#[derive(Clone, Copy)]
++enum CompactAndContinueAdmission {
++    AttachedToTurn,
++    Rejected,
++    Idle,
++}
++
++pub async fn compact_and_continue(sess: &Arc<Session>, sub_id: String) {
++    let latch = Arc::clone(&sess.compact_and_continue_active);
++    if latch
++        .compare_exchange(
++            false,
++            true,
++            std::sync::atomic::Ordering::AcqRel,
++            std::sync::atomic::Ordering::Acquire,
++        )
++        .is_err()
++    {
++        let _ = sess.tx_event.try_send(Event {
++            id: sub_id,
++            msg: EventMsg::Warning(WarningEvent {
++                message: codex_protocol::protocol::COMPACT_AND_CONTINUE_ALREADY_ACTIVE_NOTICE
++                    .to_string(),
++            }),
++        });
++        return;
++    }
++    let guard = CompactAndContinueGuard::new(Arc::clone(&latch));
++
++    let local_reset = sess.enabled(Feature::TokenBudget);
++    let admission = if local_reset {
++        Ok(())
++    } else {
++        let state = sess.state.lock().await;
++        let configuration = &state.session_configuration;
++        configuration.validate(&configuration.environments)
++    };
++    if let Err(error) = admission {
++        let message = format!("Cannot start /cc. {error}");
++        let active = sess.active_turn.lock().await;
++        let status = sess.agent_status.borrow();
++        let turn_in_progress = active
++            .as_ref()
++            .is_some_and(|turn| turn.task.is_some() || matches!(*status, AgentStatus::Running));
++        let msg = if turn_in_progress {
++            EventMsg::Warning(WarningEvent { message })
++        } else {
++            drop(status);
++            sess.agent_status
++                .send_replace(AgentStatus::Errored(message.clone()));
++            EventMsg::Error(ErrorEvent {
++                misalignment: None,
++                message,
++                codex_error_info: Some(CodexErrorInfo::BadRequest),
++            })
++        };
++        if let Err(error) = sess.tx_event.try_send(Event { id: sub_id, msg }) {
++            debug!(%error, "dropping /cc rejection because the event channel is closed");
++        }
++        return;
++    }
++
++    let active_state = {
++        let mut active_turn = sess.active_turn.lock().await;
++        let admission = match active_turn.as_mut() {
++            Some(turn) if turn.task.is_some() => {
++                let task_kind = turn.task.as_ref().expect("task checked above").kind;
++                if task_kind != TaskKind::Regular || turn.pending_compact_and_continue.is_some() {
++                    CompactAndContinueAdmission::Rejected
++                } else {
++                    turn.pending_compact_and_continue = Some(guard.clone());
++                    CompactAndContinueAdmission::AttachedToTurn
++                }
++            }
++            Some(turn) if turn.turn_id.is_some() => {
++                if turn.pending_compact_and_continue.is_some() {
++                    CompactAndContinueAdmission::Rejected
++                } else {
++                    turn.pending_compact_and_continue = Some(guard.clone());
++                    CompactAndContinueAdmission::AttachedToTurn
++                }
++            }
++            _ => CompactAndContinueAdmission::Idle,
++        };
++        if matches!(admission, CompactAndContinueAdmission::AttachedToTurn) {
++            let event = Event {
++                id: sub_id.clone(),
++                msg: EventMsg::Warning(WarningEvent {
++                    message: codex_protocol::protocol::COMPACT_AND_CONTINUE_ACCEPTED_NOTICE
++                        .to_string(),
++                }),
++            };
++            if let Err(error) = sess.tx_event.try_send(event) {
++                debug!(%error, "dropping /cc acceptance notice because the event channel is closed");
++            }
++        }
++        admission
++    };
++
++    if matches!(active_state, CompactAndContinueAdmission::AttachedToTurn) {
++        drop(guard);
++        return;
++    }
++
++    if matches!(active_state, CompactAndContinueAdmission::Rejected) {
++        let _ = sess.tx_event.try_send(Event {
++            id: sub_id,
++            msg: EventMsg::Warning(WarningEvent {
++                message: "/cc could not be queued because the active operation is not a regular model turn.".to_string(),
++            }),
++        });
++        return;
++    }
++
++    let session = Arc::clone(sess);
++    tokio::spawn(async move {
++        start_compact_and_continue(session, sub_id, guard).await;
++    });
++}
++
++async fn wait_for_active_turn_to_finish(sess: &Arc<Session>) {
++    loop {
++        let (done, turn_in_progress, slot_released) = {
++            let active = sess.active_turn.lock().await;
++            let done = active
++                .as_ref()
++                .and_then(|turn| turn.task.as_ref())
++                .map(|task| Arc::clone(&task.done));
++            let turn_in_progress = active.as_ref().is_some_and(|turn| {
++                turn.turn_id.is_some() || turn.task.is_some() || turn.finishing.is_some()
++            });
++            let slot_released = active.as_ref().map(|turn| Arc::clone(&turn.slot_released));
++            (done, turn_in_progress, slot_released)
++        };
++
++        if !turn_in_progress {
++            return;
++        }
++        let Some(slot_released) = slot_released else {
++            continue;
++        };
++        let slot_released = slot_released.notified();
++        tokio::pin!(slot_released);
++        if let Some(done) = done {
++            tokio::select! {
++                _ = done.notified_owned() => {},
++                _ = &mut slot_released => {},
++            }
++        } else {
++            // A reservation can be taskless while it is being registered. Wait on this
++            // active slot's dedicated release notification.
++            slot_released.await;
++        }
++    }
++}
++
++pub(crate) fn start_compact_and_continue(
++    sess: Arc<Session>,
++    sub_id: String,
++    guard: CompactAndContinueGuard,
++) -> BoxFuture<'static, ()> {
++    Box::pin(async move {
++        loop {
++            wait_for_active_turn_to_finish(&sess).await;
++            let turn_context = sess
++                .new_turn_with_default_settings(sub_id.clone(), Default::default())
++                .await;
++            let submission = sess
++                .start_task_without_pending_mailbox(
++                    turn_context,
++                    Vec::new(),
++                    RegularTask::compact_and_continue(guard.clone()),
++                )
++                .await;
++            match submission {
++                TurnInputSubmission::Started { .. } => return,
++                TurnInputSubmission::Accepted | TurnInputSubmission::Steered { .. } => {
++                    let _ = sess.tx_event.try_send(Event {
++                        id: sub_id,
++                        msg: EventMsg::Warning(WarningEvent {
++                            message: "/cc could not claim an idle turn because another operation accepted the request without starting a turn.".to_string(),
++                        }),
++                    });
++                    return;
++                }
++                TurnInputSubmission::NotSubmitted {
++                    reason: codex_protocol::turn_input::NotSubmittedReason::Superseded,
++                } => continue,
++                TurnInputSubmission::NotSubmitted { reason } => {
++                    let _ = sess.tx_event.try_send(Event {
++                        id: sub_id,
++                        msg: EventMsg::Warning(WarningEvent {
++                            message: format!(
++                                "/cc could not start after the current turn finished: {reason:?}"
++                            ),
++                        }),
++                    });
++                    return;
++                }
++            }
++        }
++    })
++}
++
+ pub async fn clean_background_terminals(sess: &Arc<Session>) {
+     sess.close_unified_exec_processes().await;
+ }
+@@ -1084,6 +1292,10 @@ pub(super) async fn submission_loop(
+                     reload_user_config(&sess).await;
+                     false
+                 }
++                Op::CompactAndContinue => {
++                    compact_and_continue(&sess, sub.id.clone()).await;
++                    false
++                }
+                 Op::Compact => {
+                     compact(&sess, sub.id.clone()).await;
+                     false
+diff --git a/codex-rs/core/src/session/input_queue.rs b/codex-rs/core/src/session/input_queue.rs
+index bf7d16ff9d..1a6e9546c8 100644
+--- a/codex-rs/core/src/session/input_queue.rs
++++ b/codex-rs/core/src/session/input_queue.rs
+@@ -518,7 +518,7 @@ impl InputQueue {
+             .accept_mailbox_delivery_for_current_turn();
+     }
+ 
+-    pub(super) async fn extend_pending_input_and_notify_for_turn_state(
++    pub(crate) async fn extend_pending_input_and_notify_for_turn_state(
+         &self,
+         turn_state: &Mutex<TurnState>,
+         input: Vec<impl Into<InputQueueEntry>>,
+diff --git a/codex-rs/core/src/session/mod.rs b/codex-rs/core/src/session/mod.rs
+index eb9a475fd3..1b3fc15547 100644
+--- a/codex-rs/core/src/session/mod.rs
++++ b/codex-rs/core/src/session/mod.rs
+@@ -313,6 +313,7 @@ use self::code_mode_warning::unsupported_code_mode_warning;
+ use self::compaction_replacement::CompactedHistoryReplacement;
+ pub(crate) use self::compaction_replacement::PrefixCompactionInstallation;
+ pub(crate) use self::environment::ThreadEnvironmentDefaults;
++pub(crate) use self::handlers::start_compact_and_continue;
+ #[cfg(test)]
+ use self::handlers::submission_dispatch_span;
+ use self::handlers::submission_loop;
+diff --git a/codex-rs/core/src/session/session.rs b/codex-rs/core/src/session/session.rs
+index a9bc63cda2..5565bdd270 100644
+--- a/codex-rs/core/src/session/session.rs
++++ b/codex-rs/core/src/session/session.rs
+@@ -56,6 +56,7 @@ use codex_thread_context_ids::ThreadContextIds;
+ use codex_utils_git_discovery::GitRootDiscovery;
+ use codex_utils_path::replace_path_and_deduplicate;
+ use std::sync::OnceLock;
++use std::sync::atomic::AtomicBool;
+ use tokio::sync::Semaphore;
+ use tokio_util::task::TaskTracker;
+ 
+@@ -126,6 +127,7 @@ pub(crate) struct Session {
+     pub(super) history_initialization: HistoryInitialization,
+     pub(super) forked_from_ordinal_exclusive: Option<u64>,
+     pub(super) next_internal_sub_id: AtomicU64,
++    pub(crate) compact_and_continue_active: Arc<AtomicBool>,
+ }
+ 
+ #[derive(Clone)]
+@@ -2111,6 +2113,7 @@ impl Session {
+                 history_initialization,
+                 forked_from_ordinal_exclusive,
+                 next_internal_sub_id: AtomicU64::new(0),
++                compact_and_continue_active: Arc::new(AtomicBool::new(false)),
+             });
+             let _ = hook_mcp_executor.session.set(Arc::downgrade(&sess));
+             if let Some(startup) = &startup {
+diff --git a/codex-rs/core/src/session/tests.rs b/codex-rs/core/src/session/tests.rs
+index 2732f74d34..259be17365 100644
+--- a/codex-rs/core/src/session/tests.rs
++++ b/codex-rs/core/src/session/tests.rs
+@@ -6885,6 +6885,7 @@ pub(crate) async fn make_session_and_context() -> (Session, TurnContext) {
+         history_initialization: HistoryInitialization::New,
+         forked_from_ordinal_exclusive: None,
+         next_internal_sub_id: AtomicU64::new(0),
++        compact_and_continue_active: Arc::new(std::sync::atomic::AtomicBool::new(false)),
+     };
+     let per_turn_config = Session::build_per_turn_config(
+         &session_configuration,
+@@ -9257,6 +9258,7 @@ where
+         history_initialization: HistoryInitialization::New,
+         forked_from_ordinal_exclusive: None,
+         next_internal_sub_id: AtomicU64::new(0),
++        compact_and_continue_active: Arc::new(std::sync::atomic::AtomicBool::new(false)),
+     });
+     let per_turn_config = Session::build_per_turn_config(
+         &session_configuration,
+@@ -12082,6 +12084,101 @@ async fn remote_compaction_v2_retains_only_the_selected_step(first_attempt: Firs
+     recv_terminal_event(&events, TerminalEventKind::TurnAborted).await;
+ }
+ 
++#[tokio::test]
++async fn compact_and_continue_runs_a_model_turn_after_compaction() {
++    let server = responses::start_mock_server().await;
++    let (session, turn, events) = make_remote_compaction_session(&server.uri()).await;
++    let compaction = ResponseTemplate::new(/*status*/ 200)
++        .insert_header("content-type", "text/event-stream")
++        .set_body_string(responses::sse(vec![
++            json!({
++                "type": "response.output_item.done",
++                "item": { "type": "compaction", "encrypted_content": "summary" },
++            }),
++            responses::ev_completed("compact-response"),
++        ]));
++    let preparation = ResponseTemplate::new(/*status*/ 200)
++        .insert_header("content-type", "text/event-stream")
++        .set_body_string(responses::sse(vec![
++            responses::ev_assistant_message(
++                "prepare-message",
++                "Preparation complete.\nCODEX_CC_PREPARATION_COMPLETE",
++            ),
++            responses::ev_completed("prepare-response"),
++        ]));
++    let continuation = ResponseTemplate::new(/*status*/ 200)
++        .insert_header("content-type", "text/event-stream")
++        .set_body_string(responses::sse(vec![
++            responses::ev_assistant_message("continue-message", "continued"),
++            responses::ev_completed("continue-response"),
++        ]));
++    let requests =
++        responses::mount_response_sequence(&server, vec![preparation, compaction, continuation])
++            .await;
++
++    let finish_active_turn = Arc::new(tokio::sync::Notify::new());
++    session
++        .record_conversation_items(
++            &turn,
++            turn.model_info(),
++            &[user_message("continue the active task")],
++        )
++        .await;
++    session
++        .spawn_task(
++            Arc::clone(&turn),
++            Vec::new(),
++            CompletesOnNotify(Arc::clone(&finish_active_turn)),
++        )
++        .await;
++
++    super::handlers::compact_and_continue(&session, "compact-and-continue-test".to_string()).await;
++    let acceptance = timeout(Duration::from_secs(2), events.recv())
++        .await
++        .expect("/cc should acknowledge while the active turn is running")
++        .expect("event");
++    assert!(matches!(acceptance.msg, EventMsg::Warning(ref warning)
++        if warning.message == codex_protocol::protocol::COMPACT_AND_CONTINUE_ACCEPTED_NOTICE));
++    assert!(
++        requests.requests().is_empty(),
++        "compaction must wait for the active turn"
++    );
++
++    finish_active_turn.notify_one();
++    recv_terminal_event(&events, TerminalEventKind::TurnComplete).await;
++    recv_terminal_event(&events, TerminalEventKind::TurnComplete).await;
++
++    let requests = requests.requests();
++    assert_eq!(requests.len(), 3);
++    assert!(requests[0].body_contains_text("CODEX_CC_PREPARATION_COMPLETE"));
++    assert!(requests[1].body_contains_text("compaction_trigger"));
++    assert!(requests[2].body_contains_text("Context compaction is complete"));
++    assert!(requests[2].body_contains_text("approval requirements"));
++}
++
++struct CompletesOnNotify(Arc<tokio::sync::Notify>);
++
++impl SessionTask for CompletesOnNotify {
++    fn kind(&self) -> TaskKind {
++        TaskKind::Regular
++    }
++
++    fn span_name(&self) -> &'static str {
++        "session_task.completes_on_notify"
++    }
++
++    async fn run(
++        self: Arc<Self>,
++        _session: Arc<Session>,
++        _ctx: Arc<TurnContext>,
++        _input: Vec<TurnInput>,
++        _cancellation_token: CancellationToken,
++    ) -> SessionTaskResult {
++        self.0.notified().await;
++        Ok(None)
++    }
++}
++
+ #[tokio::test]
+ async fn interrupting_compaction_fallback_retains_last_known_step_context() {
+     let (release_primary, primary_gate) = tokio::sync::oneshot::channel();
+diff --git a/codex-rs/core/src/session/turn.rs b/codex-rs/core/src/session/turn.rs
+index 5fd0f02a38..fd5ec2687e 100644
+--- a/codex-rs/core/src/session/turn.rs
++++ b/codex-rs/core/src/session/turn.rs
+@@ -67,6 +67,8 @@ use crate::stream_events_utils::last_assistant_message_from_item;
+ use crate::stream_events_utils::mark_thread_memory_mode_polluted_if_external_context;
+ use crate::stream_events_utils::raw_assistant_output_text_from_item;
+ use crate::stream_events_utils::record_completed_response_item_with_finalized_facts;
++use crate::tasks::CompactAndContinuePhase;
++use crate::tasks::RegularTask;
+ use crate::tasks::emit_compact_metric;
+ use crate::tools::ToolRouter;
+ use crate::tools::context::SharedTurnDiffTracker;
+@@ -233,6 +235,7 @@ pub(crate) async fn run_turn(
+     mcp_startup_requirements: &mut McpStartupRequirements,
+     prewarmed_client_session: Option<ModelClientSession>,
+     cancellation_token: CancellationToken,
++    compact_and_continue: Arc<std::sync::Mutex<Option<CompactAndContinuePhase>>>,
+ ) -> CodexResult<Option<String>> {
+     let model_info = turn_context.capture_current_model_info();
+     if !model_info.input_modalities.contains(&InputModality::Audio)
+@@ -439,6 +442,8 @@ pub(crate) async fn run_turn(
+         .await?;
+     }
+     let mut can_drain_pending_input = input.is_empty();
++    let mut compact_preparation_active = false;
++    let mut compact_preparation_input_pending = false;
+     if run_hooks_and_record_input_entries(
+         &sess,
+         &turn_context,
+@@ -556,10 +561,24 @@ pub(crate) async fn run_turn(
+     let mut guardian_budget_compacted = false;
+     let mut unfinished_plan_id = None;
+     loop {
++        if !compact_preparation_active
++            && take_compact_and_continue_request(&sess, &turn_context, &compact_and_continue).await
++        {
++            compact_preparation_active = true;
++            compact_preparation_input_pending = true;
++            can_drain_pending_input = false;
++        }
+         // Note that pending_input would be something like a message the user
+         // submitted through the UI while the model was running. Though the UI
+         // may support this, the model might not.
+-        let pending_input = if can_drain_pending_input
++        let pending_input = if compact_preparation_active {
++            if compact_preparation_input_pending {
++                compact_preparation_input_pending = false;
++                vec![InputQueueEntry::from(RegularTask::preparation_input(&sess))]
++            } else {
++                Vec::new()
++            }
++        } else if can_drain_pending_input
+             && sess
+                 .work_budget()
+                 .can_receive_turn_input(sess.thread_id(), &turn_context.sub_id)
+@@ -708,6 +727,19 @@ pub(crate) async fn run_turn(
+                     notify_messages: Some(notify_messages),
+                     stop_ran: false,
+                 };
++                if !compact_preparation_active
++                    && take_compact_and_continue_request(
++                        &sess,
++                        &turn_context,
++                        &compact_and_continue,
++                    )
++                    .await
++                {
++                    compact_preparation_active = true;
++                    compact_preparation_input_pending = true;
++                    can_drain_pending_input = false;
++                    continue;
++                }
+                 if model_needs_follow_up {
+                     sess.input_queue
+                         .accept_mailbox_delivery_for_current_turn(
+@@ -731,8 +763,8 @@ pub(crate) async fn run_turn(
+                     // Tool output can add audio without a queued user input. Resolve its
+                     // duration before checking the continuation's compaction threshold.
+                     super::file_audio::resolve_pending(&sess).await;
+-                    let has_pending_input =
+-                        sess.input_queue.has_pending_input(&sess.active_turn).await;
++                    let has_pending_input = !compact_preparation_active
++                        && sess.input_queue.has_pending_input(&sess.active_turn).await;
+                     let token_status = super::context_window::context_window_token_status(
+                         sess.as_ref(),
+                         turn_context.as_ref(),
+@@ -747,20 +779,22 @@ pub(crate) async fn run_turn(
+                 let needs_follow_up = model_needs_follow_up || has_pending_input;
+                 let token_limit_reached = token_status.token_limit_reached;
+ 
+-                super::async_compaction::maybe_start(
+-                    &sess,
+-                    &step_context,
+-                    &world_state,
+-                    if needs_follow_up {
+-                        CompactionPhase::MidTurn
+-                    } else {
+-                        CompactionPhase::PostTurn
+-                    },
+-                    &cancellation_token,
+-                    &token_status,
+-                    client_session.turn_state_with_auth_owner(),
+-                )
+-                .await;
++                if !compact_preparation_active {
++                    super::async_compaction::maybe_start(
++                        &sess,
++                        &step_context,
++                        &world_state,
++                        if needs_follow_up {
++                            CompactionPhase::MidTurn
++                        } else {
++                            CompactionPhase::PostTurn
++                        },
++                        &cancellation_token,
++                        &token_status,
++                        client_session.turn_state_with_auth_owner(),
++                    )
++                    .await;
++                }
+ 
+                 trace!(
+                     turn_id = %turn_context.sub_id,
+@@ -794,20 +828,22 @@ pub(crate) async fn run_turn(
+                     );
+                 }
+ 
+-                let candidate = if needs_follow_up {
++                let candidate = if needs_follow_up && !compact_preparation_active {
+                     super::async_compaction::take_ready(&sess, &turn_context).await
+                 } else {
+                     None
+                 };
+                 // A sibling new_context must reset the window even if the worker goes idle.
+                 let reset_requested = auto_compaction_enabled
++                    && !compact_preparation_active
+                     && (needs_follow_up || worker_self_stop)
+                     && sess.take_new_context_window_request().await;
+                 let should_roll_over = reset_requested
+                     || (auto_compaction_enabled
++                        && !compact_preparation_active
+                         && needs_follow_up
+                         && (token_limit_reached || candidate.is_some()));
+-                if auto_compaction_enabled {
++                if auto_compaction_enabled && !compact_preparation_active {
+                     let allow_auto_compact_fallback = !should_roll_over && !token_limit_reached;
+                     super::token_budget::maybe_record(
+                         sess.as_ref(),
+@@ -930,6 +966,7 @@ pub(crate) async fn run_turn(
+                     // policy. Keep summarizing compaction in this task to serialize history updates.
+                     let config = &turn_context.config;
+                     if auto_summarization_enabled
++                        && !compact_preparation_active
+                         && config.model_post_turn_compact_threshold_percent > 0
+                         && !sess.input_queue.has_pending_input(&sess.active_turn).await
+                         && !cancellation_token.is_cancelled()
+@@ -986,6 +1023,7 @@ pub(crate) async fn run_turn(
+             }
+             Err(err)
+                 if auto_summarization_enabled
++                    && !compact_preparation_active
+                     && matches!(err.details(), CodexErrorDetails::ContextWindowExceeded)
+                     && !guardian_budget_compacted
+                     && sess
+@@ -1086,6 +1124,40 @@ pub(crate) async fn run_turn(
+     Ok(last_agent_message)
+ }
+ 
++async fn take_compact_and_continue_request(
++    sess: &Session,
++    turn_context: &TurnContext,
++    compact_and_continue: &Arc<std::sync::Mutex<Option<CompactAndContinuePhase>>>,
++) -> bool {
++    let mut active_guard = sess.active_turn.lock().await;
++    let Some(active_turn) = active_guard.as_mut() else {
++        return false;
++    };
++    let Some(guard) = active_turn.pending_compact_and_continue.take() else {
++        return false;
++    };
++    let started =
++        match RegularTask::begin_compact_and_continue_preparation(compact_and_continue, guard) {
++            Ok(()) => true,
++            Err(guard) => {
++                active_turn.pending_compact_and_continue = Some(guard);
++                return false;
++            }
++        };
++    drop(active_guard);
++    if started {
++        sess.send_event(
++            turn_context,
++            EventMsg::Warning(WarningEvent {
++                message: codex_protocol::protocol::COMPACT_AND_CONTINUE_PREPARING_NOTICE
++                    .to_string(),
++            }),
++        )
++        .await;
++    }
++    started
++}
++
+ /// Both completion hooks observe the same accepted response, even if the root
+ /// budget stops between them. The turn's returned final answer is chosen separately.
+ #[derive(Default)]
+@@ -3553,9 +3625,15 @@ async fn try_run_sampling_request(
+                     tool_runtime,
+                     cancellation_token: tool_cancellation.child_token(),
+                 };
+-                if *draining_for_mailbox {
++                let compact_and_continue_pending = {
++                    let active = sess.active_turn.lock().await;
++                    active
++                        .as_ref()
++                        .is_some_and(|active| active.pending_compact_and_continue.is_some())
++                };
++                if *draining_for_mailbox || compact_and_continue_pending {
+                     // Retain buffered calls in history, but use the existing pre-dispatch
+-                    // cancellation path so they cannot run ahead of the queued mail.
++                    // cancellation path so they cannot run after a queued handoff.
+                     ctx.cancellation_token.cancel();
+                 }
+ 
+diff --git a/codex-rs/core/src/session/turn_input.rs b/codex-rs/core/src/session/turn_input.rs
+index e342ce344a..e7b163f566 100644
+--- a/codex-rs/core/src/session/turn_input.rs
++++ b/codex-rs/core/src/session/turn_input.rs
+@@ -694,6 +694,14 @@ async fn start_if_idle(
+                 });
+             }
+         }
++        if session
++            .compact_and_continue_active
++            .load(std::sync::atomic::Ordering::Acquire)
++        {
++            return Ok(TurnInputSubmission::NotSubmitted {
++                reason: NotSubmittedReason::NotIdle,
++            });
++        }
+         if active_turn.is_some() {
+             return Ok(TurnInputSubmission::NotSubmitted {
+                 reason: NotSubmittedReason::NotIdle,
+@@ -1041,15 +1049,25 @@ impl Session {
+         &self,
+         turn_state: &Arc<tokio::sync::Mutex<TurnState>>,
+     ) -> bool {
++        self.take_taskless_turn(turn_state).await.is_some()
++    }
++
++    pub(crate) async fn take_taskless_turn(
++        &self,
++        turn_state: &Arc<tokio::sync::Mutex<TurnState>>,
++    ) -> Option<crate::state::ActiveTurn> {
+         let mut active_turn_guard = self.active_turn.lock().await;
+         if let Some(active_turn) = active_turn_guard.as_ref()
+             && active_turn.task.is_none()
+             && Arc::ptr_eq(&active_turn.turn_state, turn_state)
+         {
+-            *active_turn_guard = None;
+-            true
++            let slot_released = Arc::clone(&active_turn.slot_released);
++            let active_turn = active_turn_guard.take();
++            drop(active_turn_guard);
++            slot_released.notify_one();
++            active_turn
+         } else {
+-            false
++            None
+         }
+     }
+ 
+@@ -1112,6 +1130,15 @@ impl Session {
+             });
+         }
+ 
++        if self
++            .compact_and_continue_active
++            .load(std::sync::atomic::Ordering::Acquire)
++        {
++            return Err(NotSubmittedReason::ActiveTurnNotSteerable {
++                turn_kind: codex_protocol::protocol::NonSteerableTurnKind::Compact,
++            });
++        }
++
+         match active_task.kind {
+             crate::state::TaskKind::Regular => {}
+             crate::state::TaskKind::Review => {
+diff --git a/codex-rs/core/src/session/turn_input_tests.rs b/codex-rs/core/src/session/turn_input_tests.rs
+index 0c3ff59330..f3139574f0 100644
+--- a/codex-rs/core/src/session/turn_input_tests.rs
++++ b/codex-rs/core/src/session/turn_input_tests.rs
+@@ -1086,6 +1086,66 @@ async fn rejects_non_regular_turns() {
+     }
+ }
+ 
++#[tokio::test]
++async fn compact_and_continue_cycle_defers_user_steering_until_resume() {
++    let (session, _, _rx) = make_session_and_context_with_rx().await;
++    let turn_context = session
++        .new_turn_with_default_settings("turn".to_string(), Default::default())
++        .await;
++    session
++        .spawn_task(
++            Arc::clone(&turn_context),
++            vec![TurnInput::UserInput {
++                metadata: Default::default(),
++                content: vec![ResolvedUserInput::text("active work".to_string())],
++                client_id: None,
++            }],
++            NeverEndingTask {
++                kind: TaskKind::Regular,
++                listen_to_cancellation_token: true,
++            },
++        )
++        .await;
++    session
++        .compact_and_continue_active
++        .store(true, std::sync::atomic::Ordering::Release);
++
++    let submission = handle(
++        &session,
++        TurnInputRequest::user_input(vec![ResolvedUserInput::text("follow-up".to_string())]),
++        TurnInputMode::StartOrSteer,
++        "test-submission".to_string(),
++    )
++    .await
++    .expect("follow-up should be deferred while /cc owns the active turn");
++
++    assert_eq!(
++        submission,
++        TurnInputSubmission::NotSubmitted {
++            reason: NotSubmittedReason::ActiveTurnNotSteerable {
++                turn_kind: NonSteerableTurnKind::Compact
++            }
++        }
++    );
++    assert!(
++        session
++            .input_queue
++            .take_pending_input_for_turn_state(
++                &session
++                    .active_turn
++                    .lock()
++                    .await
++                    .as_ref()
++                    .unwrap()
++                    .turn_state
++            )
++            .await
++            .is_empty()
++    );
++
++    session.abort_all_tasks(TurnAbortReason::Interrupted).await;
++}
++
+ #[test_case("automation_heartbeat_scheduled", None, UserInputOrigin::User; "human")]
+ #[test_case("composer", Some("automation_heartbeat_scheduled"), UserInputOrigin::Heartbeat; "scheduled")]
+ #[tokio::test]
+diff --git a/codex-rs/core/src/session/turn_tests.rs b/codex-rs/core/src/session/turn_tests.rs
+index 79ed2307bf..7e3c1e9a0e 100644
+--- a/codex-rs/core/src/session/turn_tests.rs
++++ b/codex-rs/core/src/session/turn_tests.rs
+@@ -62,6 +62,7 @@ async fn failed_realtime_receipt_preserves_sibling_input_before_sampling() {
+         &mut McpStartupRequirements::default(),
+         /*prewarmed_client_session*/ None,
+         CancellationToken::new(),
++        crate::tasks::RegularTask::fresh_compact_and_continue_state(),
+     )
+     .await
+     .expect_err("a turn with an unconfirmed handoff must fail before sampling");
+diff --git a/codex-rs/core/src/state/turn.rs b/codex-rs/core/src/state/turn.rs
+index 7bc06b2a21..5a55d744b6 100644
+--- a/codex-rs/core/src/state/turn.rs
++++ b/codex-rs/core/src/state/turn.rs
+@@ -42,6 +42,9 @@ pub(crate) struct ActiveTurn {
+     /// Set only after execution admission succeeds; retained through finishing.
+     pub(crate) admitted: bool,
+     pub(crate) task: Option<RunningTask>,
++    pub(crate) pending_compact_and_continue: Option<crate::tasks::CompactAndContinueGuard>,
++    /// Dedicated handoff notification for work waiting on this active slot.
++    pub(crate) slot_released: Arc<Notify>,
+     pub(crate) sampling_interrupt: Option<SamplingInterrupt>,
+     /// Present when input admission is closed; cancelled when the final batch is recorded.
+     /// Reservations that have not started still accept inputs.
+@@ -75,6 +78,8 @@ impl Default for ActiveTurn {
+             turn_id: None,
+             admitted: false,
+             task: None,
++            pending_compact_and_continue: None,
++            slot_released: Arc::new(Notify::new()),
+             sampling_interrupt: None,
+             finishing: None,
+             turn_state: Arc::new(Mutex::new(TurnState::default())),
+diff --git a/codex-rs/core/src/tasks/compact.rs b/codex-rs/core/src/tasks/compact.rs
+index 4def1d12ad..940c695cd5 100644
+--- a/codex-rs/core/src/tasks/compact.rs
++++ b/codex-rs/core/src/tasks/compact.rs
+@@ -9,6 +9,7 @@ use crate::session::turn_context::TurnContext;
+ use crate::state::TaskKind;
+ use codex_features::Feature;
+ use codex_model_provider::RemoteCompactionSupport;
++use codex_protocol::error::Result as CodexResult;
+ use codex_user_input::ResolvedUserInput;
+ use tokio_util::sync::CancellationToken;
+ 
+@@ -31,79 +32,85 @@ impl SessionTask for CompactTask {
+         _input: Vec<TurnInput>,
+         cancellation_token: CancellationToken,
+     ) -> SessionTaskResult {
+-        let _profile_guard = ctx.turn_timing_state.begin_compaction();
+-        let _compaction_span = tracing::trace_span!(
+-            "codex.compaction",
+-            codex.turn.phase = "compaction",
+-            conversation.id = %session.thread_id,
+-            turn.id = %ctx.sub_id,
+-        );
+         // Preparation errors must reach the task runner, which reports them to the client.
+         session.emit_turn_started(&ctx, TaskKind::Compact).await;
++        let _ = run_compaction(session, ctx, cancellation_token).await?;
++        Ok(None)
++    }
++}
++
++pub(crate) async fn run_compaction(
++    session: Arc<Session>,
++    ctx: Arc<TurnContext>,
++    cancellation_token: CancellationToken,
++) -> CodexResult<bool> {
++    let _profile_guard = ctx.turn_timing_state.begin_compaction();
++    let _compaction_span = tracing::trace_span!(
++        "codex.compaction",
++        codex.turn.phase = "compaction",
++        conversation.id = %session.thread_id,
++        turn.id = %ctx.sub_id,
++    );
++    session.check_rollout_budget()?;
++    let step_context = session
++        .capture_step_context(Arc::clone(&ctx), &cancellation_token)
++        .await?;
++    let world_state = Arc::new(
++        session
++            .build_world_state_for_step(&step_context, /*new_window*/ true)
++            .await?,
++    );
++    if ctx.config.features.enabled(Feature::TokenBudget) {
++        // Preparing the context may wait; this reset never sends a model request.
+         session.check_rollout_budget()?;
+-        let step_context = session
+-            .capture_step_context(Arc::clone(&ctx), &cancellation_token)
++        crate::compact_token_budget::run_manual_compact_task(session, step_context, world_state)
+             .await?;
+-        let world_state = Arc::new(
+-            session
+-                .build_world_state_for_step(&step_context, /*new_window*/ true)
+-                .await?,
+-        );
+-        if ctx.config.features.enabled(Feature::TokenBudget) {
+-            // Preparing the context may wait; this reset never sends a model request.
+-            session.check_rollout_budget()?;
+-            crate::compact_token_budget::run_manual_compact_task(
+-                session,
++        return Ok(true);
++    }
++
++    let result = match ctx.provider.capabilities().remote_compaction {
++        RemoteCompactionSupport::V2 => {
++            emit_compact_metric(
++                &session.services.session_telemetry,
++                "remote_v2",
++                /*manual*/ true,
++            );
++            crate::compact_remote_v2::run_remote_compact_task(
++                session.clone(),
+                 step_context,
+                 world_state,
+             )
+-            .await?;
+-            return Ok(None);
++            .await
+         }
+-
+-        let result = match ctx.provider.capabilities().remote_compaction {
+-            RemoteCompactionSupport::V2 => {
+-                emit_compact_metric(
+-                    &session.services.session_telemetry,
+-                    "remote_v2",
+-                    /*manual*/ true,
+-                );
+-                crate::compact_remote_v2::run_remote_compact_task(
+-                    session.clone(),
+-                    step_context,
+-                    world_state,
+-                )
++        RemoteCompactionSupport::Unsupported => {
++            emit_compact_metric(
++                &session.services.session_telemetry,
++                "local",
++                /*manual*/ true,
++            );
++            let input = vec![ResolvedUserInput::text(
++                ctx.config
++                    .compact_prompt
++                    .as_deref()
++                    .unwrap_or(crate::compact::SUMMARIZATION_PROMPT)
++                    .to_string(),
++            )];
++            crate::compact::run_compact_task(session.clone(), step_context, world_state, input)
+                 .await
+-            }
+-            RemoteCompactionSupport::Unsupported => {
+-                emit_compact_metric(
+-                    &session.services.session_telemetry,
+-                    "local",
+-                    /*manual*/ true,
+-                );
+-                let input = vec![ResolvedUserInput::text(
+-                    ctx.config
+-                        .compact_prompt
+-                        .as_deref()
+-                        .unwrap_or(crate::compact::SUMMARIZATION_PROMPT)
+-                        .to_string(),
+-                )];
+-                crate::compact::run_compact_task(session.clone(), step_context, world_state, input)
+-                    .await
+-            }
+-        };
+-        if let Err(err) = result {
+-            if super::ends_turn_as_interrupted(&err) {
+-                return Err(err);
+-            }
+-            let error = err.to_codex_protocol_error();
+-            if error.is_usage_limit() {
+-                // Compaction already emitted the error; notify extensions without emitting it twice.
+-                session
+-                    .emit_turn_error_lifecycle(ctx.as_ref(), error, err.details())
+-                    .await;
+-            }
+         }
+-        Ok(None)
++    };
++    if let Err(err) = result {
++        if super::ends_turn_as_interrupted(&err) {
++            return Err(err);
++        }
++        let error = err.to_codex_protocol_error();
++        if error.is_usage_limit() {
++            // Compaction already emitted the error; notify extensions without emitting it twice.
++            session
++                .emit_turn_error_lifecycle(ctx.as_ref(), error, err.details())
++                .await;
++        }
++        return Ok(false);
+     }
++    Ok(true)
+ }
+diff --git a/codex-rs/core/src/tasks/lifecycle.rs b/codex-rs/core/src/tasks/lifecycle.rs
+index 20b8252202..cdabe5a9c6 100644
+--- a/codex-rs/core/src/tasks/lifecycle.rs
++++ b/codex-rs/core/src/tasks/lifecycle.rs
+@@ -56,6 +56,12 @@ impl Session {
+     }
+ 
+     pub(crate) async fn emit_thread_idle_lifecycle_if_idle(&self, cause: ThreadIdleCause) {
++        if self
++            .compact_and_continue_active
++            .load(std::sync::atomic::Ordering::Acquire)
++        {
++            return;
++        }
+         let cause = {
+             let active_turn = self.active_turn.lock().await;
+             if active_turn.is_some() {
+diff --git a/codex-rs/core/src/tasks/mod.rs b/codex-rs/core/src/tasks/mod.rs
+index bf5b44e41e..7d741a660c 100644
+--- a/codex-rs/core/src/tasks/mod.rs
++++ b/codex-rs/core/src/tasks/mod.rs
+@@ -78,6 +78,8 @@ use codex_protocol::error::CodexErr;
+ use codex_protocol::error::CodexErrorDetails;
+ use codex_protocol::error::Result as CodexResult;
+ pub(crate) use compact::CompactTask;
++pub(crate) use regular::CompactAndContinueGuard;
++pub(crate) use regular::CompactAndContinuePhase;
+ pub(crate) use regular::RegularTask;
+ pub(crate) use review::ReviewTask;
+ pub(crate) use user_shell::UserShellCommandMode;
+@@ -318,6 +320,26 @@ impl Session {
+         turn_context: Arc<TurnContext>,
+         input: Vec<TurnInput>,
+         task: T,
++    ) -> TurnInputSubmission {
++        self.start_task_inner(turn_context, input, task, true).await
++    }
++
++    pub(crate) async fn start_task_without_pending_mailbox<T: SessionTask>(
++        self: &Arc<Self>,
++        turn_context: Arc<TurnContext>,
++        input: Vec<TurnInput>,
++        task: T,
++    ) -> TurnInputSubmission {
++        self.start_task_inner(turn_context, input, task, false)
++            .await
++    }
++
++    async fn start_task_inner<T: SessionTask>(
++        self: &Arc<Self>,
++        turn_context: Arc<TurnContext>,
++        input: Vec<TurnInput>,
++        task: T,
++        include_pending_mailbox: bool,
+     ) -> TurnInputSubmission {
+         self.activate_plugin_selection(&turn_context).await;
+         // Inherited or recovered roots are applied before task start. Otherwise this
+@@ -399,7 +421,11 @@ impl Session {
+         };
+         debug_assert!(turn.task.is_none());
+         // Keep mail in its queue until a task owns it. Suspension can save it if it wins this lock.
+-        let (pending_items, _) = self.input_queue.drain_mailbox_input_items().await;
++        let pending_items = if include_pending_mailbox {
++            self.input_queue.drain_mailbox_input_items().await.0
++        } else {
++            Vec::new()
++        };
+         self.input_queue
+             .extend_pending_input_for_turn_state(&turn_state, pending_items)
+             .await;
+@@ -524,10 +550,12 @@ impl Session {
+                     requirements,
+                     /*prewarmed_client_session*/ None,
+                     task_cancellation_token.child_token(),
++                    RegularTask::fresh_compact_and_continue_state(),
+                 )
+                 .await;
+             }
+             done_clone.notify_waiters();
++            done_clone.notify_one();
+         }
+         .instrument(task_span);
+         if task_kind == TaskKind::Regular {
+@@ -598,6 +626,12 @@ impl Session {
+         self: &Arc<Self>,
+         sub_id: String,
+     ) {
++        if self
++            .compact_and_continue_active
++            .load(std::sync::atomic::Ordering::Acquire)
++        {
++            return;
++        }
+         let Some(reservation) = self.reserve_pending_work_turn().await else {
+             return;
+         };
+@@ -845,7 +879,8 @@ impl Session {
+                 .sampling_interrupt
+                 .as_ref()
+                 .is_some_and(SamplingInterrupt::is_requested);
+-            if can_continue && !sampling_interrupted {
++            let compact_requested = active_turn.pending_compact_and_continue.is_some();
++            if can_continue && !sampling_interrupted && !compact_requested {
+                 let state = active_turn.turn_state.lock().await;
+                 if state.accepts_mailbox_delivery_for_current_turn()
+                     && !state.pending_input.is_empty()
+@@ -905,6 +940,12 @@ impl Session {
+             task.abort(Arc::clone(self), Arc::clone(&turn_context))
+                 .await;
+         }
++        let can_start_compact_and_continue = abort.is_none()
++            && task_error.is_none()
++            && !sampling_interrupted
++            && record_result.is_ok()
++            && turn_context.terminal_error.lock().await.is_none()
++            && !self.work_budget().is_exhausted();
+         let stop_cause = {
+             let terminal_error = turn_context.terminal_error.lock().await;
+             abort
+@@ -1118,23 +1159,35 @@ impl Session {
+             self.send_event(turn_context.as_ref(), event.clone()).await;
+         }
+ 
+-        let cleared_active_turn = self.clear_taskless_turn(&turn_state).await;
++        // A parent interrupt must not let an idle contributor restart the child.
++        // Private reviewers already flushed the terminal event before delivering it.
++        // Other buffering writers still need a barrier for the terminal event.
++        if !saved_guardian_completion && let Err(err) = self.flush_rollout().await {
++            warn!("failed to flush rollout after emitting terminal turn event: {err}");
++        }
++        let taskless_turn = self.take_taskless_turn(&turn_state).await;
++        let cleared_active_turn = taskless_turn.is_some();
++        let mut pending_compact_and_continue =
++            taskless_turn.and_then(|mut turn| turn.pending_compact_and_continue.take());
++        if !can_start_compact_and_continue {
++            drop(pending_compact_and_continue.take());
++        }
+         drop(slot_released);
+         if saved_guardian_completion {
+             // The parent can request another review as soon as it receives this event.
+             self.send_event(turn_context.as_ref(), event).await;
+         }
+         drop(outcome_handoff);
+-        // A parent interrupt must not let an idle contributor restart the child.
+-        if cleared_active_turn && !sampling_interrupted {
++        if cleared_active_turn && !sampling_interrupted && pending_compact_and_continue.is_none() {
+             self.emit_thread_idle_lifecycle_if_idle(idle_cause).await;
+         }
+-        // Private reviewers already flushed the terminal event before delivering it.
+-        // Other buffering writers still need a barrier for the terminal event.
+-        if !saved_guardian_completion && let Err(err) = self.flush_rollout().await {
+-            warn!("failed to flush rollout after emitting terminal turn event: {err}");
+-        }
+-        if cleared_active_turn {
++        if cleared_active_turn && let Some(guard) = pending_compact_and_continue {
++            let session = Arc::clone(self);
++            let sub_id = uuid::Uuid::new_v4().to_string();
++            tokio::spawn(async move {
++                crate::session::start_compact_and_continue(session, sub_id, guard).await;
++            });
++        } else if cleared_active_turn {
+             self.maybe_start_turn_for_pending_work().await;
+         }
+         None
+diff --git a/codex-rs/core/src/tasks/regular.rs b/codex-rs/core/src/tasks/regular.rs
+index 2ed7716d2b..b48d7046fa 100644
+--- a/codex-rs/core/src/tasks/regular.rs
++++ b/codex-rs/core/src/tasks/regular.rs
+@@ -19,6 +19,9 @@ use crate::session::turn::run_hooks_and_record_input_entries;
+ use crate::session::turn::run_turn;
+ use crate::session::turn_context::TurnContext;
+ use crate::state::TaskKind;
++use codex_history::ResponseItemEnvelope;
++use codex_protocol::models::ContentItem;
++use codex_protocol::models::ResponseItem;
+ use codex_thread_store::PersistContext;
+ use tracing::Instrument;
+ use tracing::trace_span;
+@@ -33,11 +36,144 @@ pub(crate) struct RegularTaskOutput {
+ }
+ 
+ #[derive(Default)]
+-pub(crate) struct RegularTask;
++pub(crate) struct RegularTask {
++    compact_and_continue: Arc<std::sync::Mutex<Option<CompactAndContinuePhase>>>,
++}
++
++#[derive(Clone)]
++pub(crate) struct CompactAndContinueGuard {
++    latch: Arc<CompactAndContinueLatch>,
++}
++
++struct CompactAndContinueLatch {
++    active: Arc<std::sync::atomic::AtomicBool>,
++}
++
++impl Drop for CompactAndContinueLatch {
++    fn drop(&mut self) {
++        self.active
++            .store(false, std::sync::atomic::Ordering::Release);
++    }
++}
++
++pub(crate) enum CompactAndContinuePhase {
++    Prepare(CompactAndContinueGuard),
++    AwaitPreparation(CompactAndContinueGuard),
++    Compact(CompactAndContinueGuard),
++    Continue(CompactAndContinueGuard),
++}
++
++const COMPACT_AND_CONTINUE_PREPARATION_INSTRUCTION: &str = "Before context compaction, inspect the current task and conversation for work that exists only in transient context. Save any new findings, measurements, decisions, pending operations, and continuation details into the relevant durable project notes and task list. Verify each file write and consistency. Do not create git commits, publish changes, modify authorization state, or write private memory. Report the task, completed work, current state, next steps, file paths, live operation IDs, and pending approvals. If nothing is unsaved, explicitly say so. If preparation succeeded, end the response with the exact standalone marker CODEX_CC_PREPARATION_COMPLETE. If unable, explain why and omit the marker. Stop after preparation. The next phase will compact and resume.";
++
++impl CompactAndContinueGuard {
++    pub(crate) fn new(active: Arc<std::sync::atomic::AtomicBool>) -> Self {
++        Self {
++            latch: Arc::new(CompactAndContinueLatch { active }),
++        }
++    }
++}
+ 
+ impl RegularTask {
+     pub(crate) fn new() -> Self {
+-        Self
++        Self {
++            compact_and_continue: Arc::new(std::sync::Mutex::new(None)),
++        }
++    }
++
++    pub(crate) fn compact_and_continue(guard: CompactAndContinueGuard) -> Self {
++        Self {
++            compact_and_continue: Arc::new(std::sync::Mutex::new(Some(
++                CompactAndContinuePhase::Prepare(guard),
++            ))),
++        }
++    }
++
++    pub(crate) fn fresh_compact_and_continue_state()
++    -> Arc<std::sync::Mutex<Option<CompactAndContinuePhase>>> {
++        Arc::new(std::sync::Mutex::new(None))
++    }
++
++    pub(crate) fn begin_compact_and_continue_preparation(
++        state: &Arc<std::sync::Mutex<Option<CompactAndContinuePhase>>>,
++        guard: CompactAndContinueGuard,
++    ) -> Result<(), CompactAndContinueGuard> {
++        let mut state = state
++            .lock()
++            .expect("compact-and-continue state lock poisoned");
++        if state.is_some() {
++            return Err(guard);
++        }
++        *state = Some(CompactAndContinuePhase::AwaitPreparation(guard));
++        Ok(())
++    }
++
++    pub(crate) fn preparation_input(sess: &Session) -> TurnInput {
++        internal_developer_message(sess, COMPACT_AND_CONTINUE_PREPARATION_INSTRUCTION)
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::CompactAndContinueGuard;
++    use super::CompactAndContinuePhase;
++    use super::RegularTask;
++    use std::sync::Arc;
++    use std::sync::atomic::AtomicBool;
++    use std::sync::atomic::Ordering;
++
++    #[test]
++    fn compact_and_continue_releases_latch_when_its_guard_is_dropped() {
++        let latch = Arc::new(AtomicBool::new(true));
++        let guard = CompactAndContinueGuard::new(Arc::clone(&latch));
++
++        drop(guard);
++
++        assert!(!latch.load(Ordering::Acquire));
++    }
++
++    #[test]
++    fn completed_task_does_not_release_a_later_compact_claim() {
++        let latch = Arc::new(AtomicBool::new(false));
++        assert!(
++            latch
++                .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
++                .is_ok()
++        );
++        let task =
++            RegularTask::compact_and_continue(CompactAndContinueGuard::new(Arc::clone(&latch)));
++        let task_guard = match task.compact_and_continue.lock().unwrap().take() {
++            Some(super::CompactAndContinuePhase::Prepare(guard)) => guard,
++            _ => panic!("expected a preparation guard"),
++        };
++        let later_guard = task_guard.clone();
++        drop(task_guard);
++        drop(task);
++
++        assert!(latch.load(Ordering::Acquire));
++        drop(later_guard);
++        assert!(!latch.load(Ordering::Acquire));
++    }
++
++    #[test]
++    fn active_compact_request_enters_preparation_once() {
++        let latch = Arc::new(AtomicBool::new(true));
++        let state = RegularTask::fresh_compact_and_continue_state();
++        let guard = CompactAndContinueGuard::new(Arc::clone(&latch));
++
++        assert!(RegularTask::begin_compact_and_continue_preparation(&state, guard).is_ok());
++        assert!(matches!(
++            state.lock().unwrap().as_ref(),
++            Some(CompactAndContinuePhase::AwaitPreparation(_))
++        ));
++
++        let duplicate_guard = CompactAndContinueGuard::new(Arc::clone(&latch));
++        assert!(
++            RegularTask::begin_compact_and_continue_preparation(&state, duplicate_guard).is_err()
++        );
++        assert!(matches!(
++            state.lock().unwrap().as_ref(),
++            Some(CompactAndContinuePhase::AwaitPreparation(_))
++        ));
+     }
+ }
+ 
+@@ -123,13 +259,50 @@ impl SessionTask for RegularTask {
+             .await;
+             return Err(error);
+         }
++        let (next_input, preparing_compaction) = {
++            let mut phase = self
++                .compact_and_continue
++                .lock()
++                .expect("compact-and-continue state lock poisoned");
++            match phase.take() {
++                Some(CompactAndContinuePhase::Prepare(guard)) => {
++                    *phase = Some(CompactAndContinuePhase::AwaitPreparation(guard));
++                    (
++                        internal_developer_input(
++                            &sess,
++                            COMPACT_AND_CONTINUE_PREPARATION_INSTRUCTION,
++                        ),
++                        true,
++                    )
++                }
++                other => {
++                    *phase = other;
++                    (input, false)
++                }
++            }
++        };
++
++        if preparing_compaction {
++            sess.send_event(
++                &ctx,
++                codex_protocol::protocol::EventMsg::Warning(
++                    codex_protocol::protocol::WarningEvent {
++                        message: codex_protocol::protocol::COMPACT_AND_CONTINUE_PREPARING_NOTICE
++                            .to_string(),
++                    },
++                ),
++            )
++            .await;
++        }
++
+         Self::run_turns(
+             sess,
+             ctx,
+-            input,
++            next_input,
+             McpStartupRequirements::default(),
+             prewarmed_client_session,
+             cancellation_token,
++            Arc::clone(&self.compact_and_continue),
+         )
+         .await
+     }
+@@ -144,6 +317,7 @@ impl RegularTask {
+         mut mcp_startup_requirements: McpStartupRequirements,
+         mut prewarmed_client_session: Option<ModelClientSession>,
+         cancellation_token: CancellationToken,
++        compact_and_continue: Arc<std::sync::Mutex<Option<CompactAndContinuePhase>>>,
+     ) -> BoxFuture<'static, SessionTaskResult> {
+         Box::pin(async move {
+             let run_turn_span = trace_span!(
+@@ -152,6 +326,42 @@ impl RegularTask {
+                 turn.id = %ctx.sub_id,
+             );
+             loop {
++                let phase = {
++                    let mut phase = compact_and_continue
++                        .lock()
++                        .expect("compact-and-continue state lock poisoned");
++                    match phase.take() {
++                        Some(CompactAndContinuePhase::Compact(guard)) => {
++                            Some(CompactAndContinuePhase::Compact(guard))
++                        }
++                        other => {
++                            *phase = other;
++                            None
++                        }
++                    }
++                };
++                if let Some(CompactAndContinuePhase::Compact(guard)) = phase {
++                    let compacted = super::compact::run_compaction(
++                        Arc::clone(&sess),
++                        Arc::clone(&ctx),
++                        cancellation_token.child_token(),
++                    )
++                    .await?;
++                    if !compacted || cancellation_token.is_cancelled() {
++                        return Ok(None);
++                    }
++                    sess.flush_rollout().await?;
++                    *compact_and_continue
++                        .lock()
++                        .expect("compact-and-continue state lock poisoned") =
++                        Some(CompactAndContinuePhase::Continue(guard));
++                    next_input = internal_developer_input(
++                        &sess,
++                        "Context compaction is complete. Continue the active work from the compacted conversation. The preparation pause is over. Follow the user's latest instructions and existing approval requirements. Preserve task IDs, verified progress, unresolved questions, and pending operations. If progress depends on an answer or approval from the user, stop and wait for it. Resume at the next authorized step without recapping the handoff.",
++                    );
++                    prewarmed_client_session = None;
++                    continue;
++                }
+                 // Leave stack room for nested event persistence while the turn is polled.
+                 let last_agent_message = Box::pin(run_turn(
+                     Arc::clone(&sess),
+@@ -160,9 +370,74 @@ impl RegularTask {
+                     &mut mcp_startup_requirements,
+                     prewarmed_client_session.take(),
+                     cancellation_token.child_token(),
++                    Arc::clone(&compact_and_continue),
+                 ))
+                 .instrument(run_turn_span.clone())
+                 .await?;
++                if cancellation_token.is_cancelled()
++                    || ctx.terminal_error.lock().await.is_some()
++                    || sess.work_budget().is_exhausted()
++                    || SamplingInterrupt::is_requested_for(&sess, &ctx).await
++                {
++                    // A marker in an interrupted or failed preparation response must never
++                    // authorize compaction. Dropping the phase releases the latched cycle.
++                    compact_and_continue
++                        .lock()
++                        .expect("compact-and-continue state lock poisoned")
++                        .take();
++                    return Ok(Some(RegularTaskOutput {
++                        last_agent_message,
++                        mcp_startup_requirements,
++                    }));
++                }
++                let phase_result = {
++                    let mut phase = compact_and_continue
++                        .lock()
++                        .expect("compact-and-continue state lock poisoned");
++                    match phase.take() {
++                        Some(CompactAndContinuePhase::AwaitPreparation(guard)) => {
++                            if last_agent_message.as_deref().is_some_and(|message| {
++                                message.trim_end().lines().last().is_some_and(|line| {
++                                    line.trim() == "CODEX_CC_PREPARATION_COMPLETE"
++                                })
++                            }) {
++                                *phase = Some(CompactAndContinuePhase::Compact(guard));
++                                1
++                            } else {
++                                drop(guard);
++                                2
++                            }
++                        }
++                        Some(CompactAndContinuePhase::Continue(guard)) => {
++                            drop(guard);
++                            3
++                        }
++                        other => {
++                            *phase = other;
++                            0
++                        }
++                    }
++                };
++                if phase_result == 1 {
++                    next_input = Vec::new();
++                    prewarmed_client_session = None;
++                    continue;
++                }
++                if phase_result == 2 {
++                    sess.send_event(
++                        &ctx,
++                        codex_protocol::protocol::EventMsg::Warning(
++                            codex_protocol::protocol::WarningEvent {
++                                message: codex_protocol::protocol::COMPACT_AND_CONTINUE_PREPARATION_FAILED_NOTICE.to_string(),
++                            },
++                        ),
++                    )
++                    .await;
++                    return Ok(Some(RegularTaskOutput {
++                        last_agent_message,
++                        mcp_startup_requirements,
++                    }));
++                }
+                 // Preserve pending input for the next turn after an error, exhausted budget,
+                 // or interrupt instead of reopening this turn.
+                 if ctx.terminal_error.lock().await.is_some()
+@@ -180,3 +455,21 @@ impl RegularTask {
+         })
+     }
+ }
++
++fn internal_developer_input(sess: &Session, text: &str) -> Vec<TurnInput> {
++    vec![internal_developer_message(sess, text)]
++}
++
++fn internal_developer_message(sess: &Session, text: &str) -> TurnInput {
++    TurnInput::ResponseItem(ResponseItemEnvelope::new(ResponseItem::Message {
++        status: None,
++        encrypted_content: None,
++        id: Some(sess.context_ids.next_item("msg")),
++        role: "developer".to_string(),
++        content: vec![ContentItem::InputText {
++            text: text.to_string(),
++        }],
++        phase: None,
++        internal_chat_message_metadata_passthrough: None,
++    }))
++}
+diff --git a/codex-rs/ext/queue/src/service.rs b/codex-rs/ext/queue/src/service.rs
+index 420181a04c..345dd292b3 100644
+--- a/codex-rs/ext/queue/src/service.rs
++++ b/codex-rs/ext/queue/src/service.rs
+@@ -22,6 +22,7 @@ use codex_protocol::error::CodexErr;
+ use codex_protocol::protocol::AgentStatus;
+ use codex_protocol::protocol::Event;
+ use codex_protocol::protocol::EventMsg;
++use codex_protocol::protocol::Op;
+ use codex_protocol::protocol::ThreadQueueChangedEvent;
+ use codex_protocol::protocol::W3cTraceContext;
+ use codex_protocol::user_input::MAX_USER_INPUT_TEXT_CHARS;
+@@ -216,6 +217,14 @@ impl QueuedItemService {
+                             let Ok(thread) = manager.get_thread(thread_id).await else {
+                                 return;
+                             };
++                            match service.dispatch_cc(&thread).await {
++                                Ok(true) => return,
++                                Ok(false) => {}
++                                Err(error) => {
++                                    tracing::warn!(%thread_id, %error, "failed to dispatch queued /cc");
++                                    return;
++                                }
++                            }
+                             if matches!(
+                                 thread.agent_status().await,
+                                 AgentStatus::Running
+@@ -286,7 +295,15 @@ impl QueuedItemService {
+             self.emit_changed(thread_id);
+             item
+         };
+-        self.wake_if_loaded(thread_id).await;
++        if is_compact_and_continue(&item.input) {
++            if let Some(manager) = self.thread_manager.upgrade()
++                && let Ok(thread) = manager.get_thread(thread_id).await
++            {
++                self.dispatch_cc(&thread).await?;
++            }
++        } else {
++            self.wake_if_loaded(thread_id).await;
++        }
+         Ok(item)
+     }
+ 
+@@ -416,6 +433,13 @@ impl QueuedItemService {
+                     |id| format!("queued submission not found: {id}"),
+                 ),
+             })?;
++        if is_compact_and_continue(&item.input) {
++            return Err(ThreadStoreError::InvalidRequest {
++                message: "/cc is dispatched automatically by the server that owns the thread"
++                    .to_string(),
++            }
++            .into());
++        }
+         let queued_item_id = item.id.clone();
+         let input @ TurnInput::UserInput { .. } = item.input else {
+             return Err(QueueServiceError::InvalidInput);
+@@ -437,6 +461,34 @@ impl QueuedItemService {
+         Ok(submission)
+     }
+ 
++    async fn dispatch_cc(&self, thread: &CodexThread) -> Result<bool, QueueServiceError> {
++        let _guard = self
++            .dispatch_guard(thread.startup_metadata().thread_id)
++            .await;
++        self.dispatch_cc_locked(thread).await
++    }
++
++    async fn dispatch_cc_locked(&self, thread: &CodexThread) -> Result<bool, QueueServiceError> {
++        let thread_id = thread.startup_metadata().thread_id;
++        let mut claimed = false;
++        for record in self
++            .queue
++            .list_page(thread_id, /*offset*/ 0, MAX_QUEUE_ITEMS)
++            .await?
++        {
++            let Ok(item) = QueuedItem::try_from(record) else {
++                continue;
++            };
++            if is_compact_and_continue(&item.input) {
++                claimed |= self.delete_locked(thread_id, item.id).await?;
++            }
++        }
++        if claimed {
++            thread.submit(Op::CompactAndContinue).await?;
++        }
++        Ok(claimed)
++    }
++
+     async fn dispatch_if_idle(&self, thread_id: ThreadId) -> Result<(), QueueServiceError> {
+         let Some(manager) = self.thread_manager.upgrade() else {
+             return Ok(());
+@@ -445,6 +497,9 @@ impl QueuedItemService {
+             return Ok(());
+         };
+ 
++        if self.dispatch_cc_locked(&thread).await? {
++            return Ok(());
++        }
+         loop {
+             let Some(record) = self
+                 .queue
+@@ -471,6 +526,11 @@ impl QueuedItemService {
+                 continue;
+             }
+ 
++            if is_compact_and_continue(&item.input) {
++                // An external writer may have added a command after the priority scan.
++                self.dispatch_cc_locked(&thread).await?;
++                return Ok(());
++            }
+             match thread
+                 .start_turn_if_idle(
+                     TurnInputRequest::new(item.input)
+@@ -529,6 +589,15 @@ impl QueuedItemService {
+     }
+ }
+ 
++fn is_compact_and_continue(input: &TurnInput) -> bool {
++    matches!(
++        input,
++        TurnInput::UserInput { content, .. }
++            if matches!(content.as_slice(), [UserInput::Text { text, text_elements }]
++                if text.trim() == "/cc" && text_elements.is_empty())
++    )
++}
++
+ async fn prepare_queued_user_input(mut input: TurnInput) -> Result<TurnInput, QueueServiceError> {
+     let TurnInput::UserInput { content, client_id } = &mut input else {
+         return Err(QueueServiceError::InvalidInput);
+diff --git a/codex-rs/ext/queue/tests/queue_service.rs b/codex-rs/ext/queue/tests/queue_service.rs
+index e2a4cd43b7..f2c273eb66 100644
+--- a/codex-rs/ext/queue/tests/queue_service.rs
++++ b/codex-rs/ext/queue/tests/queue_service.rs
+@@ -668,6 +668,76 @@ async fn wait_for_queue_empty(
+     .context("queued item was not consumed")?
+ }
+ 
++#[tokio::test]
++async fn external_cc_interrupts_an_active_turn_before_an_ordinary_queued_message()
++-> anyhow::Result<()> {
++    let (_release_active, active_gate) = oneshot::channel();
++    let (_release_compact, compact_gate) = oneshot::channel();
++    let (server, _completions) = start_streaming_sse_server(vec![
++        vec![
++            StreamingSseChunk {
++                gate: None,
++                body: responses::sse(vec![responses::ev_response_created("active")]),
++            },
++            StreamingSseChunk {
++                gate: Some(active_gate),
++                body: responses::sse(vec![responses::ev_completed("active")]),
++            },
++        ],
++        vec![StreamingSseChunk {
++            gate: Some(compact_gate),
++            body: responses::sse(vec![responses::ev_completed("compact")]),
++        }],
++    ])
++    .await;
++    let (installed, extensions) = registered_queue_extensions();
++    let test = test_codex()
++        .with_extensions(extensions)
++        .build_with_streaming_server(&server)
++        .await?;
++    let thread_id = test.session_configured.thread_id;
++    let queue = install_registered_queue(&test, installed.as_ref())?;
++    let mut watcher_extensions = ExtensionRegistryBuilder::<codex_core::config::Config>::new();
++    codex_queue_extension::install(&mut watcher_extensions, Arc::clone(&queue));
++    let external_runtime = StateRuntime::init(
++        test.codex
++            .state_db()
++            .context("state runtime unavailable")?
++            .sqlite()
++            .clone(),
++        "test-provider".to_string(),
++    )
++    .await?;
++    let external_queue = QueuedItemService::new(
++        Arc::new(LocalQueueStore::new(external_runtime)),
++        Weak::new(),
++        Arc::new(NoopExtensionEventSink),
++    );
++
++    test.codex
++        .start_or_steer_turn(TurnInputRequest::new(user_input("active request")))
++        .await?;
++    tokio::time::timeout(
++        Duration::from_secs(/*secs*/ 5),
++        server.wait_for_request_count(/*count*/ 1),
++    )
++    .await?;
++    let ordinary = external_queue
++        .enqueue(thread_id, user_input("ordinary follow-up"))
++        .await?;
++    external_queue.enqueue(thread_id, user_input("/cc")).await?;
++
++    advance_queue_poll().await;
++    wait_for_event_with_timeout(
++        test.codex.as_ref(),
++        |event| matches!(event, EventMsg::TurnAborted(_)),
++        Duration::from_secs(/*secs*/ 5),
++    )
++    .await;
++    assert_eq!(vec![ordinary], queue.list(thread_id).await?);
++    Ok(())
++}
++
+ #[tokio::test]
+ async fn externally_changed_queues_dispatch_independently_and_retry_failed_wakes()
+ -> anyhow::Result<()> {
+diff --git a/codex-rs/protocol/src/protocol.rs b/codex-rs/protocol/src/protocol.rs
+index 4255f93e05..3461551af8 100644
+--- a/codex-rs/protocol/src/protocol.rs
++++ b/codex-rs/protocol/src/protocol.rs
+@@ -896,6 +896,9 @@ pub enum Op {
+     /// enable/disable state) without restarting the thread.
+     ReloadUserConfig,
+ 
++    /// Compact the conversation and continue the active work in one turn.
++    CompactAndContinue,
++
+     /// Request the agent to summarize the current conversation context.
+     /// The agent will use its existing context (either conversation history or previous response id)
+     /// to generate a summary which will be returned as an AgentMessage event.
+@@ -1150,6 +1153,7 @@ impl Op {
+             }
+             Self::RefreshMcpServers => "refresh_mcp_servers",
+             Self::ReloadUserConfig => "reload_user_config",
++            Self::CompactAndContinue => "compact_and_continue",
+             Self::Compact => "compact",
+             Self::SetThreadMemoryMode { .. } => "set_thread_memory_mode",
+             Self::Review { .. } => "review",
+@@ -1541,6 +1545,16 @@ pub struct EnvironmentConnectionEvent {
+     pub environment_id: String,
+ }
+ 
++pub const COMPACT_AND_CONTINUE_ACCEPTED_NOTICE: &str =
++    "/cc accepted. Pausing at the next safe step.";
++pub const COMPACT_AND_CONTINUE_PREPARING_NOTICE: &str =
++    "/cc: Preparing context for compaction. Saving work to project notes.";
++pub const COMPACT_AND_CONTINUE_ALREADY_ACTIVE_NOTICE: &str =
++    "A /cc compaction-and-continue cycle is already active.";
++
++pub const COMPACT_AND_CONTINUE_PREPARATION_FAILED_NOTICE: &str =
++    "/cc preparation did not confirm completion. Compaction was not started.";
++
+ /// Response event from the agent
+ /// NOTE: Make sure none of these values have optional types, as it will mess up the extension code-gen.
+ #[derive(Debug, Clone, Deserialize, Serialize, Display, JsonSchema, TS)]
+diff --git a/codex-rs/tui/src/app/thread_routing.rs b/codex-rs/tui/src/app/thread_routing.rs
+index 3870117c05..5ddedc0e1d 100644
+--- a/codex-rs/tui/src/app/thread_routing.rs
++++ b/codex-rs/tui/src/app/thread_routing.rs
+@@ -902,6 +902,13 @@ impl App {
+                 app_server.thread_compact_start(thread_id).await?;
+                 Ok(true)
+             }
++            AppCommand::CompactAndContinue => {
++                if let Err(error) = app_server.thread_compact_and_continue(thread_id).await {
++                    self.chat_widget
++                        .add_error_message(format!("Failed to start /cc: {error:#}"));
++                }
++                Ok(true)
++            }
+             AppCommand::SetThreadName { name } => {
+                 let name = name.to_string();
+                 if let Err(error) = app_server.thread_set_name(thread_id, name.clone()).await {
+diff --git a/codex-rs/tui/src/app_command.rs b/codex-rs/tui/src/app_command.rs
+index 3bb5d5ebdc..fe154268b1 100644
+--- a/codex-rs/tui/src/app_command.rs
++++ b/codex-rs/tui/src/app_command.rs
+@@ -193,6 +193,7 @@ pub(crate) enum AppCommand {
+         force_reload: bool,
+     },
+     Compact,
++    CompactAndContinue,
+     SetThreadName {
+         name: String,
+     },
+diff --git a/codex-rs/tui/src/app_server_session.rs b/codex-rs/tui/src/app_server_session.rs
+index 664f4aa6a3..c4066e70c6 100644
+--- a/codex-rs/tui/src/app_server_session.rs
++++ b/codex-rs/tui/src/app_server_session.rs
+@@ -93,6 +93,7 @@ use codex_app_server_protocol::ThreadBackgroundTerminalsCleanParams;
+ use codex_app_server_protocol::ThreadBackgroundTerminalsCleanResponse;
+ use codex_app_server_protocol::ThreadBackgroundTerminalsListParams;
+ use codex_app_server_protocol::ThreadBackgroundTerminalsListResponse;
++use codex_app_server_protocol::ThreadCompactAndContinueResponse;
+ use codex_app_server_protocol::ThreadCompactStartParams;
+ use codex_app_server_protocol::ThreadCompactStartResponse;
+ use codex_app_server_protocol::ThreadDeleteParams;
+@@ -2395,6 +2396,21 @@ impl AppServerSession {
+         }
+     }
+ 
++    pub(crate) async fn thread_compact_and_continue(&mut self, thread_id: ThreadId) -> Result<()> {
++        let request_id = self.next_request_id();
++        let _: ThreadCompactAndContinueResponse = self
++            .request_handle()
++            .request_typed(ClientRequest::ThreadCompactAndContinue {
++                request_id,
++                params: ThreadCompactStartParams {
++                    thread_id: thread_id.to_string(),
++                },
++            })
++            .await
++            .wrap_err("thread/compactAndContinue failed")?;
++        Ok(())
++    }
++
+     pub(crate) async fn thread_compact_start(&mut self, thread_id: ThreadId) -> Result<()> {
+         let request_id = self.next_request_id();
+         let _: ThreadCompactStartResponse = self
+diff --git a/codex-rs/tui/src/bottom_pane/chat_composer.rs b/codex-rs/tui/src/bottom_pane/chat_composer.rs
+index 57b9f0a712..8a22fd84b6 100644
+--- a/codex-rs/tui/src/bottom_pane/chat_composer.rs
++++ b/codex-rs/tui/src/bottom_pane/chat_composer.rs
+@@ -60,6 +60,7 @@
+ //! [`ChatComposer::handle_key_event_without_popup`]. After every handled key, we call
+ //! [`ChatComposer::sync_popups`] so UI state follows the latest buffer/cursor.
+ //! The composer submit shortcut remains active while slash-argument suggestions are open.
++//! A standalone /cc dispatches immediately, including when a queue shortcut submits it.
+ //! A pending backend handoff uses the basic editor and paste detection while holding submission.
+ //! Redraws preserve the paste detector's window so trailing keys stay with the outgoing composer.
+ //! Fresh Vim drafts start in Insert; Normal `/` and `?` search the composer.
+@@ -3362,6 +3363,16 @@ impl ChatComposer {
+             if let Some(pasted) = self.draft.paste_burst.flush_before_modified_input() {
+                 self.apply_paste(pasted);
+             }
++            let draft = self.draft.textarea.text();
++            if draft.trim_end() == "/cc"
++                && matches!(
++                    self.slash_input().bare_command(draft),
++                    Some(SlashCommandItem::Builtin(SlashCommand::Cc))
++                )
++                && let Some(result) = self.try_dispatch_bare_slash_command()
++            {
++                return (result, true);
++            }
+             let visible_shell_command = self.is_bang_shell_command();
+             let original_input = self.current_text();
+             let original_text_elements = self.current_text_elements();
+diff --git a/codex-rs/tui/src/chatwidget.rs b/codex-rs/tui/src/chatwidget.rs
+index 640bea00f4..4eb44efeeb 100644
+--- a/codex-rs/tui/src/chatwidget.rs
++++ b/codex-rs/tui/src/chatwidget.rs
+@@ -686,6 +686,7 @@ pub(crate) struct ChatWidget {
+     // Preserves reasoning-summary part boundaries for transcript-only recording.
+     reasoning_summary_parts: Vec<String>,
+     status_state: StatusState,
++    compact_and_continue_details: Option<String>,
+     review: ReviewState,
+     // Active hook runs render in a dedicated live cell so they can run alongside tools.
+     active_hook_cell: Option<HookCell>,
+@@ -1906,7 +1907,10 @@ impl ChatWidget {
+         if self.blocks_direct_input
+             && matches!(
+                 &op,
+-                AppCommand::UserTurn { .. } | AppCommand::Review { .. } | AppCommand::Compact
++                AppCommand::UserTurn { .. }
++                    | AppCommand::Review { .. }
++                    | AppCommand::Compact
++                    | AppCommand::CompactAndContinue
+             )
+         {
+             self.add_error_message(if let Some(reason) = self.read_only_thread {
+diff --git a/codex-rs/tui/src/chatwidget/compaction.rs b/codex-rs/tui/src/chatwidget/compaction.rs
+index e05180a9ee..9bb524f7f5 100644
+--- a/codex-rs/tui/src/chatwidget/compaction.rs
++++ b/codex-rs/tui/src/chatwidget/compaction.rs
+@@ -22,6 +22,7 @@ impl ChatWidget {
+         {
+             return;
+         }
++        self.compact_and_continue_details = None;
+         self.flush_answer_stream_with_separator();
+         let now = Instant::now();
+         let started_at = now.checked_sub(elapsed).unwrap_or(now);
+diff --git a/codex-rs/tui/src/chatwidget/constructor.rs b/codex-rs/tui/src/chatwidget/constructor.rs
+index a1e571a254..736d76fc26 100644
+--- a/codex-rs/tui/src/chatwidget/constructor.rs
++++ b/codex-rs/tui/src/chatwidget/constructor.rs
+@@ -243,6 +243,7 @@ impl ChatWidget {
+             reasoning_header: None,
+             reasoning_summary_parts: Vec::new(),
+             status_state: StatusState::default(),
++            compact_and_continue_details: None,
+             review: ReviewState::default(),
+             active_hook_cell: None,
+             pet_http_client,
+diff --git a/codex-rs/tui/src/chatwidget/protocol.rs b/codex-rs/tui/src/chatwidget/protocol.rs
+index 94e02c7023..68f50d9eff 100644
+--- a/codex-rs/tui/src/chatwidget/protocol.rs
++++ b/codex-rs/tui/src/chatwidget/protocol.rs
+@@ -160,6 +160,14 @@ impl ChatWidget {
+                 self.awaiting_cloud_turn &= replay_kind.is_some();
+                 self.restore_realtime_transcripts_before_turn(&notification.turn.id);
+                 self.handle_turn_completed_notification(notification, replay_kind);
++                if self.compact_and_continue_details.take().is_some() {
++                    self.bottom_pane.update_status(
++                        self.status_state.current_status.header.clone(),
++                        self.status_state.current_status.details.clone(),
++                        StatusDetailsCapitalization::Preserve,
++                        self.status_state.current_status.details_max_lines,
++                    );
++                }
+             }
+             ServerNotification::ItemStarted(notification) => {
+                 self.handle_item_started_notification(notification, replay_kind);
+@@ -325,7 +333,32 @@ impl ChatWidget {
+                 ]);
+             }
+             ServerNotification::Warning(notification) => {
+-                if self.warning_display_state.startup_complete {
++                if notification.message
++                    == codex_protocol::protocol::COMPACT_AND_CONTINUE_ACCEPTED_NOTICE
++                {
++                    self.compact_and_continue_details = Some(notification.message);
++                } else if notification.message
++                    == codex_protocol::protocol::COMPACT_AND_CONTINUE_PREPARING_NOTICE
++                {
++                    self.compact_and_continue_details = Some(notification.message);
++                } else if notification.message
++                    == codex_protocol::protocol::COMPACT_AND_CONTINUE_PREPARATION_FAILED_NOTICE
++                {
++                    self.compact_and_continue_details = None;
++                    self.add_to_history(history_cell::new_visible_warning_event(
++                        notification.message,
++                    ));
++                    self.request_redraw();
++                } else if notification.message
++                    == codex_protocol::protocol::COMPACT_AND_CONTINUE_ALREADY_ACTIVE_NOTICE
++                    || notification.message.starts_with("/cc could not")
++                    || notification.message.starts_with("Cannot start /cc.")
++                {
++                    self.add_to_history(history_cell::new_visible_warning_event(
++                        notification.message,
++                    ));
++                    self.request_redraw();
++                } else if self.warning_display_state.startup_complete {
+                     self.on_warning(notification.message);
+                 } else if self
+                     .warning_display_state
+@@ -487,6 +520,15 @@ impl ChatWidget {
+                 self.status_state.current_status.details_max_lines,
+             );
+         }
++        if let Some(details) = &self.compact_and_continue_details {
++            self.bottom_pane.ensure_status_indicator();
++            self.bottom_pane.update_status(
++                self.status_state.current_status.header.clone(),
++                Some(details.clone()),
++                StatusDetailsCapitalization::Preserve,
++                2,
++            );
++        }
+         self.thread_usage.replaying_turn_completion = was_replaying_turn_completion;
+     }
+ 
+diff --git a/codex-rs/tui/src/chatwidget/slash_dispatch.rs b/codex-rs/tui/src/chatwidget/slash_dispatch.rs
+index f2df7a5009..1c020cb4db 100644
+--- a/codex-rs/tui/src/chatwidget/slash_dispatch.rs
++++ b/codex-rs/tui/src/chatwidget/slash_dispatch.rs
+@@ -430,6 +430,9 @@ impl ChatWidget {
+                 self.input_queue.user_turn_pending_start = true;
+                 self.app_event_tx.compact();
+             }
++            SlashCommand::Cc => {
++                self.submit_op(AppCommand::CompactAndContinue);
++            }
+             SlashCommand::Recap => {
+                 let Some(thread_id) = self.thread_id else {
+                     self.add_error_message(
+@@ -1446,6 +1449,7 @@ impl ChatWidget {
+             | SlashCommand::Fork
+             | SlashCommand::Init
+             | SlashCommand::Compact
++            | SlashCommand::Cc
+             | SlashCommand::Review
+             | SlashCommand::Model
+             | SlashCommand::Presets
+diff --git a/codex-rs/tui/src/chatwidget/streaming.rs b/codex-rs/tui/src/chatwidget/streaming.rs
+index 15cbe04f11..2af0311d32 100644
+--- a/codex-rs/tui/src/chatwidget/streaming.rs
++++ b/codex-rs/tui/src/chatwidget/streaming.rs
+@@ -14,6 +14,12 @@ fn streamed_message_matches_completed(streamed: &str, completed: &str) -> bool {
+ }
+ 
+ impl ChatWidget {
++    fn hide_status_indicator_for_stream(&mut self) {
++        if self.compact_and_continue_details.is_none() {
++            self.bottom_pane.hide_status_indicator();
++        }
++    }
++
+     /// Finish the visible line and remember the latest one for the next sample.
+     fn refresh_reasoning_heading(&mut self) -> bool {
+         let item_id = self.status_state.reasoning_item_id.as_deref();
+@@ -130,7 +136,7 @@ impl ChatWidget {
+             // Match newline-committed streaming behavior: once assistant output is ready to be
+             // committed into history, hide the inline status row so transcript content replaces it.
+             if cell.is_some() {
+-                self.bottom_pane.hide_status_indicator();
++                self.hide_status_indicator_for_stream();
+             }
+             let deferred_history_cell =
+                 if scrollback_reflow == crate::app_event::ConsolidationScrollbackReflow::Required {
+@@ -214,6 +220,14 @@ impl ChatWidget {
+             StatusDetailsCapitalization::Preserve,
+             self.status_state.current_status.details_max_lines,
+         );
++        if let Some(details) = &self.compact_and_continue_details {
++            self.bottom_pane.update_status(
++                self.status_state.current_status.header.clone(),
++                Some(details.clone()),
++                StatusDetailsCapitalization::Preserve,
++                2,
++            );
++        }
+         self.status_state.pending_status_indicator_restore = false;
+     }
+ 
+@@ -670,7 +684,7 @@ impl ChatWidget {
+             if !unrelated_activity {
+                 self.prepare_assistant_message();
+                 self.mark_safety_buffering_agent_message_started();
+-                self.bottom_pane.hide_status_indicator();
++                self.hide_status_indicator_for_stream();
+             }
+             let context = self.thread_id.and_then(|thread_id| {
+                 crate::inline_visualization::InlineVisualizationContext::from_config(
+@@ -802,7 +816,7 @@ impl ChatWidget {
+             now,
+         );
+         for cell in outcome.cells {
+-            self.bottom_pane.hide_status_indicator();
++            self.hide_status_indicator_for_stream();
+             self.add_boxed_history(cell);
+         }
+         if scope == CommitTickScope::AnyMode || outcome.has_controller {
+@@ -851,7 +865,7 @@ impl ChatWidget {
+ 
+     pub(super) fn handle_stream_finished(&mut self) {
+         if self.task_complete_pending {
+-            self.bottom_pane.hide_status_indicator();
++            self.hide_status_indicator_for_stream();
+             self.task_complete_pending = false;
+         }
+         // A completed stream indicates non-exec content was just inserted.
+@@ -919,11 +933,11 @@ impl ChatWidget {
+                 return self.clear_active_stream_tail();
+             }
+ 
+-            self.bottom_pane.hide_status_indicator();
+             let cell = history_cell::StreamingAgentTailCell::new(
+                 tail_lines,
+                 controller.tail_starts_stream(),
+             );
++            self.hide_status_indicator_for_stream();
+             if self
+                 .transcript
+                 .active_cell
+@@ -948,11 +962,11 @@ impl ChatWidget {
+                 return self.clear_active_stream_tail();
+             }
+ 
+-            self.bottom_pane.hide_status_indicator();
+             let cell = history_cell::StreamingPlanTailCell::new(
+                 tail_lines,
+                 !controller.tail_starts_stream(),
+             );
++            self.hide_status_indicator_for_stream();
+             if self
+                 .transcript
+                 .active_cell
+diff --git a/codex-rs/tui/src/chatwidget/tests/app_server.rs b/codex-rs/tui/src/chatwidget/tests/app_server.rs
+index c57ffccaa8..632b6c9790 100644
+--- a/codex-rs/tui/src/chatwidget/tests/app_server.rs
++++ b/codex-rs/tui/src/chatwidget/tests/app_server.rs
+@@ -1325,6 +1325,134 @@ async fn live_app_server_warning_notification_renders_message() {
+ ");
+ }
+ 
++#[tokio::test]
++async fn compact_and_continue_status_stays_visible_until_turn_completion() {
++    let (mut chat, mut rx, _op_rx) = make_chatwidget_manual(/*model_override*/ None).await;
++    chat.thread_id = Some(ThreadId::new());
++    chat.bottom_pane.ensure_status_indicator();
++    chat.bottom_pane.hide_status_indicator();
++    assert!(chat.bottom_pane.status_widget().is_none());
++
++    chat.handle_server_notification(
++        ServerNotification::Warning(WarningNotification {
++            thread_id: None,
++            message: codex_protocol::protocol::COMPACT_AND_CONTINUE_ACCEPTED_NOTICE.to_string(),
++        }),
++        /*replay_kind*/ None,
++    );
++    assert_eq!(
++        chat.bottom_pane
++            .status_widget()
++            .and_then(|status| status.details()),
++        Some(codex_protocol::protocol::COMPACT_AND_CONTINUE_ACCEPTED_NOTICE)
++    );
++
++    chat.handle_streaming_delta("A streamed response".to_string());
++    assert_eq!(
++        chat.bottom_pane
++            .status_widget()
++            .and_then(|status| status.details()),
++        Some(codex_protocol::protocol::COMPACT_AND_CONTINUE_ACCEPTED_NOTICE)
++    );
++
++    chat.handle_server_notification(
++        ServerNotification::TurnStarted(TurnStartedNotification {
++            thread_id: chat.thread_id.expect("thread id").to_string(),
++            turn: AppServerTurn {
++                id: "turn-current".to_string(),
++                root_turn_id: None,
++                items_view: codex_app_server_protocol::TurnItemsView::Full,
++                items: Vec::new(),
++                status: AppServerTurnStatus::InProgress,
++                error: None,
++                started_at: Some(0),
++                completed_at: None,
++                duration_ms: None,
++            },
++        }),
++        /*replay_kind*/ None,
++    );
++    assert_eq!(
++        chat.bottom_pane
++            .status_widget()
++            .and_then(|status| status.details()),
++        Some(codex_protocol::protocol::COMPACT_AND_CONTINUE_ACCEPTED_NOTICE)
++    );
++
++    chat.handle_server_notification(
++        ServerNotification::Warning(WarningNotification {
++            thread_id: None,
++            message: codex_protocol::protocol::COMPACT_AND_CONTINUE_ALREADY_ACTIVE_NOTICE
++                .to_string(),
++        }),
++        /*replay_kind*/ None,
++    );
++    assert_eq!(
++        chat.bottom_pane
++            .status_widget()
++            .and_then(|status| status.details()),
++        Some(codex_protocol::protocol::COMPACT_AND_CONTINUE_ACCEPTED_NOTICE)
++    );
++    let duplicate_warning = drain_insert_history_normalized(&mut rx);
++    assert_eq!(duplicate_warning.len(), 1);
++    assert!(
++        lines_to_single_string(&duplicate_warning[0])
++            .contains(codex_protocol::protocol::COMPACT_AND_CONTINUE_ALREADY_ACTIVE_NOTICE)
++    );
++
++    chat.handle_server_notification(
++        ServerNotification::Warning(WarningNotification {
++            thread_id: None,
++            message: "An unrelated warning arrived.".to_string(),
++        }),
++        /*replay_kind*/ None,
++    );
++    assert_eq!(
++        chat.bottom_pane
++            .status_widget()
++            .and_then(|status| status.details()),
++        Some(codex_protocol::protocol::COMPACT_AND_CONTINUE_ACCEPTED_NOTICE)
++    );
++
++    chat.handle_server_notification(
++        ServerNotification::Warning(WarningNotification {
++            thread_id: None,
++            message: codex_protocol::protocol::COMPACT_AND_CONTINUE_PREPARING_NOTICE.to_string(),
++        }),
++        /*replay_kind*/ None,
++    );
++    assert_eq!(
++        chat.bottom_pane
++            .status_widget()
++            .and_then(|status| status.details()),
++        Some(codex_protocol::protocol::COMPACT_AND_CONTINUE_PREPARING_NOTICE)
++    );
++
++    chat.handle_server_notification(
++        ServerNotification::TurnCompleted(TurnCompletedNotification {
++            thread_id: chat.thread_id.expect("thread id").to_string(),
++            turn: AppServerTurn {
++                id: "turn-cc".to_string(),
++                root_turn_id: None,
++                items_view: codex_app_server_protocol::TurnItemsView::Summary,
++                items: Vec::new(),
++                status: AppServerTurnStatus::Completed,
++                error: None,
++                started_at: None,
++                completed_at: Some(0),
++                duration_ms: None,
++            },
++        }),
++        /*replay_kind*/ None,
++    );
++    assert!(
++        chat.bottom_pane
++            .status_widget()
++            .and_then(|status| status.details())
++            .is_none_or(|details| !details.starts_with("/cc"))
++    );
++}
++
+ #[tokio::test]
+ async fn live_app_server_guardian_warning_notification_renders_message() {
+     let (mut chat, mut rx, _op_rx) = make_chatwidget_manual(/*model_override*/ None).await;
+diff --git a/codex-rs/tui/src/chatwidget/tests/compaction_tests.rs b/codex-rs/tui/src/chatwidget/tests/compaction_tests.rs
+index 291dc844f4..611acca2f5 100644
+--- a/codex-rs/tui/src/chatwidget/tests/compaction_tests.rs
++++ b/codex-rs/tui/src/chatwidget/tests/compaction_tests.rs
+@@ -37,9 +37,24 @@ async fn compaction_status_survives_follow_up_and_preserves_turn_time() {
+     chat.on_agent_message_delta("Previous commentary\n".to_string());
+     chat.on_commit_tick();
+     assert!(!chat.bottom_pane.status_indicator_visible());
++    chat.compact_and_continue_details =
++        Some(codex_protocol::protocol::COMPACT_AND_CONTINUE_PREPARING_NOTICE.to_string());
++    chat.bottom_pane.update_status(
++        "Working".to_string(),
++        chat.compact_and_continue_details.clone(),
++        StatusDetailsCapitalization::Preserve,
++        2,
++    );
+     chat.handle_server_notification(compaction_started("compact-1"), /*replay_kind*/ None);
+     chat.on_commit_tick();
++    assert!(chat.compact_and_continue_details.is_none());
+     assert!(chat.bottom_pane.status_indicator_visible());
++    assert_eq!(
++        chat.bottom_pane
++            .status_widget()
++            .and_then(|status| status.details()),
++        Some(compaction::COMPACTION_DETAILS)
++    );
+ 
+     let started_at = Instant::now() - Duration::from_secs(/*secs*/ 83);
+     chat.status_state.compaction.as_mut().unwrap().started_at = started_at;
+@@ -86,6 +101,12 @@ async fn compaction_status_survives_follow_up_and_preserves_turn_time() {
+         chat.bottom_pane.status_widget().unwrap().header(),
+         "Working"
+     );
++    assert_eq!(
++        chat.bottom_pane
++            .status_widget()
++            .and_then(|status| status.details()),
++        None
++    );
+     assert!(chat.bottom_pane.status_elapsed().unwrap() >= Duration::from_secs(/*secs*/ 600));
+ }
+ 
+diff --git a/codex-rs/tui/src/chatwidget/tests/slash_commands.rs b/codex-rs/tui/src/chatwidget/tests/slash_commands.rs
+index 29f1bfde6e..d7c7133755 100644
+--- a/codex-rs/tui/src/chatwidget/tests/slash_commands.rs
++++ b/codex-rs/tui/src/chatwidget/tests/slash_commands.rs
+@@ -213,6 +213,24 @@ async fn slash_compact_eagerly_queues_follow_up_before_turn_start() {
+     assert_matches!(op_rx.try_recv(), Err(TryRecvError::Empty));
+ }
+ 
++#[tokio::test]
++async fn cc_dispatches_during_an_active_turn() {
++    for key in [KeyCode::Enter, KeyCode::Tab] {
++        let (mut chat, mut rx, mut op_rx) = make_chatwidget_manual(/*model_override*/ None).await;
++        chat.turn_lifecycle.agent_turn_running = true;
++        chat.bottom_pane.set_task_running(/*running*/ true);
++        chat.bottom_pane
++            .set_composer_text("/cc".into(), vec![], vec![]);
++        chat.handle_key_event(KeyEvent::new(key, KeyModifiers::NONE));
++
++        let sent = std::iter::from_fn(|| rx.try_recv().ok())
++            .any(|event| matches!(event, AppEvent::CodexOp(Op::CompactAndContinue)))
++            || matches!(op_rx.try_recv(), Ok(Op::CompactAndContinue));
++        assert!(sent, "/cc should be dispatched immediately via {key:?}");
++        assert!(chat.input_queue.queued_user_messages.is_empty());
++    }
++}
++
+ #[tokio::test]
+ async fn slash_recap_requests_generation_for_current_thread() {
+     let (mut chat, mut rx, _op_rx) = make_chatwidget_manual(/*model_override*/ None).await;
+diff --git a/codex-rs/tui/src/slash_command.rs b/codex-rs/tui/src/slash_command.rs
+index 239a121e35..b3b005a818 100644
+--- a/codex-rs/tui/src/slash_command.rs
++++ b/codex-rs/tui/src/slash_command.rs
+@@ -39,6 +39,7 @@ pub enum SlashCommand {
+     App,
+     Init,
+     Compact,
++    Cc,
+     Config,
+     Recap,
+     Plan,
+@@ -99,6 +100,7 @@ impl SlashCommand {
+             SlashCommand::New => "start a new chat during a conversation",
+             SlashCommand::Init => "create an AGENTS.md file with instructions for Codex",
+             SlashCommand::Compact => "summarize conversation to prevent hitting the context limit",
++            SlashCommand::Cc => "compact context and continue the current work",
+             SlashCommand::Recap => "summarize the current conversation now",
+             SlashCommand::Review => "review my current changes and find issues",
+             SlashCommand::Rename => "rename the current thread",
+@@ -286,7 +288,8 @@ impl SlashCommand {
+             | SlashCommand::Logout
+             | SlashCommand::MemoryDrop
+             | SlashCommand::MemoryUpdate => false,
+-            SlashCommand::Diff
++            SlashCommand::Cc
++            | SlashCommand::Diff
+             | SlashCommand::Archive
+             | SlashCommand::Resume
+             | SlashCommand::Model
+diff --git a/sdk/python/src/openai_codex/generated/v2_all.py b/sdk/python/src/openai_codex/generated/v2_all.py
+index 564c8163ff..83d4d69098 100644
+--- a/sdk/python/src/openai_codex/generated/v2_all.py
++++ b/sdk/python/src/openai_codex/generated/v2_all.py
+@@ -5693,6 +5693,12 @@ class ThreadClosedNotification(BaseModel):
+     thread_id: Annotated[str, Field(alias="threadId")]
+ 
+ 
++class ThreadCompactAndContinueResponse(BaseModel):
++    model_config = ConfigDict(
++        populate_by_name=True,
++    )
++
++
+ class ThreadCompactStartParams(BaseModel):
+     model_config = ConfigDict(
+         populate_by_name=True,
+@@ -7914,6 +7920,18 @@ class ThreadCompactStartRequest(BaseModel):
+     params: ThreadCompactStartParams
+ 
+ 
++class ThreadCompactAndContinueRequest(BaseModel):
++    model_config = ConfigDict(
++        populate_by_name=True,
++    )
++    id: RequestId
++    method: Annotated[
++        Literal["thread/compactAndContinue"],
++        Field(title="Thread/compactAndContinueRequestMethod"),
++    ]
++    params: ThreadCompactStartParams
++
++
+ class ThreadShellCommandRequest(BaseModel):
+     model_config = ConfigDict(
+         populate_by_name=True,
+@@ -14180,6 +14198,7 @@ class ClientRequest(
+         | ThreadSectionMoveRequest
+         | ThreadUnarchiveRequest
+         | ThreadCompactStartRequest
++        | ThreadCompactAndContinueRequest
+         | ThreadShellCommandRequest
+         | ThreadApproveGuardianDeniedActionRequest
+         | ThreadRevertRequest
+@@ -14293,6 +14312,7 @@ class ClientRequest(
+         | ThreadSectionMoveRequest
+         | ThreadUnarchiveRequest
+         | ThreadCompactStartRequest
++        | ThreadCompactAndContinueRequest
+         | ThreadShellCommandRequest
+         | ThreadApproveGuardianDeniedActionRequest
+         | ThreadRevertRequest

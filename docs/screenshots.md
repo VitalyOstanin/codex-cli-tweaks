@@ -1,6 +1,6 @@
 # Screenshot gallery
 
-The screenshots show all 15 patches in the combined Codex build. The sessions, paths, plan data, and status-line values are synthetic. The spotlight keeps the relevant regions at their original brightness and dims the surrounding terminal. Each caption describes what to look for. The [patch guide](patches.md) gives the steps to verify each feature.
+The screenshots show all 18 patches in the combined Codex build. The sessions, paths, plan data, and status-line values are synthetic. The spotlight keeps the relevant regions at their original brightness and dims the surrounding terminal. Each caption describes what to look for. The [patch guide](patches.md) gives the steps to verify each feature.
 
 ## Contents
 
@@ -20,6 +20,8 @@ The screenshots show all 15 patches in the combined Codex build. The sessions, p
 14. [Align task numbers](#14-align-task-numbers)
 15. [Guide wrapped task details](#15-guide-wrapped-task-details)
 16. [Highlight the task counter on hover](#16-highlight-the-task-counter-on-hover)
+17. [Restore plans after compaction](#17-restore-plans-after-compaction)
+18. [Compact and continue](#18-compact-and-continue)
 
 ## 01 Wrapped local links
 
@@ -93,7 +95,7 @@ After reopening, the same checklist and task count return before any new model r
 
 A task can retain elapsed time across updates to its title when the agent keeps the same task ID. It can also carry a percentage, an estimated time remaining, and descriptions of the current work and remaining work. Those fields give the task panel enough detail to show what is happening during a turn.
 
-In this capture the active step has moved from packaging to verifying the archive. The task panel shows the updated 82%, its elapsed time and ETA, and the next step. The task keeps its original start time through the update.
+In this capture the active step has moved from packaging to verifying the archive. The task panel shows the updated 82%, its elapsed time and ETA, and the next step. The task keeps its original start time through the update. ETA uses the local clock and includes the date when it falls on a later day.
 
 ![The task panel shows elapsed time, ETA, 82% progress, and what remains](screenshots/08-task-progress-metadata.png)
 
@@ -160,3 +162,25 @@ The task counter uses the terminal's hover color when you point at it, and a cli
 ![The task counter at rest in a sample Codex session](screenshots/16-task-counter-normal.png)
 
 ![The same task counter after moving the pointer over it](screenshots/16-task-counter-hover.png)
+
+## 17 Restore plans after compaction
+
+After reopening a compacted session through `/resume`, the counter shows `Tasks 1/3` before a new model turn. Open the panel with Alt+T to see the saved task and its progress.
+
+![The reopened session shows its saved plan and active task progress](screenshots/17-restore-compacted-plan.png)
+
+## 18 Compact and continue
+
+Send `/cc` during an active turn. The main screen confirms the pause request
+while Codex finishes the current safe step.
+
+![The /cc confirmation is visible under Working while the sample release check is still running](screenshots/18-compact-and-continue-waiting.png)
+
+At the next safe step, Codex prepares the handoff with the session's tools
+and verifies the project notes. It then compacts the conversation and
+continues in the same session.
+
+The full transcript (`Ctrl+T`) shows the original response, the completed
+compaction, and the first response after work resumes.
+
+![The sample session shows the original response, completed compaction, and resumed response](screenshots/18-compact-and-continue.png)

@@ -18,13 +18,15 @@
 - [14 Align task numbers](#14-align-task-numbers)
 - [15 Guide wrapped task details](#15-guide-wrapped-task-details)
 - [16 Highlight the task counter on hover](#16-highlight-the-task-counter-on-hover)
+- [17 Restore plans after compaction](#17-restore-plans-after-compaction)
+- [18 Compact and continue](#18-compact-and-continue)
 - [Translating task progress labels](#translating-task-progress-labels)
 
 Apply the patches in the order listed in [the patch series](../patches/series). Screenshots show the combined build. Each acceptance check explains how to exercise the corresponding behavior.
 
 ## 01 Wrapped local links
 
-All visible portions of a wrapped Markdown link resolve to the original destination. Local HTML links preserve fragments such as `#details` and `#L12`. Editor links preserve line and column.
+All visible portions of a wrapped Markdown link resolve to the original destination. Local HTML links preserve fragments such as `#details` and `#L12`. Editor links preserve line and column. On Windows, the editor launcher uses the same `PATH` and `PATHEXT` lookup as the external editor, including installations that expose `code.cmd`.
 
 **Acceptance check** — Check plain HTML links, HTML fragments (including `#L12`), and source links with an explicit line and column at 52 and 180 columns. Ctrl+Click each visible row and compare the captured browser or editor destination.
 
@@ -115,9 +117,9 @@ Ctrl+Click opens a URL from a status-line provider link, such as a project repos
 
 ## 12 Task panel
 
-Alt+T or a click on the task count toggles the current plan. A configured binding appears in the header. The panel supports scrolling and can be toggled while a turn is running.
+Alt+T or a click on the task count toggles the current plan. A configured binding appears in the header. The panel supports scrolling and can be toggled while a turn is running. The estimated finish time uses your local clock. A later day also shows the date.
 
-**Acceptance check** — Start a synthetic turn with a plan. Toggle the panel by key and by clicking the counter. Verify that the draft and navigation outside the panel remain usable.
+**Acceptance check** — Start a synthetic turn with a plan. Toggle the panel by key and by clicking the counter. Verify that the draft and navigation outside the panel remain usable. Set the test process time zone to a non-UTC zone and check that ETA shows the expected local clock time without a zone suffix.
 
 [Screenshot](screenshots.md#12-task-panel)
 
@@ -152,6 +154,58 @@ In the default and custom status lines, move the pointer over the task counter. 
 **Acceptance check** — In wide and narrow terminal layouts, move the pointer onto the counter, across it, and onto the cell just outside it. Check that the entire counter highlights while pointed at and that clicking it toggles the panel. Clear the plan and repeat the hover check over `No tasks` in the custom footer.
 
 [Screenshots](screenshots.md#16-highlight-the-task-counter-on-hover)
+
+## 17 Restore plans after compaction
+
+Reopening a session through `/resume` restores the latest saved plan even when its update predates the most recent compaction. The task counter and panel are available before the next model turn. A saved empty plan keeps the list empty.
+
+**Acceptance check** — Set a plan with active and completed tasks, compact the conversation, exit Codex, then reopen the session from the `/resume` picker. Check the task count and active task in the panel before sending another prompt. Clear the plan and repeat to check `No tasks`.
+
+[Screenshot](screenshots.md#17-restore-plans-after-compaction)
+
+## 18 Compact and continue
+
+Use `/cc` in the Codex TUI to pause work at the next safe step, save a
+handoff, compact the conversation, and resume automatically. The main
+screen confirms the pause request while the model or tool is still
+running. Codex preserves the result of the current step and prepares the
+handoff before asking the model for another ordinary work step. If
+Codex rejects the command, it displays the reason.
+
+During preparation, the model uses the session's tools and permissions
+to save and verify outstanding findings and next steps in project notes.
+Codex waits for confirmation from the model before requesting compaction.
+If the notes already describe the current state, the model verifies them
+and reports the handoff. A preparation or compaction error stops the
+cycle. You can also cancel it. Use `/compact` for standalone compaction.
+
+To send the command from another terminal or session:
+
+```bash
+codex queue --thread <session-uuid> --message /cc
+```
+
+The app server that owns the session accepts the command before ordinary
+queued messages, even while the model is working. If an embedded TUI and the
+sender are in separate processes, they must use the same Codex profile and
+the same patch. The embedded server checks the shared queue for changes
+every ten seconds. Add `--resume` to ask the local daemon to load a closed
+session. The queue receipt confirms storage. Check the conversation for the
+saved handoff, the completed compaction, and the subsequent model response.
+
+**Acceptance check** — Keep a model response open on a local Responses
+fixture and send `/cc`. Check the main screen for acceptance before releasing
+the response. Repeat with a running tool. The next model request must
+prepare the handoff using the completed tool result, before any follow-up
+on the original task. A duplicate request reports the reason for rejection
+while the accepted request stays pending. Verify that compaction receives
+the original result and starts after the preparation tool writes and
+verifies the handoff file.
+Check that the next request resumes from the compacted history. Run this
+through the TUI and the external queue. Repeat with failed preparation and
+failed compaction to confirm that each failure stops the sequence.
+
+[See the immediate confirmation and completed cycle in the screenshot gallery.](screenshots.md#18-compact-and-continue)
 
 ## Translating task progress labels
 
