@@ -1,0 +1,760 @@
+diff --git a/codex-rs/app-server/src/request_processors/background_commands.rs b/codex-rs/app-server/src/request_processors/background_commands.rs
+index e690380..2ab8b08 100644
+--- a/codex-rs/app-server/src/request_processors/background_commands.rs
++++ b/codex-rs/app-server/src/request_processors/background_commands.rs
+@@ -45,8 +45,17 @@ impl BackgroundCommands {
+             self.pending.clear();
+             return false;
+         }
+-        let Some(completion) = self.pending.front() else {
+-            return false;
++        let completion = loop {
++            let Some(completion) = self.pending.front() else {
++                return false;
++            };
++            if thread
++                .background_wake_allowed(completion.process_id, &completion.call_id)
++                .await
++            {
++                break completion;
++            }
++            self.pending.pop_front();
+         };
+         if matches!(
+             thread.agent_status().await,
+diff --git a/codex-rs/core/src/codex_thread.rs b/codex-rs/core/src/codex_thread.rs
+index fdf3a38..711a8e9 100644
+--- a/codex-rs/core/src/codex_thread.rs
++++ b/codex-rs/core/src/codex_thread.rs
+@@ -1220,6 +1220,14 @@ impl CodexThread {
+             .await
+     }
+ 
++    pub async fn background_wake_allowed(&self, process_id: i32, call_id: &str) -> bool {
++        self.session
++            .services
++            .unified_exec_manager
++            .background_wake_allowed(process_id, call_id)
++            .await
++    }
++
+     pub async fn terminate_background_terminal(&self, process_id: i32) -> bool {
+         self.session.terminate_background_terminal(process_id).await
+     }
+diff --git a/codex-rs/core/src/tools/handlers/mod.rs b/codex-rs/core/src/tools/handlers/mod.rs
+index 564712a..05b93b4 100644
+--- a/codex-rs/core/src/tools/handlers/mod.rs
++++ b/codex-rs/core/src/tools/handlers/mod.rs
+@@ -85,6 +85,7 @@ pub use send_message_to_user_async::SendMessageToUserAsyncHandler;
+ pub use sleep::SleepHandler;
+ pub use test_sync::TestSyncHandler;
+ pub(crate) use tool_search::ToolSearchHandlerCache;
++pub use unified_exec::BackgroundCommandHandler;
+ pub use unified_exec::ExecCommandHandler;
+ pub(crate) use unified_exec::ExecCommandHandlerOptions;
+ pub use unified_exec::WriteStdinHandler;
+diff --git a/codex-rs/core/src/tools/handlers/shell_spec.rs b/codex-rs/core/src/tools/handlers/shell_spec.rs
+index 3118812..2e70b34 100644
+--- a/codex-rs/core/src/tools/handlers/shell_spec.rs
++++ b/codex-rs/core/src/tools/handlers/shell_spec.rs
+@@ -49,7 +49,7 @@ pub(crate) fn create_exec_command_tool(options: ExecCommandHandlerOptions) -> To
+     properties.insert(
+         "wake_on_exit".to_string(),
+         JsonSchema::boolean(Some(
+-            "When the user requests continuation, start a follow-up in the same open TUI session after a yielded command exits. Omit for ordinary commands. Do not poll the command just to wait for its result."
++            "Enable when follow-up work is needed after a background command exits. The same open TUI session will receive a new turn. Omit if no follow-up is needed. Use background_command to inspect without consuming the follow-up."
+                 .to_string(),
+         )),
+     );
+diff --git a/codex-rs/core/src/tools/handlers/shell_spec_tests.rs b/codex-rs/core/src/tools/handlers/shell_spec_tests.rs
+index 52309ff..82d74c6 100644
+--- a/codex-rs/core/src/tools/handlers/shell_spec_tests.rs
++++ b/codex-rs/core/src/tools/handlers/shell_spec_tests.rs
+@@ -38,7 +38,7 @@ fn exec_command_tool_matches_expected_spec() {
+         (
+             "wake_on_exit".to_string(),
+             JsonSchema::boolean(Some(
+-                "When the user requests continuation, start a follow-up in the same open TUI session after a yielded command exits. Omit for ordinary commands. Do not poll the command just to wait for its result."
++                "Enable when follow-up work is needed after a background command exits. The same open TUI session will receive a new turn. Omit if no follow-up is needed. Use background_command to inspect without consuming the follow-up."
+                     .to_string(),
+             )),
+         ),
+diff --git a/codex-rs/core/src/tools/handlers/unified_exec.rs b/codex-rs/core/src/tools/handlers/unified_exec.rs
+index 51401d6..04325fe 100644
+--- a/codex-rs/core/src/tools/handlers/unified_exec.rs
++++ b/codex-rs/core/src/tools/handlers/unified_exec.rs
+@@ -19,9 +19,11 @@ use serde::Deserialize;
+ use std::path::PathBuf;
+ use std::sync::Arc;
+ 
++mod background_command;
+ mod exec_command;
+ pub(crate) mod preparation;
+ mod write_stdin;
++pub use background_command::BackgroundCommandHandler;
+ 
+ pub use exec_command::ExecCommandHandler;
+ pub(crate) use exec_command::ExecCommandHandlerOptions;
+diff --git a/codex-rs/core/src/tools/handlers/unified_exec/background_command.rs b/codex-rs/core/src/tools/handlers/unified_exec/background_command.rs
+new file mode 100644
+index 0000000..e60421d
+--- /dev/null
++++ b/codex-rs/core/src/tools/handlers/unified_exec/background_command.rs
+@@ -0,0 +1,115 @@
++use std::collections::BTreeMap;
++
++use codex_tools::JsonSchema;
++use codex_tools::ResponsesApiTool;
++use codex_tools::ToolName;
++use codex_tools::ToolSpec;
++use serde::Deserialize;
++use serde_json::json;
++
++use crate::function_tool::FunctionCallError;
++use crate::tools::context::FunctionToolOutput;
++use crate::tools::context::ToolInvocation;
++use crate::tools::context::ToolPayload;
++use crate::tools::context::boxed_tool_output;
++use crate::tools::handlers::parse_arguments;
++use crate::tools::registry::CoreToolRuntime;
++use crate::tools::registry::ToolExecutor;
++
++#[derive(Deserialize)]
++#[serde(tag = "operation", rename_all = "snake_case", deny_unknown_fields)]
++enum Operation {
++    List,
++    Read { session_id: i32 },
++    Stop { session_id: i32 },
++    SetWake { session_id: i32, wake_on_exit: bool },
++}
++
++pub struct BackgroundCommandHandler;
++
++impl ToolExecutor<ToolInvocation> for BackgroundCommandHandler {
++    fn tool_name(&self) -> ToolName {
++        ToolName::plain("background_command")
++    }
++
++    fn spec(&self) -> ToolSpec {
++        ToolSpec::Function(ResponsesApiTool {
++            name: "background_command".into(),
++            description: "Manage background commands in this conversation. List active and recently completed commands, read status and bounded output without consuming the completion event, stop a command and suppress its pending follow-up, or change wake_on_exit for a running command. Start commands with exec_command and send stdin with write_stdin.".into(),
++            strict: false,
++            defer_loading: None,
++            parameters: JsonSchema::object(
++                BTreeMap::from([
++                    ("operation".into(), JsonSchema::string_enum(
++                        vec![json!("list"), json!("read"), json!("stop"), json!("set_wake")], None)),
++                    ("session_id".into(), JsonSchema::integer(
++                        Some("ID returned by exec_command or list. Required except for list.".into()))),
++                    ("wake_on_exit".into(), JsonSchema::boolean(
++                        Some("Required for set_wake.".into()))),
++                ]),
++                Some(vec!["operation".into()]),
++                Some(false.into()),
++            ),
++            output_schema: None,
++        })
++    }
++
++    fn handle(&self, invocation: ToolInvocation) -> codex_tools::ToolExecutorFuture<'_> {
++        Box::pin(async move {
++            let ToolPayload::Function { arguments } = invocation.payload else {
++                return Err(FunctionCallError::RespondToModel(
++                    "Expected function arguments.".into(),
++                ));
++            };
++            let manager = &invocation.session.services.unified_exec_manager;
++            let unknown = || {
++                FunctionCallError::RespondToModel(
++                    "No background command with that session_id is available in this conversation."
++                        .into(),
++                )
++            };
++            let value = match parse_arguments::<Operation>(&arguments)? {
++                Operation::List => json!({"commands": manager.list_background_commands().await}),
++                Operation::Read { session_id } => {
++                    let command = manager
++                        .read_background_command(session_id)
++                        .await
++                        .ok_or_else(unknown)?;
++                    json!(command)
++                }
++                Operation::Stop { session_id } => {
++                    let outcome = manager
++                        .stop_background_command(session_id)
++                        .await
++                        .ok_or_else(unknown)?;
++                    json!({"session_id": session_id, "outcome": outcome})
++                }
++                Operation::SetWake {
++                    session_id,
++                    wake_on_exit,
++                } => {
++                    if !manager
++                        .update_background_wake(session_id, wake_on_exit)
++                        .await
++                    {
++                        return Err(FunctionCallError::RespondToModel(
++                            "set_wake requires a running background command in this conversation."
++                                .into(),
++                        ));
++                    }
++                    json!({"session_id": session_id, "wake_on_exit": wake_on_exit})
++                }
++            };
++            Ok(boxed_tool_output(FunctionToolOutput::from_text(
++                value.to_string(),
++                None,
++            )))
++        })
++    }
++}
++
++impl CoreToolRuntime for BackgroundCommandHandler {
++    fn matches_kind(&self, payload: &ToolPayload) -> bool {
++        matches!(payload, ToolPayload::Function { .. })
++    }
++}
+diff --git a/codex-rs/core/src/tools/spec_plan.rs b/codex-rs/core/src/tools/spec_plan.rs
+index d765799..bc30814 100644
+--- a/codex-rs/core/src/tools/spec_plan.rs
++++ b/codex-rs/core/src/tools/spec_plan.rs
+@@ -8,6 +8,7 @@ use crate::tools::code_mode::code_mode_schema_options;
+ use crate::tools::code_mode::execute_spec::create_code_mode_tool;
+ use crate::tools::effective_tool_mode;
+ use crate::tools::handlers::ApplyPatchHandler;
++use crate::tools::handlers::BackgroundCommandHandler;
+ use crate::tools::handlers::CodeModeExecuteHandler;
+ use crate::tools::handlers::CodeModeWaitHandler;
+ use crate::tools::handlers::ConfigTool;
+@@ -1470,6 +1471,7 @@ fn add_shell_tools(context: &CoreToolPlanContext<'_>, registry: &mut ToolRegistr
+     if features.enabled(Feature::UnifiedExec) {
+         registry.add(ExecCommandHandler::new(options));
+         registry.add(WriteStdinHandler);
++        registry.add(BackgroundCommandHandler);
+     } else {
+         // Managed requirements are the only configuration path that can keep
+         // unified exec disabled. Preserve command execution without exposing a
+diff --git a/codex-rs/core/src/unified_exec/async_watcher.rs b/codex-rs/core/src/unified_exec/async_watcher.rs
+index 862c697..462c72e 100644
+--- a/codex-rs/core/src/unified_exec/async_watcher.rs
++++ b/codex-rs/core/src/unified_exec/async_watcher.rs
+@@ -167,6 +167,17 @@ pub(crate) fn exit_watcher(
+         let _interaction_guard = interaction_lock.lock_owned().await;
+ 
+         let duration = Instant::now().saturating_duration_since(started_at);
++        session_ref
++            .services
++            .unified_exec_manager
++            .remember_background_completion(
++                process_id,
++                &call_id,
++                &command.join(" "),
++                &process,
++                duration,
++            )
++            .await;
+         let completion = process
+             .exit_code()
+             .filter(|_| {
+diff --git a/codex-rs/core/src/unified_exec/background_commands.rs b/codex-rs/core/src/unified_exec/background_commands.rs
+new file mode 100644
+index 0000000..503eb0d
+--- /dev/null
++++ b/codex-rs/core/src/unified_exec/background_commands.rs
+@@ -0,0 +1,270 @@
++use std::sync::Arc;
++use std::sync::atomic::AtomicBool;
++use std::sync::atomic::Ordering;
++use std::time::Duration;
++
++use codex_utils_output_truncation::TruncationPolicy;
++use codex_utils_output_truncation::truncate_text;
++use serde::Serialize;
++
++use super::ProcessEntry;
++use super::UnifiedExecProcess;
++use super::UnifiedExecProcessManager;
++use super::output::CapturedStream;
++
++const MAX_COMPLETED_COMMANDS: usize = 32;
++const MAX_OUTPUT_BYTES: usize = 8192;
++const MAX_COMMAND_BYTES: usize = 512;
++
++#[derive(Clone, Serialize)]
++pub(crate) struct BackgroundCommand {
++    session_id: i32,
++    command: String,
++    status: CommandStatus,
++    elapsed_ms: u64,
++    exit_code: Option<i32>,
++    wake_on_exit: bool,
++    #[serde(skip_serializing_if = "Option::is_none")]
++    output: Option<String>,
++    #[serde(skip_serializing_if = "Option::is_none")]
++    error: Option<String>,
++}
++
++#[derive(Clone, Copy, Serialize)]
++#[serde(rename_all = "snake_case")]
++enum CommandStatus {
++    Running,
++    Exited,
++    Stopped,
++    Failed,
++}
++
++pub(super) struct CompletedCommand {
++    command: BackgroundCommand,
++    call_id: String,
++    wake_on_exit: Arc<AtomicBool>,
++}
++
++impl BackgroundCommand {
++    fn from_process(
++        process: &UnifiedExecProcess,
++        session_id: i32,
++        command: &str,
++        elapsed: Duration,
++    ) -> Self {
++        let error = process.failure_message();
++        let exit_code = process.exit_code();
++        let status = if process.termination_requested.load(Ordering::Acquire) {
++            CommandStatus::Stopped
++        } else if error.is_some() {
++            CommandStatus::Failed
++        } else if process.has_exited() || exit_code.is_some() {
++            CommandStatus::Exited
++        } else {
++            CommandStatus::Running
++        };
++        Self {
++            session_id,
++            command: truncate_text(command, TruncationPolicy::Bytes(MAX_COMMAND_BYTES)),
++            status,
++            elapsed_ms: u64::try_from(elapsed.as_millis()).unwrap_or(u64::MAX),
++            exit_code,
++            wake_on_exit: process.wake_on_exit.load(Ordering::Acquire),
++            output: None,
++            error,
++        }
++    }
++
++    fn from_entry(entry: &ProcessEntry) -> Self {
++        Self::from_process(
++            &entry.process,
++            entry.process_id,
++            &entry.hook_command,
++            entry.started_at.elapsed(),
++        )
++    }
++
++    fn without_output(mut self) -> Self {
++        self.output = None;
++        self
++    }
++}
++
++impl CompletedCommand {
++    pub(super) fn session_id(&self) -> i32 {
++        self.command.session_id
++    }
++
++    fn snapshot(&self) -> BackgroundCommand {
++        let mut command = self.command.clone();
++        command.wake_on_exit = self.wake_on_exit.load(Ordering::Acquire);
++        command
++    }
++}
++
++async fn output_snapshot(process: &UnifiedExecProcess) -> String {
++    let output = process.output_handles().output_buffer.lock().await;
++    CapturedStream::from(&output.transcript)
++        .render(Some(TruncationPolicy::Bytes(MAX_OUTPUT_BYTES)), None)
++}
++
++impl UnifiedExecProcessManager {
++    pub(crate) async fn list_background_commands(&self) -> Vec<BackgroundCommand> {
++        let store = self.process_store.lock().await;
++        let mut active = store
++            .processes
++            .values()
++            .filter(|entry| entry.process.published_background.load(Ordering::Acquire))
++            .filter(|entry| {
++                !store.completed_commands.iter().any(|command| {
++                    command.session_id() == entry.process_id && command.call_id == entry.call_id
++                })
++            })
++            .map(BackgroundCommand::from_entry)
++            .collect::<Vec<_>>();
++        active.sort_by_key(|command| command.session_id);
++        active.extend(
++            store
++                .completed_commands
++                .iter()
++                .rev()
++                .map(|command| command.snapshot().without_output()),
++        );
++        active
++    }
++
++    pub(crate) async fn read_background_command(&self, id: i32) -> Option<BackgroundCommand> {
++        let (mut command, process) = {
++            let store = self.process_store.lock().await;
++            if let Some(command) = store
++                .completed_commands
++                .iter()
++                .find(|item| item.session_id() == id)
++            {
++                return Some(command.snapshot());
++            }
++            let entry = store.processes.get(&id)?;
++            if !entry.process.published_background.load(Ordering::Acquire) {
++                return None;
++            }
++            (
++                BackgroundCommand::from_entry(entry),
++                Arc::clone(&entry.process),
++            )
++        };
++        command.output = Some(output_snapshot(&process).await);
++        Some(command)
++    }
++
++    pub(crate) async fn update_background_wake(&self, id: i32, enabled: bool) -> bool {
++        let store = self.process_store.lock().await;
++        let Some(entry) = store.processes.get(&id) else {
++            return false;
++        };
++        let process = &entry.process;
++        if !process.published_background.load(Ordering::Acquire)
++            || process.has_exited()
++            || process.exit_code().is_some()
++            || process.termination_requested.load(Ordering::Acquire)
++            || process.background_stop_requested.load(Ordering::Acquire)
++        {
++            return false;
++        }
++        process
++            .background_requested
++            .store(enabled, Ordering::Release);
++        process.wake_on_exit.store(enabled, Ordering::Release);
++        true
++    }
++
++    pub(crate) async fn stop_background_command(&self, id: i32) -> Option<&'static str> {
++        let process = {
++            let store = self.process_store.lock().await;
++            if let Some(command) = store
++                .completed_commands
++                .iter()
++                .find(|item| item.session_id() == id)
++            {
++                command.wake_on_exit.store(false, Ordering::Release);
++                return Some("already_completed");
++            }
++            let entry = store.processes.get(&id)?;
++            if !entry.process.published_background.load(Ordering::Acquire) {
++                return None;
++            }
++            entry.process.wake_on_exit.store(false, Ordering::Release);
++            Arc::clone(&entry.process)
++        };
++        let _interaction = process.interaction_lock().lock_owned().await;
++        // An update may have raced before acquiring the interaction lock.
++        let result = {
++            let store = self.process_store.lock().await;
++            process.wake_on_exit.store(false, Ordering::Release);
++            process.background_requested.store(false, Ordering::Release);
++            if process.has_exited() || process.exit_code().is_some() {
++                return Some("already_completed");
++            }
++            if !store
++                .processes
++                .get(&id)
++                .is_some_and(|entry| Arc::ptr_eq(&entry.process, &process))
++            {
++                return Some("stop_unconfirmed");
++            }
++            process
++                .background_stop_requested
++                .store(true, Ordering::Release);
++            process.stop_for_tui_exit()
++        };
++        if result.await {
++            Some("stopped")
++        } else {
++            process
++                .background_stop_requested
++                .store(false, Ordering::Release);
++            Some("stop_unconfirmed")
++        }
++    }
++
++    pub(super) async fn remember_background_completion(
++        &self,
++        id: i32,
++        call_id: &str,
++        command: &str,
++        process: &UnifiedExecProcess,
++        elapsed: Duration,
++    ) {
++        // Use the same lock as publication to serialize with the initial yield.
++        let mut store = self.process_store.lock().await;
++        if !process.published_background.load(Ordering::Acquire) {
++            return;
++        }
++        let mut command = BackgroundCommand::from_process(process, id, command, elapsed);
++        if process.background_stop_requested.load(Ordering::Acquire) {
++            command.status = CommandStatus::Stopped;
++        }
++        command.output = Some(output_snapshot(process).await);
++        store.completed_commands.push_back(CompletedCommand {
++            command,
++            call_id: call_id.to_string(),
++            wake_on_exit: Arc::clone(&process.wake_on_exit),
++        });
++        if !store.processes.contains_key(&id)
++            && !super::process_manager::should_use_deterministic_process_ids()
++        {
++            store.reserved_process_ids.remove(&id);
++        }
++        if store.completed_commands.len() > MAX_COMPLETED_COMMANDS {
++            store.completed_commands.pop_front();
++        }
++    }
++
++    pub(crate) async fn background_wake_allowed(&self, id: i32, call_id: &str) -> bool {
++        let store = self.process_store.lock().await;
++        store.completed_commands.iter().any(|command| {
++            command.session_id() == id
++                && command.call_id == call_id
++                && command.wake_on_exit.load(Ordering::Acquire)
++        })
++    }
++}
+diff --git a/codex-rs/core/src/unified_exec/mod.rs b/codex-rs/core/src/unified_exec/mod.rs
+index c022031..7dd8e6c 100644
+--- a/codex-rs/core/src/unified_exec/mod.rs
++++ b/codex-rs/core/src/unified_exec/mod.rs
+@@ -25,6 +25,7 @@
+ 
+ use std::collections::HashMap;
+ use std::collections::HashSet;
++use std::collections::VecDeque;
+ use std::sync::Arc;
+ use std::sync::Weak;
+ 
+@@ -45,6 +46,7 @@ use crate::tools::network_approval::DeferredNetworkApproval;
+ use codex_core_plugins::PluginMetricsSidecar;
+ 
+ mod async_watcher;
++mod background_commands;
+ mod command_sessions;
+ mod errors;
+ mod oneshot;
+@@ -149,14 +151,26 @@ impl std::fmt::Debug for WriteStdinInteractionEvent<'_> {
+ pub(crate) struct ProcessStore {
+     processes: HashMap<i32, ProcessEntry>,
+     reserved_process_ids: HashSet<i32>,
++    completed_commands: VecDeque<background_commands::CompletedCommand>,
+ }
+ 
+ impl ProcessStore {
+     fn remove(&mut self, process_id: i32) -> Option<ProcessEntry> {
+-        if !process_manager::should_use_deterministic_process_ids() {
++        let entry = self.processes.remove(&process_id);
++        let awaiting_completion = entry.as_ref().is_some_and(|entry| {
++            entry
++                .process
++                .published_background
++                .load(std::sync::atomic::Ordering::Acquire)
++                && !self
++                    .completed_commands
++                    .iter()
++                    .any(|command| command.session_id() == process_id)
++        });
++        if !awaiting_completion && !process_manager::should_use_deterministic_process_ids() {
+             self.reserved_process_ids.remove(&process_id);
+         }
+-        self.processes.remove(&process_id)
++        entry
+     }
+ }
+ 
+@@ -196,6 +210,7 @@ struct ProcessEntry {
+     permissions: TerminalPermissions,
+     network_approval: Option<DeferredNetworkApproval>,
+     session: Weak<Session>,
++    started_at: tokio::time::Instant,
+     last_used: tokio::time::Instant,
+ }
+ 
+diff --git a/codex-rs/core/src/unified_exec/process.rs b/codex-rs/core/src/unified_exec/process.rs
+index 96766f5..2be31c6 100644
+--- a/codex-rs/core/src/unified_exec/process.rs
++++ b/codex-rs/core/src/unified_exec/process.rs
+@@ -108,7 +108,9 @@ pub(crate) struct UnifiedExecProcess {
+     /// Explicit termination overrides retention of remote output after exit.
+     pub(super) termination_requested: AtomicBool,
+     pub(super) background_requested: AtomicBool,
+-    pub(super) wake_on_exit: AtomicBool,
++    pub(super) wake_on_exit: Arc<AtomicBool>,
++    pub(super) published_background: AtomicBool,
++    pub(super) background_stop_requested: AtomicBool,
+     // The shell may still need to replay this file after process startup returns.
+     pub(crate) _shell_snapshot: Option<Arc<ShellSnapshotFile>>,
+ }
+@@ -155,7 +157,9 @@ impl UnifiedExecProcess {
+             timed_out: AtomicBool::new(false),
+             termination_requested: AtomicBool::new(false),
+             background_requested: AtomicBool::new(false),
+-            wake_on_exit: AtomicBool::new(false),
++            wake_on_exit: Arc::new(AtomicBool::new(false)),
++            published_background: AtomicBool::new(false),
++            background_stop_requested: AtomicBool::new(false),
+             _shell_snapshot: None,
+         }
+     }
+diff --git a/codex-rs/core/src/unified_exec/process_manager.rs b/codex-rs/core/src/unified_exec/process_manager.rs
+index 8eaa0ea..9207600 100644
+--- a/codex-rs/core/src/unified_exec/process_manager.rs
++++ b/codex-rs/core/src/unified_exec/process_manager.rs
+@@ -449,6 +449,12 @@ impl UnifiedExecProcessManager {
+                     .reserved_process_ids
+                     .iter()
+                     .copied()
++                    .chain(
++                        store
++                            .completed_commands
++                            .iter()
++                            .map(|command| command.session_id()),
++                    )
+                     .max()
+                     .map(|m| std::cmp::max(m, 999) + 1)
+                     .unwrap_or(1000)
+@@ -457,7 +463,12 @@ impl UnifiedExecProcessManager {
+                 rand::rng().random_range(1_000..100_000)
+             };
+ 
+-            if store.reserved_process_ids.contains(&process_id) {
++            if store.reserved_process_ids.contains(&process_id)
++                || store
++                    .completed_commands
++                    .iter()
++                    .any(|command| command.session_id() == process_id)
++            {
+                 continue;
+             }
+ 
+@@ -864,7 +875,12 @@ impl UnifiedExecProcessManager {
+                 OutputRetention::UntilCollected
+             };
+             match self
+-                .refresh_process_state(process_id, &process, retention)
++                .refresh_process_state(
++                    process_id,
++                    &process,
++                    retention,
++                    (!context.cancellation_token.is_cancelled()).then_some(request.wake_on_exit),
++                )
+                 .await
+             {
+                 ProcessStatus::Alive { process_id, .. } => (Some(process_id), None),
+@@ -972,12 +988,6 @@ impl UnifiedExecProcessManager {
+             (None, exit_code)
+         };
+ 
+-        if response_process_id.is_some() && !context.cancellation_token.is_cancelled() {
+-            process
+-                .wake_on_exit
+-                .store(request.wake_on_exit, Ordering::Release);
+-        }
+-
+         let response = ExecCommandToolOutput {
+             event_call_id: context.call_id.clone(),
+             chunk_id,
+@@ -1212,7 +1222,12 @@ impl UnifiedExecProcessManager {
+ 
+         // Only finalize remote sessions after both process exit and output collection.
+         let status = self
+-            .refresh_process_state(process_id, locked_process, OutputRetention::UntilCollected)
++            .refresh_process_state(
++                process_id,
++                locked_process,
++                OutputRetention::UntilCollected,
++                None,
++            )
+             .await;
+         let (process_id, exit_code, event_call_id) = match status {
+             ProcessStatus::Alive {
+@@ -1281,6 +1296,7 @@ impl UnifiedExecProcessManager {
+         process_id: i32,
+         expected_process: &Arc<UnifiedExecProcess>,
+         retention: OutputRetention,
++        publish_background: Option<bool>,
+     ) -> ProcessStatus {
+         let mut store = self.process_store.lock().await;
+         let Some(entry) = store
+@@ -1292,6 +1308,18 @@ impl UnifiedExecProcessManager {
+         };
+ 
+         let process_id = entry.process_id;
++        let publish = || {
++            if let Some(wake_on_exit) = publish_background {
++                entry
++                    .process
++                    .wake_on_exit
++                    .store(wake_on_exit, Ordering::Release);
++                entry
++                    .process
++                    .published_background
++                    .store(true, Ordering::Release);
++            }
++        };
+ 
+         if entry.process.has_exited() {
+             let output = entry.process.output_handles();
+@@ -1306,6 +1334,7 @@ impl UnifiedExecProcessManager {
+                         .try_lock()
+                         .map_or(true, |buffer| buffer.pending.total_bytes() > 0))
+             {
++                publish();
+                 return ProcessStatus::Alive {
+                     call_id: entry.call_id.clone(),
+                     process_id,
+@@ -1319,6 +1348,7 @@ impl UnifiedExecProcessManager {
+                 entry: Box::new(entry),
+             }
+         } else {
++            publish();
+             ProcessStatus::Alive {
+                 call_id: entry.call_id.clone(),
+                 process_id,
+@@ -1398,6 +1428,7 @@ impl UnifiedExecProcessManager {
+             permissions,
+             network_approval,
+             session: Arc::downgrade(&context.session),
++            started_at,
+             last_used: started_at,
+         };
+         let stopped = store.is_none();
+@@ -1926,12 +1957,11 @@ impl UnifiedExecProcessManager {
+     pub(crate) async fn terminate_all_processes(&self, graceful: bool) {
+         let entries: Vec<ProcessEntry> = {
+             let mut processes = self.process_store.lock().await;
+-            let entries: Vec<ProcessEntry> = processes
+-                .processes
+-                .drain()
+-                .map(|(_, entry)| entry)
+-                .collect();
+-            processes.reserved_process_ids.clear();
++            let ids = processes.processes.keys().copied().collect::<Vec<_>>();
++            let entries = ids
++                .into_iter()
++                .filter_map(|id| processes.remove(id))
++                .collect::<Vec<_>>();
+             entries
+         };
+ 

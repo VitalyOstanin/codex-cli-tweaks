@@ -7,8 +7,8 @@ if [[ $# != 2 ]]; then
 fi
 
 patch_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../patches" && pwd)"
-tag=rust-v0.174.0
-base=2d42293d1d32079068f1e4ed8aa70fdbf146ec01
+tag=rust-v0.177.3
+base=58a34cdec07973026e933ce8ee6d436df11d22b9
 
 actual=$(git -C "$1" rev-parse --verify "refs/tags/$tag^{commit}")
 if [[ "$actual" != "$base" ]]; then

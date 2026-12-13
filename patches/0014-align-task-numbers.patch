@@ -1,5 +1,5 @@
 diff --git a/codex-rs/tui/src/bottom_pane/chat_composer/composer_layout.rs b/codex-rs/tui/src/bottom_pane/chat_composer/composer_layout.rs
-index 0d5401b..d036b56 100644
+index 462c7740740761daa47a48ff4e93eb43a240c6b1..37e2c5844d981715e508d067e737c59f0b846dc7 100644
 --- a/codex-rs/tui/src/bottom_pane/chat_composer/composer_layout.rs
 +++ b/codex-rs/tui/src/bottom_pane/chat_composer/composer_layout.rs
 @@ -192,7 +192,7 @@ fn task_lines(
@@ -11,25 +11,49 @@ index 0d5401b..d036b56 100644
          ]));
          if task.status == codex_protocol::plan_tool::StepStatus::InProgress
              && let Some(progress) = &task.progress
-@@ -203,6 +203,17 @@ fn task_lines(
+@@ -203,6 +203,41 @@ fn task_lines(
      lines
  }
- 
+
 +fn format_task_number(step: &str) -> String {
-+    if let Some((number, description)) = step.trim_start_matches(' ').split_once(". ")
-+        && !number.is_empty()
-+        && number.bytes().all(|byte| byte.is_ascii_digit())
-+    {
-+        format!("{number:>3}. {description}")
++    if let Some((number, description)) = parse_task_number(step) {
++        let first_component_width = number.split('.').next().unwrap_or_default().len();
++        let depth = number.bytes().filter(|byte| *byte == b'.').count();
++        let indent = 3usize.saturating_sub(first_component_width) + 2 * depth;
++        format!("{}{}. {description}", " ".repeat(indent), number)
 +    } else {
 +        step.to_owned()
 +    }
 +}
 +
++fn parse_task_number(step: &str) -> Option<(&str, &str)> {
++    let step = step.trim_start_matches(' ');
++    let split = step.find(char::is_whitespace).unwrap_or(step.len());
++    let token = &step[..split];
++    let title = step[split..].trim_start();
++    let (number, has_terminal_period) = match token.strip_suffix('.') {
++        Some(number) => (number, true),
++        None => (token, false),
++    };
++    let components = number.split('.').collect::<Vec<_>>();
++    if number.is_empty()
++        || title.is_empty()
++        || components.iter().any(|component| {
++            component.is_empty() || !component.bytes().all(|byte| byte.is_ascii_digit())
++        })
++    {
++        return None;
++    }
++    if !has_terminal_period && components.len() < 3 {
++        return None;
++    }
++    Some((number, title))
++}
++
  impl ChatComposer {
      pub(super) fn layout_with_options(
          &self,
-@@ -459,3 +470,24 @@ impl ChatComposer {
+@@ -469,3 +504,39 @@ impl ChatComposer {
          }
      }
  }
@@ -45,6 +69,19 @@ index 0d5401b..d036b56 100644
 +        assert_eq!(format_task_number("123. Publish"), "123. Publish");
 +        assert_eq!(format_task_number("  8. Read"), "  8. Read");
 +        assert_eq!(format_task_number("1234. Verify"), "1234. Verify");
++        assert_eq!(format_task_number("7.20. Inspect"), "    7.20. Inspect");
++        assert_eq!(
++            format_task_number("7.20.1. Inspect"),
++            "      7.20.1. Inspect"
++        );
++        assert_eq!(
++            format_task_number("17.12.3. Inspect"),
++            "     17.12.3. Inspect"
++        );
++        assert_eq!(
++            format_task_number("17.12.3 Inspect"),
++            "     17.12.3. Inspect"
++        );
 +    }
 +
 +    #[test]
@@ -52,5 +89,7 @@ index 0d5401b..d036b56 100644
 +        assert_eq!(format_task_number("Review"), "Review");
 +        assert_eq!(format_task_number("Section 8. Review"), "Section 8. Review");
 +        assert_eq!(format_task_number("8.5 days"), "8.5 days");
++        assert_eq!(format_task_number("8.50 days"), "8.50 days");
++        assert_eq!(format_task_number("7.20 days"), "7.20 days");
 +    }
 +}

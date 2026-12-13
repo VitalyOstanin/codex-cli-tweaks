@@ -7,6 +7,7 @@
 - [Components and data flow](#components-and-data-flow)
 - [Active Git project](#active-git-project)
 - [Configuration and refresh](#configuration-and-refresh)
+- [Read timeouts and recovery](#read-timeouts-and-recovery)
 - [Platform support](#platform-support)
 
 ## Spotlight
@@ -35,6 +36,7 @@ The session and goal appear first. A long goal can use the space after the sessi
 | 14 | Tasks | Completed plan items over total items, or `No tasks` when the plan is empty. The indicator can toggle the task panel. |
 | 15 | Model and reasoning | The model, its reasoning effort, and its service tier when present. GPT-6.2-Sol is green and Astra is red. |
 | 16 | Version | The running Codex CLI version. |
+| 17 | `Overloaded 1/5` | During a retry caused by server overload, the red indicator shows the retry number and, when available, the retry limit. It appears immediately before the task indicator on the final row and clears when the response resumes or the turn ends. |
 
 ## Components and data flow
 
@@ -61,6 +63,16 @@ The [Spotlight capture](screenshots.md#active-git-project) shows a session follo
 
 The Spotlight capture runs the Codex TUI and formatter in an isolated terminal with synthetic session, quota, and Git inputs. The other gallery captures illustrate the patches using the status-line configuration available when those images were made.
 
+## Read timeouts and recovery
+
+The Codex TUI gives the MCP request up to five seconds. During retry
+backoff the last successfully rendered footer stays visible. Codex
+discards late replies, attempts up to two retries, and falls back to the
+built-in footer if the provider remains unavailable. The adapter's 650 ms
+formatter budget applies separately to the shell script.
+
+[Retry behavior and regression check](patches.md#20-recover-the-status-line-after-a-slow-mcp-read)
+
 ## Platform support
 
 The published build recipe and runtime checks cover Linux x86-64. The
@@ -74,8 +86,8 @@ pending.
 On native Windows, use the built-in Codex status line. This example starts a
 POSIX shell, and its optional saved-reset query waits on a subprocess pipe
 using a selector. Windows selectors support sockets and cannot wait on that
-pipe. A native port needs a renderer launcher and a pipe reader that work on
-Windows.
+pipe. A native Windows 11 check confirmed both limits. A native port needs a
+renderer launcher and a pipe reader that work on Windows.
 
 The notification session bridge compiles on Linux only and requires a
 Kitty Unix control socket. The task panel and status-line rendering are

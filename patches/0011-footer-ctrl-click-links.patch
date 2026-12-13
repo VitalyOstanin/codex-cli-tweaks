@@ -1,11 +1,29 @@
+diff --git a/codex-rs/tui/src/app.rs b/codex-rs/tui/src/app.rs
+index 28cb8cb517ddba73d0d0737988ece929d7e3a25d..07211dcb9d0e253f6c2a3893453c8f706e02e542 100644
+--- a/codex-rs/tui/src/app.rs
++++ b/codex-rs/tui/src/app.rs
+@@ -960,6 +960,13 @@ impl App {
+             return Ok(AppRunControl::Continue);
+         }
+         self.refresh_link_hover(tui)?;
++        if let TuiEvent::Mouse(mouse) = &event
++            && mouse.kind == MouseEventKind::Down(MouseButton::Left)
++            && let Some(url) = self.status_line_link_at(tui, *mouse)
++        {
++            self.open_url_in_browser(url);
++            return Ok(AppRunControl::Continue);
++        }
+         if self.guard_pending_paste_submission(tui, &event) {
+             return Ok(AppRunControl::Continue);
+         }
 diff --git a/codex-rs/tui/src/app/link_hover.rs b/codex-rs/tui/src/app/link_hover.rs
-index af9c36b..106c025 100644
+index 57828e9956fd4bafe7a70c5a6acc7c73d73ef086..60ee6e890958c56e1dc1c4a99c4005466513604f 100644
 --- a/codex-rs/tui/src/app/link_hover.rs
 +++ b/codex-rs/tui/src/app/link_hover.rs
 @@ -140,6 +140,28 @@ impl App {
              .filter(|link| !mouse.modifiers.is_empty() || !matches!(link, ReaderLink::External(_)))
      }
- 
+
 +    pub(super) fn status_line_link_at(&self, tui: &Tui, mouse: MouseEvent) -> Option<String> {
 +        let point = Position::new(mouse.column, mouse.row);
 +        if !tui.is_owned_screen()
@@ -31,21 +49,3 @@ index af9c36b..106c025 100644
      pub(super) fn handle_passive_transcript_event(
          &mut self,
          tui: &mut Tui,
-diff --git a/codex-rs/tui/src/app.rs b/codex-rs/tui/src/app.rs
-index 118a152..257640a 100644
---- a/codex-rs/tui/src/app.rs
-+++ b/codex-rs/tui/src/app.rs
-@@ -979,6 +979,13 @@ impl App {
-             return Ok(AppRunControl::Continue);
-         }
-         self.refresh_link_hover(tui)?;
-+        if let TuiEvent::Mouse(mouse) = &event
-+            && mouse.kind == MouseEventKind::Down(MouseButton::Left)
-+            && let Some(url) = self.status_line_link_at(tui, *mouse)
-+        {
-+            self.open_url_in_browser(url);
-+            return Ok(AppRunControl::Continue);
-+        }
-         if self.guard_pending_paste_submission(tui, &event) {
-             return Ok(AppRunControl::Continue);
-         }

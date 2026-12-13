@@ -1,11 +1,11 @@
 diff --git a/codex-rs/tui/src/keymap.rs b/codex-rs/tui/src/keymap.rs
-index 175acc4..cc5c4a7 100644
+index b70728921f4b38c58df0cb9fcb3427fa2ef7d99e..a894f2e484f9a873f887b8838a2fdf05260dac16 100644
 --- a/codex-rs/tui/src/keymap.rs
 +++ b/codex-rs/tui/src/keymap.rs
-@@ -1508,22 +1508,6 @@ impl RuntimeKeymap {
+@@ -1606,22 +1606,6 @@ impl RuntimeKeymap {
              }
          }
- 
+
 -        // Reasoning arrow aliases are fallback defaults: existing explicit
 -        // bindings on the same input path keep the keys, while explicit
 -        // reasoning bindings remain authoritative.
@@ -25,7 +25,7 @@ index 175acc4..cc5c4a7 100644
          let pager = PagerKeymap {
              scroll_up: resolve_local!(keymap, defaults, pager, scroll_up),
              scroll_down: resolve_local!(keymap, defaults, pager, scroll_down),
-@@ -1949,14 +1933,8 @@ impl RuntimeKeymap {
+@@ -2056,14 +2040,8 @@ impl RuntimeKeymap {
                  toggle_voice_mute: default_bindings![plain(KeyCode::F(9))],
                  chord_hints: Arc::default(),
                  interrupt_turn: default_bindings![plain(KeyCode::Esc)],
@@ -42,7 +42,7 @@ index 175acc4..cc5c4a7 100644
                  previous_permission_mode: default_bindings![],
                  next_permission_mode: default_bindings![],
                  edit_queued_message: default_bindings![shift(KeyCode::Left), alt(KeyCode::Up)],
-@@ -3442,17 +3420,11 @@ mod tests {
+@@ -3655,17 +3633,11 @@ mod tests {
          );
          assert_eq!(
              runtime.chat.decrease_reasoning_effort,
@@ -62,9 +62,9 @@ index 175acc4..cc5c4a7 100644
          );
          assert_eq!(
              runtime.chat.edit_queued_message,
-@@ -3527,7 +3499,7 @@ mod tests {
+@@ -3740,7 +3712,7 @@ mod tests {
      }
- 
+
      #[test]
 -    fn configured_main_surface_bindings_prune_reasoning_fallback_aliases() {
 +    fn shifted_arrows_can_be_explicitly_bound_on_the_main_surface() {
@@ -72,10 +72,10 @@ index 175acc4..cc5c4a7 100644
          keymap.editor.move_up = Some(one("shift-up"));
          keymap.vim_text_object.word = Some(one("shift-down"));
 diff --git a/codex-rs/tui/src/transcript_view/input.rs b/codex-rs/tui/src/transcript_view/input.rs
-index 39379d4..554a759 100644
+index fb2bdd3619e1b7a9cf8f0b348a1b8d146c1903b5..a4020f1de62dc0733abeac312e5b16232fc5555d 100644
 --- a/codex-rs/tui/src/transcript_view/input.rs
 +++ b/codex-rs/tui/src/transcript_view/input.rs
-@@ -586,6 +586,8 @@ impl TranscriptView {
+@@ -593,6 +593,8 @@ impl TranscriptView {
      ) -> Option<ViewAction> {
          let jump = JumpTarget::from_key(key);
          match (key.code, key.modifiers) {
@@ -85,16 +85,16 @@ index 39379d4..554a759 100644
                  // Share page-key configuration without taking the pager's typing shortcuts.
                  // Full pages retain the main view's existing one-row overlap.
 diff --git a/codex-rs/tui/src/transcript_view/input_tests.rs b/codex-rs/tui/src/transcript_view/input_tests.rs
-index 5524d9d..ec4a27a 100644
+index 9030fd7b7f3c73de7cd495602b944785f3772d42..f83a84e70fc51e5dd497a84408349325efedee98 100644
 --- a/codex-rs/tui/src/transcript_view/input_tests.rs
 +++ b/codex-rs/tui/src/transcript_view/input_tests.rs
 @@ -2,8 +2,44 @@
- 
+
  use super::*;
  use crate::history_cell::AgentMarkdownCell;
 +use crossterm::event::KeyEventKind;
  use pretty_assertions::assert_eq;
- 
+
 +#[test]
 +fn shifted_arrows_move_one_transcript_row_per_press_and_repeat() {
 +    use crate::history_cell::PlainHistoryCell;

@@ -1,8 +1,8 @@
 diff --git a/codex-rs/app-server-protocol/schema/json/ClientRequest.json b/codex-rs/app-server-protocol/schema/json/ClientRequest.json
-index 13febb1f25..5ce122ee59 100644
+index d3b87a7bc6f41c867e60f97c76b258d5c19a654c..51d276b44ba10063a622ccaa0bfe1bfbd5481ec4 100644
 --- a/codex-rs/app-server-protocol/schema/json/ClientRequest.json
 +++ b/codex-rs/app-server-protocol/schema/json/ClientRequest.json
-@@ -7136,6 +7136,30 @@
+@@ -7160,6 +7160,30 @@
        "title": "Thread/compact/startRequest",
        "type": "object"
      },
@@ -34,7 +34,7 @@ index 13febb1f25..5ce122ee59 100644
        "properties": {
          "id": {
 diff --git a/codex-rs/app-server-protocol/schema/json/codex_app_server_protocol.schemas.json b/codex-rs/app-server-protocol/schema/json/codex_app_server_protocol.schemas.json
-index c407136679..6c53bfcda0 100644
+index ea3a591847bc1b48528dbab319be6bacfd885b3d..80add5cad9109406ee9a79407860754d5a1fec9a 100644
 --- a/codex-rs/app-server-protocol/schema/json/codex_app_server_protocol.schemas.json
 +++ b/codex-rs/app-server-protocol/schema/json/codex_app_server_protocol.schemas.json
 @@ -660,6 +660,30 @@
@@ -68,7 +68,7 @@ index c407136679..6c53bfcda0 100644
          {
            "properties": {
              "id": {
-@@ -23611,6 +23635,11 @@
+@@ -23720,6 +23744,11 @@
          "title": "ThreadClosedNotification",
          "type": "object"
        },
@@ -81,10 +81,10 @@ index c407136679..6c53bfcda0 100644
          "$schema": "http://json-schema.org/draft-07/schema#",
          "properties": {
 diff --git a/codex-rs/app-server-protocol/schema/json/codex_app_server_protocol.v2.schemas.json b/codex-rs/app-server-protocol/schema/json/codex_app_server_protocol.v2.schemas.json
-index f85d6e954f..652db56f8c 100644
+index 1d92994a5973416da365aaeefeeb7bfd60532a92..89b16a83ac4409bf04aadae9695c392fc5b22a00 100644
 --- a/codex-rs/app-server-protocol/schema/json/codex_app_server_protocol.v2.schemas.json
 +++ b/codex-rs/app-server-protocol/schema/json/codex_app_server_protocol.v2.schemas.json
-@@ -2700,6 +2700,30 @@
+@@ -2729,6 +2729,30 @@
            "title": "Thread/compact/startRequest",
            "type": "object"
          },
@@ -115,7 +115,7 @@ index f85d6e954f..652db56f8c 100644
          {
            "properties": {
              "id": {
-@@ -21233,6 +21257,11 @@
+@@ -21345,6 +21369,11 @@
        "title": "ThreadClosedNotification",
        "type": "object"
      },
@@ -129,7 +129,7 @@ index f85d6e954f..652db56f8c 100644
        "properties": {
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/ThreadCompactAndContinueResponse.json b/codex-rs/app-server-protocol/schema/json/v2/ThreadCompactAndContinueResponse.json
 new file mode 100644
-index 0000000000..092883c05d
+index 0000000000000000000000000000000000000000..092883c05dd91d12e160a1664debc0bcf65f466f
 --- /dev/null
 +++ b/codex-rs/app-server-protocol/schema/json/v2/ThreadCompactAndContinueResponse.json
 @@ -0,0 +1,5 @@
@@ -140,7 +140,7 @@ index 0000000000..092883c05d
 +}
 \ No newline at end of file
 diff --git a/codex-rs/app-server-protocol/schema/typescript/ClientRequest.ts b/codex-rs/app-server-protocol/schema/typescript/ClientRequest.ts
-index 7573b9afbf..3256437797 100644
+index 7573b9afbfe8e3afeac1191fe4aff60ef3e457dd..325643779704da7bb498904e39ef21ed7457da65 100644
 --- a/codex-rs/app-server-protocol/schema/typescript/ClientRequest.ts
 +++ b/codex-rs/app-server-protocol/schema/typescript/ClientRequest.ts
 @@ -111,4 +111,4 @@ import type { WindowsSandboxSetupStartParams } from "./v2/WindowsSandboxSetupSta
@@ -151,7 +151,7 @@ index 7573b9afbf..3256437797 100644
 +export type ClientRequest ={ "method": "initialize", id: RequestId, params: InitializeParams, } | { "method": "thread/start", id: RequestId, params: ThreadStartParams, } | { "method": "thread/resume", id: RequestId, params: ThreadResumeParams, } | { "method": "thread/fork", id: RequestId, params: ThreadForkParams, } | { "method": "thread/archive", id: RequestId, params: ThreadArchiveParams, } | { "method": "thread/delete", id: RequestId, params: ThreadDeleteParams, } | { "method": "thread/unsubscribe", id: RequestId, params: ThreadUnsubscribeParams, } | { "method": "thread/name/set", id: RequestId, params: ThreadSetNameParams, } | { "method": "thread/goal/set", id: RequestId, params: ThreadGoalSetParams, } | { "method": "thread/goal/get", id: RequestId, params: ThreadGoalGetParams, } | { "method": "thread/goal/clear", id: RequestId, params: ThreadGoalClearParams, } | { "method": "thread/metadata/update", id: RequestId, params: ThreadMetadataUpdateParams, } | { "method": "thread/attachment/add", id: RequestId, params: ThreadAttachmentAddParams, } | { "method": "thread/attachment/list", id: RequestId, params: ThreadAttachmentListParams, } | { "method": "thread/attachmentOwner/list", id: RequestId, params: ThreadAttachmentOwnerListParams, } | { "method": "thread/attachment/remove", id: RequestId, params: ThreadAttachmentRemoveParams, } | { "method": "thread/section/move", id: RequestId, params: ThreadSectionMoveParams, } | { "method": "thread/unarchive", id: RequestId, params: ThreadUnarchiveParams, } | { "method": "thread/compact/start", id: RequestId, params: ThreadCompactStartParams, } | { "method": "thread/compactAndContinue", id: RequestId, params: ThreadCompactStartParams, } | { "method": "thread/shellCommand", id: RequestId, params: ThreadShellCommandParams, } | { "method": "thread/approveGuardianDeniedAction", id: RequestId, params: ThreadApproveGuardianDeniedActionParams, } | { "method": "thread/revert", id: RequestId, params: ThreadRevertParams, } | { "method": "thread/list", id: RequestId, params: ThreadListParams, } | { "method": "threadSection/list", id: RequestId, params: ThreadSectionListParams, } | { "method": "threadSection/create", id: RequestId, params: ThreadSectionCreateParams, } | { "method": "threadSection/update", id: RequestId, params: ThreadSectionUpdateParams, } | { "method": "threadSection/delete", id: RequestId, params: ThreadSectionDeleteParams, } | { "method": "thread/loaded/list", id: RequestId, params: ThreadLoadedListParams, } | { "method": "thread/read", id: RequestId, params: ThreadReadParams, } | { "method": "thread/turns/list", id: RequestId, params: ThreadTurnsListParams, } | { "method": "thread/items/list", id: RequestId, params: ThreadItemsListParams, } | { "method": "thread/inject_items", id: RequestId, params: ThreadInjectItemsParams, } | { "method": "skills/list", id: RequestId, params: SkillsListParams, } | { "method": "skills/extraRoots/set", id: RequestId, params: SkillsExtraRootsSetParams, } | { "method": "hooks/list", id: RequestId, params: HooksListParams, } | { "method": "marketplace/add", id: RequestId, params: MarketplaceAddParams, } | { "method": "marketplace/remove", id: RequestId, params: MarketplaceRemoveParams, } | { "method": "marketplace/upgrade", id: RequestId, params: MarketplaceUpgradeParams, } | { "method": "plugin/list", id: RequestId, params: PluginListParams, } | { "method": "plugin/installed", id: RequestId, params: PluginInstalledParams, } | { "method": "plugin/reconcile", id: RequestId, params: PluginReconcileParams, } | { "method": "plugin/read", id: RequestId, params: PluginReadParams, } | { "method": "plugin/skill/read", id: RequestId, params: PluginSkillReadParams, } | { "method": "plugin/share/save", id: RequestId, params: PluginShareSaveParams, } | { "method": "plugin/share/updateTargets", id: RequestId, params: PluginShareUpdateTargetsParams, } | { "method": "plugin/share/list", id: RequestId, params: PluginShareListParams, } | { "method": "plugin/share/checkout", id: RequestId, params: PluginShareCheckoutParams, } | { "method": "plugin/share/delete", id: RequestId, params: PluginShareDeleteParams, } | { "method": "app/read", id: RequestId, params: AppsReadParams, } | { "method": "app/list", id: RequestId, params: AppsListParams, } | { "method": "app/installed", id: RequestId, params: AppsInstalledParams, } | { "method": "fs/readFile", id: RequestId, params: FsReadFileParams, } | { "method": "fs/writeFile", id: RequestId, params: FsWriteFileParams, } | { "method": "fs/createDirectory", id: RequestId, params: FsCreateDirectoryParams, } | { "method": "fs/getMetadata", id: RequestId, params: FsGetMetadataParams, } | { "method": "fs/readDirectory", id: RequestId, params: FsReadDirectoryParams, } | { "method": "fs/remove", id: RequestId, params: FsRemoveParams, } | { "method": "fs/copy", id: RequestId, params: FsCopyParams, } | { "method": "fs/watch", id: RequestId, params: FsWatchParams, } | { "method": "fs/unwatch", id: RequestId, params: FsUnwatchParams, } | { "method": "skills/config/write", id: RequestId, params: SkillsConfigWriteParams, } | { "method": "plugin/install", id: RequestId, params: PluginInstallParams, } | { "method": "plugin/uninstall", id: RequestId, params: PluginUninstallParams, } | { "method": "turn/start", id: RequestId, params: TurnStartParams, } | { "method": "turn/steer", id: RequestId, params: TurnSteerParams, } | { "method": "turn/interrupt", id: RequestId, params: TurnInterruptParams, } | { "method": "review/start", id: RequestId, params: ReviewStartParams, } | { "method": "model/list", id: RequestId, params: ModelListParams, } | { "method": "account/gatewayOAuth/read", id: RequestId, params?: GatewayOAuthReadParams | null | undefined, } | { "method": "account/gatewayOAuth/login", id: RequestId, params?: GatewayOAuthLoginParams | null | undefined, } | { "method": "account/gatewayOAuth/cancel", id: RequestId, params: undefined, } | { "method": "modelProvider/list", id: RequestId, params: ModelProviderListParams, } | { "method": "modelProvider/config/write", id: RequestId, params: ModelProviderConfigWriteParams, } | { "method": "modelProvider/default/set", id: RequestId, params: ModelProviderDefaultSetParams, } | { "method": "modelProvider/capabilities/read", id: RequestId, params: ModelProviderCapabilitiesReadParams, } | { "method": "experimentalFeature/list", id: RequestId, params: ExperimentalFeatureListParams, } | { "method": "permissionProfile/list", id: RequestId, params: PermissionProfileListParams, } | { "method": "experimentalFeature/enablement/set", id: RequestId, params: ExperimentalFeatureEnablementSetParams, } | { "method": "mcpServer/oauth/login", id: RequestId, params: McpServerOauthLoginParams, } | { "method": "config/mcpServer/reload", id: RequestId, params: undefined, } | { "method": "mcpServerStatus/list", id: RequestId, params: ListMcpServerStatusParams, } | { "method": "mcpServer/resource/read", id: RequestId, params: McpResourceReadParams, } | { "method": "mcpServer/tool/call", id: RequestId, params: McpServerToolCallParams, } | { "method": "windowsSandbox/setupStart", id: RequestId, params: WindowsSandboxSetupStartParams, } | { "method": "windowsSandbox/readiness", id: RequestId, params: undefined, } | { "method": "account/login/start", id: RequestId, params: LoginAccountParams, } | { "method": "account/login/cancel", id: RequestId, params: CancelLoginAccountParams, } | { "method": "account/logout", id: RequestId, params: undefined, } | { "method": "account/securitySetup/read", id: RequestId, params: undefined, } | { "method": "account/rateLimits/read", id: RequestId, params?: GetAccountRateLimitsParams | undefined, } | { "method": "account/rateLimitResetCredit/consume", id: RequestId, params: ConsumeAccountRateLimitResetCreditParams, } | { "method": "account/usage/read", id: RequestId, params?: GetAccountTokenUsageParams | undefined, } | { "method": "account/workspaceMessages/read", id: RequestId, params: undefined, } | { "method": "account/sendAddCreditsNudgeEmail", id: RequestId, params: SendAddCreditsNudgeEmailParams, } | { "method": "feedback/upload", id: RequestId, params: FeedbackUploadParams, } | { "method": "feedback/save", id: RequestId, params: FeedbackSaveParams, } | { "method": "command/exec", id: RequestId, params: CommandExecParams, } | { "method": "command/exec/write", id: RequestId, params: CommandExecWriteParams, } | { "method": "command/exec/terminate", id: RequestId, params: CommandExecTerminateParams, } | { "method": "command/exec/resize", id: RequestId, params: CommandExecResizeParams, } | { "method": "config/read", id: RequestId, params: ConfigReadParams, } | { "method": "externalAgentConfig/detect", id: RequestId, params: ExternalAgentConfigDetectParams, } | { "method": "externalAgentConfig/import", id: RequestId, params: ExternalAgentConfigImportParams, } | { "method": "externalAgentConfig/import/recordHistory", id: RequestId, params: ExternalAgentConfigImportHistoryRecordParams, } | { "method": "externalAgentConfig/import/readHistories", id: RequestId, params: undefined, } | { "method": "config/value/write", id: RequestId, params: ConfigValueWriteParams, } | { "method": "config/batchWrite", id: RequestId, params: ConfigBatchWriteParams, } | { "method": "configRequirements/read", id: RequestId, params: undefined, } | { "method": "account/read", id: RequestId, params: GetAccountParams, } | { "method": "getConversationSummary", id: RequestId, params: GetConversationSummaryParams, } | { "method": "gitDiffToRemote", id: RequestId, params: GitDiffToRemoteParams, } | { "method": "getAuthStatus", id: RequestId, params: GetAuthStatusParams, } | { "method": "fuzzyFileSearch", id: RequestId, params: FuzzyFileSearchParams, };
 diff --git a/codex-rs/app-server-protocol/schema/typescript/v2/ThreadCompactAndContinueResponse.ts b/codex-rs/app-server-protocol/schema/typescript/v2/ThreadCompactAndContinueResponse.ts
 new file mode 100644
-index 0000000000..64ce1e72da
+index 0000000000000000000000000000000000000000..64ce1e72da35f0ce9c39308df652cb21a757fa62
 --- /dev/null
 +++ b/codex-rs/app-server-protocol/schema/typescript/v2/ThreadCompactAndContinueResponse.ts
 @@ -0,0 +1,5 @@
@@ -161,10 +161,10 @@ index 0000000000..64ce1e72da
 +
 +export type ThreadCompactAndContinueResponse = Record<string, never>;
 diff --git a/codex-rs/app-server-protocol/schema/typescript/v2/index.ts b/codex-rs/app-server-protocol/schema/typescript/v2/index.ts
-index fc9337e2a0..71d6cd1a5a 100644
+index 367733018cb2bd5cd753a8bdc327bad1c055a56a..876410ec2496a37bc4a311bbdb785cc5d8db6e40 100644
 --- a/codex-rs/app-server-protocol/schema/typescript/v2/index.ts
 +++ b/codex-rs/app-server-protocol/schema/typescript/v2/index.ts
-@@ -546,6 +546,7 @@ export type { ThreadAttachmentRemoveParams } from "./ThreadAttachmentRemoveParam
+@@ -548,6 +548,7 @@ export type { ThreadAttachmentRemoveParams } from "./ThreadAttachmentRemoveParam
  export type { ThreadAttachmentRemoveResponse } from "./ThreadAttachmentRemoveResponse";
  export type { ThreadAttachmentUpdatedNotification } from "./ThreadAttachmentUpdatedNotification";
  export type { ThreadClosedNotification } from "./ThreadClosedNotification";
@@ -173,10 +173,10 @@ index fc9337e2a0..71d6cd1a5a 100644
  export type { ThreadCompactStartResponse } from "./ThreadCompactStartResponse";
  export type { ThreadDeleteParams } from "./ThreadDeleteParams";
 diff --git a/codex-rs/app-server-protocol/src/protocol/common.rs b/codex-rs/app-server-protocol/src/protocol/common.rs
-index 9f9349b377..5a459d0e76 100644
+index 32d49c03052c774bd100f08efbf5bbb931602443..319f62449ff77f4061a7655d165aa62731d3da03 100644
 --- a/codex-rs/app-server-protocol/src/protocol/common.rs
 +++ b/codex-rs/app-server-protocol/src/protocol/common.rs
-@@ -787,6 +787,11 @@ client_request_definitions! {
+@@ -794,6 +794,11 @@ client_request_definitions! {
          serialization: thread_id(params.thread_id),
          response: v2::ThreadCompactStartResponse,
      },
@@ -189,13 +189,13 @@ index 9f9349b377..5a459d0e76 100644
          params: v2::ThreadShellCommandParams,
          serialization: thread_id(params.thread_id),
 diff --git a/codex-rs/app-server-protocol/src/protocol/v2/thread.rs b/codex-rs/app-server-protocol/src/protocol/v2/thread.rs
-index baf8f3cb8c..2109fd557e 100644
+index 89bd14e30911a3df8775a756cf5eaf8addbeaca8..9613afa17d9f9dcfb466ad4866f4bf818294c401 100644
 --- a/codex-rs/app-server-protocol/src/protocol/v2/thread.rs
 +++ b/codex-rs/app-server-protocol/src/protocol/v2/thread.rs
-@@ -1261,6 +1261,11 @@ pub struct ThreadCompactStartParams {
+@@ -1298,6 +1298,11 @@ pub struct ThreadCompactStartParams {
  #[ts(export_to = "v2/")]
  pub struct ThreadCompactStartResponse {}
- 
+
 +#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, JsonSchema, TS)]
 +#[serde(rename_all = "camelCase")]
 +#[ts(export_to = "v2/")]
@@ -205,10 +205,10 @@ index baf8f3cb8c..2109fd557e 100644
  #[serde(rename_all = "camelCase")]
  #[ts(export_to = "v2/")]
 diff --git a/codex-rs/app-server/src/message_processor.rs b/codex-rs/app-server/src/message_processor.rs
-index 8071e73bdb..a28f8803c0 100644
+index 889630205fd7190dfbd5f00f999304921d0cc484..76099970f38540c7a87de705c838058abd149a2a 100644
 --- a/codex-rs/app-server/src/message_processor.rs
 +++ b/codex-rs/app-server/src/message_processor.rs
-@@ -1637,6 +1637,11 @@ impl MessageProcessor {
+@@ -1656,6 +1656,11 @@ impl MessageProcessor {
                      .thread_compact_start(&request_id, params)
                      .await
              }
@@ -221,18 +221,18 @@ index 8071e73bdb..a28f8803c0 100644
                  self.thread_processor
                      .thread_background_terminals_clean(&request_id, params)
 diff --git a/codex-rs/app-server/src/request_processors/thread_processor.rs b/codex-rs/app-server/src/request_processors/thread_processor.rs
-index 160b43c9e2..0f003cc7b8 100644
+index 61e07aa68b3dfd9ab0f216f1cbd4e4ef509acaf7..41add627afde2140131822f086c13975706ff39d 100644
 --- a/codex-rs/app-server/src/request_processors/thread_processor.rs
 +++ b/codex-rs/app-server/src/request_processors/thread_processor.rs
-@@ -28,6 +28,7 @@ use crate::thread_sample::SampleTask;
- use crate::thread_sample::SampleThread;
+@@ -29,6 +29,7 @@ use crate::thread_sample::SampleThread;
  use crate::thread_sample::generate_sample;
+ use crate::turn_metadata::TurnCache;
  use codex_app_server_protocol::SelectedCapabilityRoot;
 +use codex_app_server_protocol::ThreadCompactAndContinueResponse;
  use codex_app_server_protocol::ThreadHistoryMode as ApiThreadHistoryMode;
  use codex_app_server_protocol::ThreadItem;
  use codex_app_server_protocol::ThreadItemOutputDeferral;
-@@ -945,9 +946,19 @@ impl ThreadRequestProcessor {
+@@ -953,9 +954,19 @@ impl ThreadRequestProcessor {
          request_id: &ConnectionRequestId,
          params: ThreadCompactStartParams,
      ) -> Result<Option<ClientResponsePayload>, JSONRPCErrorError> {
@@ -253,12 +253,12 @@ index 160b43c9e2..0f003cc7b8 100644
 +            .await?;
 +        Ok(Some(ThreadCompactAndContinueResponse {}.into()))
      }
- 
+
      pub(crate) async fn thread_background_terminals_clean(
-@@ -2639,11 +2650,12 @@ impl ThreadRequestProcessor {
+@@ -2690,11 +2701,12 @@ impl ThreadRequestProcessor {
          })
      }
- 
+
 -    async fn thread_compact_start_inner(
 +    async fn submit_thread_compaction(
          &self,
@@ -268,9 +268,9 @@ index 160b43c9e2..0f003cc7b8 100644
 +        op: Op,
 +    ) -> Result<(), JSONRPCErrorError> {
          let ThreadCompactStartParams { thread_id } = params;
- 
+
          let (_, thread) = self.load_thread(&thread_id).await?;
-@@ -2652,10 +2664,10 @@ impl ThreadRequestProcessor {
+@@ -2703,10 +2715,10 @@ impl ThreadRequestProcessor {
              .check_thread_model_provider(thread.config().await.as_ref())
              .await
              .map_err(|error| config_load_error(&error))?;
@@ -281,13 +281,13 @@ index 160b43c9e2..0f003cc7b8 100644
 -        Ok(ThreadCompactStartResponse {})
 +        Ok(())
      }
- 
+
      async fn thread_background_terminals_clean_inner(
 diff --git a/codex-rs/core/src/session/extension_interruption.rs b/codex-rs/core/src/session/extension_interruption.rs
-index dfc5200d46..b818e07e0b 100644
+index a85ffbeb60e45e59306f34657a0d73d9a6e40095..c0527bf49294fcf80e2c00f2a6d91d2ac6464f68 100644
 --- a/codex-rs/core/src/session/extension_interruption.rs
 +++ b/codex-rs/core/src/session/extension_interruption.rs
-@@ -90,6 +90,8 @@ impl Session {
+@@ -93,6 +93,8 @@ impl Session {
                  turn_id: turn.turn_id.clone(),
                  admitted: turn.admitted,
                  task: None,
@@ -297,10 +297,10 @@ index dfc5200d46..b818e07e0b 100644
                  turn_state: Arc::clone(&turn.turn_state),
                  finishing: turn.finishing.clone(),
 diff --git a/codex-rs/core/src/session/handlers.rs b/codex-rs/core/src/session/handlers.rs
-index 7ddcba6dce..b9587d6463 100644
+index c7cba9a269fffddb1acf7bc32acf3ce0ed08b510..3061bf71c4bc227aad19d9c071bb9deeeec560da 100644
 --- a/codex-rs/core/src/session/handlers.rs
 +++ b/codex-rs/core/src/session/handlers.rs
-@@ -25,7 +25,10 @@ use crate::context::GuardianApprovedAction;
+@@ -26,7 +26,10 @@ use crate::context::GuardianApprovedAction;
  use crate::review_prompts::resolve_review_request;
  use crate::session::spawn_review_thread;
  use crate::state::PendingApproval;
@@ -311,18 +311,18 @@ index 7ddcba6dce..b9587d6463 100644
  use crate::tasks::UserShellCommandMode;
  use crate::tasks::UserShellCommandTask;
  use crate::tasks::execute_user_shell_command;
-@@ -49,6 +52,7 @@ use codex_protocol::protocol::TurnAbortReason;
+@@ -48,6 +51,7 @@ use codex_protocol::protocol::ReviewRequest;
+ use codex_protocol::protocol::ThreadMemoryMode;
+ use codex_protocol::protocol::TurnAbortReason;
  use codex_protocol::protocol::WarningEvent;
- use codex_protocol::request_permissions::RequestPermissionsResponse;
- use codex_protocol::request_user_input::RequestUserInputResponse;
 +use codex_protocol::turn_input::TurnInputSubmission;
  use codex_thread_store::PersistContext;
- 
+
  use crate::context_manager::is_instruction_turn_boundary;
-@@ -165,6 +169,210 @@ pub async fn interrupt(sess: &Arc<Session>) {
+@@ -164,6 +168,210 @@ pub async fn interrupt(sess: &Arc<Session>) {
      sess.interrupt_task(sess.active_turn.lock().await).await;
  }
- 
+
 +#[derive(Clone, Copy)]
 +enum CompactAndContinueAdmission {
 +    AttachedToTurn,
@@ -530,7 +530,7 @@ index 7ddcba6dce..b9587d6463 100644
  pub async fn clean_background_terminals(sess: &Arc<Session>) {
      sess.close_unified_exec_processes().await;
  }
-@@ -1084,6 +1292,10 @@ pub(super) async fn submission_loop(
+@@ -1083,6 +1291,10 @@ pub(super) async fn submission_loop(
                      reload_user_config(&sess).await;
                      false
                  }
@@ -542,23 +542,23 @@ index 7ddcba6dce..b9587d6463 100644
                      compact(&sess, sub.id.clone()).await;
                      false
 diff --git a/codex-rs/core/src/session/input_queue.rs b/codex-rs/core/src/session/input_queue.rs
-index bf7d16ff9d..1a6e9546c8 100644
+index f23044801ddb9d5374cbd9d9d5bb7142f0898e87..85c4892b32514064ab5688aa7c102c114c612043 100644
 --- a/codex-rs/core/src/session/input_queue.rs
 +++ b/codex-rs/core/src/session/input_queue.rs
-@@ -518,7 +518,7 @@ impl InputQueue {
+@@ -531,7 +531,7 @@ impl InputQueue {
              .accept_mailbox_delivery_for_current_turn();
      }
- 
+
 -    pub(super) async fn extend_pending_input_and_notify_for_turn_state(
 +    pub(crate) async fn extend_pending_input_and_notify_for_turn_state(
          &self,
          turn_state: &Mutex<TurnState>,
          input: Vec<impl Into<InputQueueEntry>>,
 diff --git a/codex-rs/core/src/session/mod.rs b/codex-rs/core/src/session/mod.rs
-index eb9a475fd3..1b3fc15547 100644
+index 85a565a5b53148472261664dc702db572608c2f8..93848493139453b80cc892aa1456164478a3be49 100644
 --- a/codex-rs/core/src/session/mod.rs
 +++ b/codex-rs/core/src/session/mod.rs
-@@ -313,6 +313,7 @@ use self::code_mode_warning::unsupported_code_mode_warning;
+@@ -320,6 +320,7 @@ use self::code_mode_warning::unsupported_code_mode_warning;
  use self::compaction_replacement::CompactedHistoryReplacement;
  pub(crate) use self::compaction_replacement::PrefixCompactionInstallation;
  pub(crate) use self::environment::ThreadEnvironmentDefaults;
@@ -567,26 +567,26 @@ index eb9a475fd3..1b3fc15547 100644
  use self::handlers::submission_dispatch_span;
  use self::handlers::submission_loop;
 diff --git a/codex-rs/core/src/session/session.rs b/codex-rs/core/src/session/session.rs
-index a9bc63cda2..5565bdd270 100644
+index 0a3de5649448ee579526619d791402b4e4947a4d..9e6f617d17c9cb39fc4c49f69eb89452941a5fae 100644
 --- a/codex-rs/core/src/session/session.rs
 +++ b/codex-rs/core/src/session/session.rs
-@@ -56,6 +56,7 @@ use codex_thread_context_ids::ThreadContextIds;
- use codex_utils_git_discovery::GitRootDiscovery;
+@@ -59,6 +59,7 @@ use codex_utils_git_discovery::GitRootDiscovery;
  use codex_utils_path::replace_path_and_deduplicate;
+ use futures::FutureExt;
  use std::sync::OnceLock;
 +use std::sync::atomic::AtomicBool;
  use tokio::sync::Semaphore;
  use tokio_util::task::TaskTracker;
- 
-@@ -126,6 +127,7 @@ pub(crate) struct Session {
+
+@@ -132,6 +133,7 @@ pub(crate) struct Session {
      pub(super) history_initialization: HistoryInitialization,
      pub(super) forked_from_ordinal_exclusive: Option<u64>,
      pub(super) next_internal_sub_id: AtomicU64,
 +    pub(crate) compact_and_continue_active: Arc<AtomicBool>,
  }
- 
+
  #[derive(Clone)]
-@@ -2111,6 +2113,7 @@ impl Session {
+@@ -2252,6 +2254,7 @@ impl Session {
                  history_initialization,
                  forked_from_ordinal_exclusive,
                  next_internal_sub_id: AtomicU64::new(0),
@@ -595,10 +595,10 @@ index a9bc63cda2..5565bdd270 100644
              let _ = hook_mcp_executor.session.set(Arc::downgrade(&sess));
              if let Some(startup) = &startup {
 diff --git a/codex-rs/core/src/session/tests.rs b/codex-rs/core/src/session/tests.rs
-index 2732f74d34..259be17365 100644
+index f461330e5c33778c6b349f71325569de29966afc..49e818ae7c06a04212cf2b4a0146e713132ab1d0 100644
 --- a/codex-rs/core/src/session/tests.rs
 +++ b/codex-rs/core/src/session/tests.rs
-@@ -6885,6 +6885,7 @@ pub(crate) async fn make_session_and_context() -> (Session, TurnContext) {
+@@ -7076,6 +7076,7 @@ pub(crate) async fn make_session_and_context() -> (Session, TurnContext) {
          history_initialization: HistoryInitialization::New,
          forked_from_ordinal_exclusive: None,
          next_internal_sub_id: AtomicU64::new(0),
@@ -606,7 +606,7 @@ index 2732f74d34..259be17365 100644
      };
      let per_turn_config = Session::build_per_turn_config(
          &session_configuration,
-@@ -9257,6 +9258,7 @@ where
+@@ -9385,6 +9386,7 @@ where
          history_initialization: HistoryInitialization::New,
          forked_from_ordinal_exclusive: None,
          next_internal_sub_id: AtomicU64::new(0),
@@ -614,10 +614,10 @@ index 2732f74d34..259be17365 100644
      });
      let per_turn_config = Session::build_per_turn_config(
          &session_configuration,
-@@ -12082,6 +12084,101 @@ async fn remote_compaction_v2_retains_only_the_selected_step(first_attempt: Firs
+@@ -12212,6 +12214,101 @@ async fn remote_compaction_v2_retains_only_the_selected_step(first_attempt: Firs
      recv_terminal_event(&events, TerminalEventKind::TurnAborted).await;
  }
- 
+
 +#[tokio::test]
 +async fn compact_and_continue_runs_a_model_turn_after_compaction() {
 +    let server = responses::start_mock_server().await;
@@ -717,10 +717,10 @@ index 2732f74d34..259be17365 100644
  async fn interrupting_compaction_fallback_retains_last_known_step_context() {
      let (release_primary, primary_gate) = tokio::sync::oneshot::channel();
 diff --git a/codex-rs/core/src/session/turn.rs b/codex-rs/core/src/session/turn.rs
-index 5fd0f02a38..fd5ec2687e 100644
+index 9502dd26e33f9fcc8cf52ed6bfeadf51def96960..a6a4f3e862bb2d4b5e025920067be7e4db17a19a 100644
 --- a/codex-rs/core/src/session/turn.rs
 +++ b/codex-rs/core/src/session/turn.rs
-@@ -67,6 +67,8 @@ use crate::stream_events_utils::last_assistant_message_from_item;
+@@ -66,6 +66,8 @@ use crate::stream_events_utils::last_assistant_message_from_item;
  use crate::stream_events_utils::mark_thread_memory_mode_polluted_if_external_context;
  use crate::stream_events_utils::raw_assistant_output_text_from_item;
  use crate::stream_events_utils::record_completed_response_item_with_finalized_facts;
@@ -729,7 +729,7 @@ index 5fd0f02a38..fd5ec2687e 100644
  use crate::tasks::emit_compact_metric;
  use crate::tools::ToolRouter;
  use crate::tools::context::SharedTurnDiffTracker;
-@@ -233,6 +235,7 @@ pub(crate) async fn run_turn(
+@@ -235,6 +237,7 @@ pub(crate) async fn run_turn(
      mcp_startup_requirements: &mut McpStartupRequirements,
      prewarmed_client_session: Option<ModelClientSession>,
      cancellation_token: CancellationToken,
@@ -737,7 +737,7 @@ index 5fd0f02a38..fd5ec2687e 100644
  ) -> CodexResult<Option<String>> {
      let model_info = turn_context.capture_current_model_info();
      if !model_info.input_modalities.contains(&InputModality::Audio)
-@@ -439,6 +442,8 @@ pub(crate) async fn run_turn(
+@@ -437,6 +440,8 @@ pub(crate) async fn run_turn(
          .await?;
      }
      let mut can_drain_pending_input = input.is_empty();
@@ -746,7 +746,7 @@ index 5fd0f02a38..fd5ec2687e 100644
      if run_hooks_and_record_input_entries(
          &sess,
          &turn_context,
-@@ -556,10 +561,24 @@ pub(crate) async fn run_turn(
+@@ -554,10 +559,24 @@ pub(crate) async fn run_turn(
      let mut guardian_budget_compacted = false;
      let mut unfinished_plan_id = None;
      loop {
@@ -772,7 +772,7 @@ index 5fd0f02a38..fd5ec2687e 100644
              && sess
                  .work_budget()
                  .can_receive_turn_input(sess.thread_id(), &turn_context.sub_id)
-@@ -708,6 +727,19 @@ pub(crate) async fn run_turn(
+@@ -707,6 +726,19 @@ pub(crate) async fn run_turn(
                      notify_messages: Some(notify_messages),
                      stop_ran: false,
                  };
@@ -792,7 +792,7 @@ index 5fd0f02a38..fd5ec2687e 100644
                  if model_needs_follow_up {
                      sess.input_queue
                          .accept_mailbox_delivery_for_current_turn(
-@@ -731,8 +763,8 @@ pub(crate) async fn run_turn(
+@@ -730,8 +762,8 @@ pub(crate) async fn run_turn(
                      // Tool output can add audio without a queued user input. Resolve its
                      // duration before checking the continuation's compaction threshold.
                      super::file_audio::resolve_pending(&sess).await;
@@ -803,10 +803,10 @@ index 5fd0f02a38..fd5ec2687e 100644
                      let token_status = super::context_window::context_window_token_status(
                          sess.as_ref(),
                          turn_context.as_ref(),
-@@ -747,20 +779,22 @@ pub(crate) async fn run_turn(
+@@ -746,20 +778,22 @@ pub(crate) async fn run_turn(
                  let needs_follow_up = model_needs_follow_up || has_pending_input;
                  let token_limit_reached = token_status.token_limit_reached;
- 
+
 -                super::async_compaction::maybe_start(
 -                    &sess,
 -                    &step_context,
@@ -837,13 +837,13 @@ index 5fd0f02a38..fd5ec2687e 100644
 +                    )
 +                    .await;
 +                }
- 
+
                  trace!(
                      turn_id = %turn_context.sub_id,
-@@ -794,20 +828,22 @@ pub(crate) async fn run_turn(
+@@ -793,20 +827,22 @@ pub(crate) async fn run_turn(
                      );
                  }
- 
+
 -                let candidate = if needs_follow_up {
 +                let candidate = if needs_follow_up && !compact_preparation_active {
                      super::async_compaction::take_ready(&sess, &turn_context).await
@@ -865,7 +865,7 @@ index 5fd0f02a38..fd5ec2687e 100644
                      let allow_auto_compact_fallback = !should_roll_over && !token_limit_reached;
                      super::token_budget::maybe_record(
                          sess.as_ref(),
-@@ -930,6 +966,7 @@ pub(crate) async fn run_turn(
+@@ -938,6 +974,7 @@ pub(crate) async fn run_turn(
                      // policy. Keep summarizing compaction in this task to serialize history updates.
                      let config = &turn_context.config;
                      if auto_summarization_enabled
@@ -873,7 +873,7 @@ index 5fd0f02a38..fd5ec2687e 100644
                          && config.model_post_turn_compact_threshold_percent > 0
                          && !sess.input_queue.has_pending_input(&sess.active_turn).await
                          && !cancellation_token.is_cancelled()
-@@ -986,6 +1023,7 @@ pub(crate) async fn run_turn(
+@@ -994,6 +1031,7 @@ pub(crate) async fn run_turn(
              }
              Err(err)
                  if auto_summarization_enabled
@@ -881,10 +881,10 @@ index 5fd0f02a38..fd5ec2687e 100644
                      && matches!(err.details(), CodexErrorDetails::ContextWindowExceeded)
                      && !guardian_budget_compacted
                      && sess
-@@ -1086,6 +1124,40 @@ pub(crate) async fn run_turn(
+@@ -1098,6 +1136,40 @@ pub(crate) async fn run_turn(
      Ok(last_agent_message)
  }
- 
+
 +async fn take_compact_and_continue_request(
 +    sess: &Session,
 +    turn_context: &TurnContext,
@@ -922,7 +922,7 @@ index 5fd0f02a38..fd5ec2687e 100644
  /// Both completion hooks observe the same accepted response, even if the root
  /// budget stops between them. The turn's returned final answer is chosen separately.
  #[derive(Default)]
-@@ -3553,9 +3625,15 @@ async fn try_run_sampling_request(
+@@ -3675,9 +3747,15 @@ async fn try_run_sampling_request(
                      tool_runtime,
                      cancellation_token: tool_cancellation.child_token(),
                  };
@@ -939,12 +939,12 @@ index 5fd0f02a38..fd5ec2687e 100644
 +                    // cancellation path so they cannot run after a queued handoff.
                      ctx.cancellation_token.cancel();
                  }
- 
+
 diff --git a/codex-rs/core/src/session/turn_input.rs b/codex-rs/core/src/session/turn_input.rs
-index e342ce344a..e7b163f566 100644
+index abcc1b54aaa1eaf47128f4c736792574b9c776f9..f18c2edf10c88337f37d7f8d4974ea693346ca44 100644
 --- a/codex-rs/core/src/session/turn_input.rs
 +++ b/codex-rs/core/src/session/turn_input.rs
-@@ -694,6 +694,14 @@ async fn start_if_idle(
+@@ -714,6 +714,14 @@ async fn start_if_idle(
                  });
              }
          }
@@ -959,7 +959,7 @@ index e342ce344a..e7b163f566 100644
          if active_turn.is_some() {
              return Ok(TurnInputSubmission::NotSubmitted {
                  reason: NotSubmittedReason::NotIdle,
-@@ -1041,15 +1049,25 @@ impl Session {
+@@ -1063,15 +1071,25 @@ impl Session {
          &self,
          turn_state: &Arc<tokio::sync::Mutex<TurnState>>,
      ) -> bool {
@@ -987,11 +987,11 @@ index e342ce344a..e7b163f566 100644
 +            None
          }
      }
- 
-@@ -1112,6 +1130,15 @@ impl Session {
+
+@@ -1135,6 +1153,15 @@ impl Session {
              });
          }
- 
+
 +        if self
 +            .compact_and_continue_active
 +            .load(std::sync::atomic::Ordering::Acquire)
@@ -1005,13 +1005,13 @@ index e342ce344a..e7b163f566 100644
              crate::state::TaskKind::Regular => {}
              crate::state::TaskKind::Review => {
 diff --git a/codex-rs/core/src/session/turn_input_tests.rs b/codex-rs/core/src/session/turn_input_tests.rs
-index 0c3ff59330..f3139574f0 100644
+index a0c76485319d5799ba946cbde0fe7ab18ac456f9..d8f2a41256315c25801ecf944881773f962cc10a 100644
 --- a/codex-rs/core/src/session/turn_input_tests.rs
 +++ b/codex-rs/core/src/session/turn_input_tests.rs
-@@ -1086,6 +1086,66 @@ async fn rejects_non_regular_turns() {
+@@ -1067,6 +1067,66 @@ async fn rejects_non_regular_turns() {
      }
  }
- 
+
 +#[tokio::test]
 +async fn compact_and_continue_cycle_defers_user_steering_until_resume() {
 +    let (session, _, _rx) = make_session_and_context_with_rx().await;
@@ -1076,10 +1076,10 @@ index 0c3ff59330..f3139574f0 100644
  #[test_case("composer", Some("automation_heartbeat_scheduled"), UserInputOrigin::Heartbeat; "scheduled")]
  #[tokio::test]
 diff --git a/codex-rs/core/src/session/turn_tests.rs b/codex-rs/core/src/session/turn_tests.rs
-index 79ed2307bf..7e3c1e9a0e 100644
+index 8c179548ea6f05eb6ecde2d87a4dda2f7b0033a2..da6165d77754d5bae1cb92518453a2949b65f8dc 100644
 --- a/codex-rs/core/src/session/turn_tests.rs
 +++ b/codex-rs/core/src/session/turn_tests.rs
-@@ -62,6 +62,7 @@ async fn failed_realtime_receipt_preserves_sibling_input_before_sampling() {
+@@ -72,6 +72,7 @@ async fn failed_realtime_receipt_preserves_sibling_input_before_sampling() {
          &mut McpStartupRequirements::default(),
          /*prewarmed_client_session*/ None,
          CancellationToken::new(),
@@ -1088,10 +1088,10 @@ index 79ed2307bf..7e3c1e9a0e 100644
      .await
      .expect_err("a turn with an unconfirmed handoff must fail before sampling");
 diff --git a/codex-rs/core/src/state/turn.rs b/codex-rs/core/src/state/turn.rs
-index 7bc06b2a21..5a55d744b6 100644
+index 8933a32175f6a8cb34099b18351b42e1f21bfaf0..cb39826246d4a4982d3e59e08a58aff022e48f4e 100644
 --- a/codex-rs/core/src/state/turn.rs
 +++ b/codex-rs/core/src/state/turn.rs
-@@ -42,6 +42,9 @@ pub(crate) struct ActiveTurn {
+@@ -39,6 +39,9 @@ pub(crate) struct ActiveTurn {
      /// Set only after execution admission succeeds; retained through finishing.
      pub(crate) admitted: bool,
      pub(crate) task: Option<RunningTask>,
@@ -1101,7 +1101,7 @@ index 7bc06b2a21..5a55d744b6 100644
      pub(crate) sampling_interrupt: Option<SamplingInterrupt>,
      /// Present when input admission is closed; cancelled when the final batch is recorded.
      /// Reservations that have not started still accept inputs.
-@@ -75,6 +78,8 @@ impl Default for ActiveTurn {
+@@ -73,6 +76,8 @@ impl Default for ActiveTurn {
              turn_id: None,
              admitted: false,
              task: None,
@@ -1109,9 +1109,9 @@ index 7bc06b2a21..5a55d744b6 100644
 +            slot_released: Arc::new(Notify::new()),
              sampling_interrupt: None,
              finishing: None,
-             turn_state: Arc::new(Mutex::new(TurnState::default())),
+             prompts: Prompts::default(),
 diff --git a/codex-rs/core/src/tasks/compact.rs b/codex-rs/core/src/tasks/compact.rs
-index 4def1d12ad..940c695cd5 100644
+index 4def1d12adad757ee8f6e06dd0fadb4b945999c3..940c695cd5ebe3ff7398d4226bc188cac9c9b1b6 100644
 --- a/codex-rs/core/src/tasks/compact.rs
 +++ b/codex-rs/core/src/tasks/compact.rs
 @@ -9,6 +9,7 @@ use crate::session::turn_context::TurnContext;
@@ -1121,7 +1121,7 @@ index 4def1d12ad..940c695cd5 100644
 +use codex_protocol::error::Result as CodexResult;
  use codex_user_input::ResolvedUserInput;
  use tokio_util::sync::CancellationToken;
- 
+
 @@ -31,79 +32,85 @@ impl SessionTask for CompactTask {
          _input: Vec<TurnInput>,
          cancellation_token: CancellationToken,
@@ -1273,12 +1273,12 @@ index 4def1d12ad..940c695cd5 100644
 +    Ok(true)
  }
 diff --git a/codex-rs/core/src/tasks/lifecycle.rs b/codex-rs/core/src/tasks/lifecycle.rs
-index 20b8252202..cdabe5a9c6 100644
+index 20b82522026fe64f60b4edebecc90c73a8c96dc6..cdabe5a9c6c36b42fd888880588060fb293c0169 100644
 --- a/codex-rs/core/src/tasks/lifecycle.rs
 +++ b/codex-rs/core/src/tasks/lifecycle.rs
 @@ -56,6 +56,12 @@ impl Session {
      }
- 
+
      pub(crate) async fn emit_thread_idle_lifecycle_if_idle(&self, cause: ThreadIdleCause) {
 +        if self
 +            .compact_and_continue_active
@@ -1290,7 +1290,7 @@ index 20b8252202..cdabe5a9c6 100644
              let active_turn = self.active_turn.lock().await;
              if active_turn.is_some() {
 diff --git a/codex-rs/core/src/tasks/mod.rs b/codex-rs/core/src/tasks/mod.rs
-index bf5b44e41e..7d741a660c 100644
+index ba17f253652bf0ceaddde6274aa8677312c6607f..1e4f9fdbe15dd1241f4585b2ab5c129a267668ce 100644
 --- a/codex-rs/core/src/tasks/mod.rs
 +++ b/codex-rs/core/src/tasks/mod.rs
 @@ -78,6 +78,8 @@ use codex_protocol::error::CodexErr;
@@ -1329,7 +1329,7 @@ index bf5b44e41e..7d741a660c 100644
      ) -> TurnInputSubmission {
          self.activate_plugin_selection(&turn_context).await;
          // Inherited or recovered roots are applied before task start. Otherwise this
-@@ -399,7 +421,11 @@ impl Session {
+@@ -400,7 +422,11 @@ impl Session {
          };
          debug_assert!(turn.task.is_none());
          // Keep mail in its queue until a task owns it. Suspension can save it if it wins this lock.
@@ -1342,7 +1342,7 @@ index bf5b44e41e..7d741a660c 100644
          self.input_queue
              .extend_pending_input_for_turn_state(&turn_state, pending_items)
              .await;
-@@ -524,10 +550,12 @@ impl Session {
+@@ -528,10 +554,12 @@ impl Session {
                      requirements,
                      /*prewarmed_client_session*/ None,
                      task_cancellation_token.child_token(),
@@ -1355,7 +1355,7 @@ index bf5b44e41e..7d741a660c 100644
          }
          .instrument(task_span);
          if task_kind == TaskKind::Regular {
-@@ -598,6 +626,12 @@ impl Session {
+@@ -603,6 +631,12 @@ impl Session {
          self: &Arc<Self>,
          sub_id: String,
      ) {
@@ -1368,7 +1368,7 @@ index bf5b44e41e..7d741a660c 100644
          let Some(reservation) = self.reserve_pending_work_turn().await else {
              return;
          };
-@@ -845,7 +879,8 @@ impl Session {
+@@ -866,7 +900,8 @@ impl Session {
                  .sampling_interrupt
                  .as_ref()
                  .is_some_and(SamplingInterrupt::is_requested);
@@ -1378,7 +1378,7 @@ index bf5b44e41e..7d741a660c 100644
                  let state = active_turn.turn_state.lock().await;
                  if state.accepts_mailbox_delivery_for_current_turn()
                      && !state.pending_input.is_empty()
-@@ -905,6 +940,12 @@ impl Session {
+@@ -926,6 +961,12 @@ impl Session {
              task.abort(Arc::clone(self), Arc::clone(&turn_context))
                  .await;
          }
@@ -1391,10 +1391,10 @@ index bf5b44e41e..7d741a660c 100644
          let stop_cause = {
              let terminal_error = turn_context.terminal_error.lock().await;
              abort
-@@ -1118,23 +1159,35 @@ impl Session {
+@@ -1142,23 +1183,35 @@ impl Session {
              self.send_event(turn_context.as_ref(), event.clone()).await;
          }
- 
+
 -        let cleared_active_turn = self.clear_taskless_turn(&turn_state).await;
 +        // A parent interrupt must not let an idle contributor restart the child.
 +        // Private reviewers already flushed the terminal event before delivering it.
@@ -1437,7 +1437,7 @@ index bf5b44e41e..7d741a660c 100644
          }
          None
 diff --git a/codex-rs/core/src/tasks/regular.rs b/codex-rs/core/src/tasks/regular.rs
-index 2ed7716d2b..b48d7046fa 100644
+index 2ed7716d2b54145a7f9a22732914a5eb76db08a3..b48d7046fae16e7b7c1efcdd05b0f0287310a50d 100644
 --- a/codex-rs/core/src/tasks/regular.rs
 +++ b/codex-rs/core/src/tasks/regular.rs
 @@ -19,6 +19,9 @@ use crate::session::turn::run_hooks_and_record_input_entries;
@@ -1452,7 +1452,7 @@ index 2ed7716d2b..b48d7046fa 100644
  use tracing::trace_span;
 @@ -33,11 +36,144 @@ pub(crate) struct RegularTaskOutput {
  }
- 
+
  #[derive(Default)]
 -pub(crate) struct RegularTask;
 +pub(crate) struct RegularTask {
@@ -1491,7 +1491,7 @@ index 2ed7716d2b..b48d7046fa 100644
 +        }
 +    }
 +}
- 
+
  impl RegularTask {
      pub(crate) fn new() -> Self {
 -        Self
@@ -1596,7 +1596,7 @@ index 2ed7716d2b..b48d7046fa 100644
 +        ));
      }
  }
- 
+
 @@ -123,13 +259,50 @@ impl SessionTask for RegularTask {
              .await;
              return Err(error);
@@ -1798,7 +1798,7 @@ index 2ed7716d2b..b48d7046fa 100644
 +    }))
 +}
 diff --git a/codex-rs/ext/queue/src/service.rs b/codex-rs/ext/queue/src/service.rs
-index 420181a04c..345dd292b3 100644
+index d6ac7c2338aa4e892ffc6937f5376df5265cf143..f0f067414ef554779c960066611065c930900ff6 100644
 --- a/codex-rs/ext/queue/src/service.rs
 +++ b/codex-rs/ext/queue/src/service.rs
 @@ -22,6 +22,7 @@ use codex_protocol::error::CodexErr;
@@ -1809,7 +1809,7 @@ index 420181a04c..345dd292b3 100644
  use codex_protocol::protocol::ThreadQueueChangedEvent;
  use codex_protocol::protocol::W3cTraceContext;
  use codex_protocol::user_input::MAX_USER_INPUT_TEXT_CHARS;
-@@ -216,6 +217,14 @@ impl QueuedItemService {
+@@ -253,6 +254,14 @@ impl QueuedItemService {
                              let Ok(thread) = manager.get_thread(thread_id).await else {
                                  return;
                              };
@@ -1824,7 +1824,7 @@ index 420181a04c..345dd292b3 100644
                              if matches!(
                                  thread.agent_status().await,
                                  AgentStatus::Running
-@@ -286,7 +295,15 @@ impl QueuedItemService {
+@@ -322,7 +331,15 @@ impl QueuedItemService {
              self.emit_changed(thread_id);
              item
          };
@@ -1840,8 +1840,8 @@ index 420181a04c..345dd292b3 100644
 +        }
          Ok(item)
      }
- 
-@@ -416,6 +433,13 @@ impl QueuedItemService {
+
+@@ -484,6 +501,13 @@ impl QueuedItemService {
                      |id| format!("queued submission not found: {id}"),
                  ),
              })?;
@@ -1855,10 +1855,10 @@ index 420181a04c..345dd292b3 100644
          let queued_item_id = item.id.clone();
          let input @ TurnInput::UserInput { .. } = item.input else {
              return Err(QueueServiceError::InvalidInput);
-@@ -437,6 +461,34 @@ impl QueuedItemService {
+@@ -506,6 +530,34 @@ impl QueuedItemService {
          Ok(submission)
      }
- 
+
 +    async fn dispatch_cc(&self, thread: &CodexThread) -> Result<bool, QueueServiceError> {
 +        let _guard = self
 +            .dispatch_guard(thread.startup_metadata().thread_id)
@@ -1890,20 +1890,20 @@ index 420181a04c..345dd292b3 100644
      async fn dispatch_if_idle(&self, thread_id: ThreadId) -> Result<(), QueueServiceError> {
          let Some(manager) = self.thread_manager.upgrade() else {
              return Ok(());
-@@ -445,6 +497,9 @@ impl QueuedItemService {
+@@ -514,6 +566,9 @@ impl QueuedItemService {
              return Ok(());
          };
- 
+
 +        if self.dispatch_cc_locked(&thread).await? {
 +            return Ok(());
 +        }
          loop {
              let Some(record) = self
                  .queue
-@@ -471,6 +526,11 @@ impl QueuedItemService {
+@@ -540,6 +595,11 @@ impl QueuedItemService {
                  continue;
              }
- 
+
 +            if is_compact_and_continue(&item.input) {
 +                // An external writer may have added a command after the priority scan.
 +                self.dispatch_cc_locked(&thread).await?;
@@ -1912,10 +1912,10 @@ index 420181a04c..345dd292b3 100644
              match thread
                  .start_turn_if_idle(
                      TurnInputRequest::new(item.input)
-@@ -529,6 +589,15 @@ impl QueuedItemService {
+@@ -599,6 +659,15 @@ impl QueuedItemService {
      }
  }
- 
+
 +fn is_compact_and_continue(input: &TurnInput) -> bool {
 +    matches!(
 +        input,
@@ -1929,13 +1929,13 @@ index 420181a04c..345dd292b3 100644
      let TurnInput::UserInput { content, client_id } = &mut input else {
          return Err(QueueServiceError::InvalidInput);
 diff --git a/codex-rs/ext/queue/tests/queue_service.rs b/codex-rs/ext/queue/tests/queue_service.rs
-index e2a4cd43b7..f2c273eb66 100644
+index bafc3f56740c885226df5642e05ba7fef6490be9..f0eef45ee333e1e9d4a0651f5bf83a4adc502dbd 100644
 --- a/codex-rs/ext/queue/tests/queue_service.rs
 +++ b/codex-rs/ext/queue/tests/queue_service.rs
-@@ -668,6 +668,76 @@ async fn wait_for_queue_empty(
+@@ -714,6 +714,76 @@ async fn wait_for_queue_empty(
      .context("queued item was not consumed")?
  }
- 
+
 +#[tokio::test]
 +async fn external_cc_interrupts_an_active_turn_before_an_ordinary_queued_message()
 +-> anyhow::Result<()> {
@@ -2010,20 +2010,20 @@ index e2a4cd43b7..f2c273eb66 100644
  async fn externally_changed_queues_dispatch_independently_and_retry_failed_wakes()
  -> anyhow::Result<()> {
 diff --git a/codex-rs/protocol/src/protocol.rs b/codex-rs/protocol/src/protocol.rs
-index 4255f93e05..3461551af8 100644
+index d650018dc98dcc6289479f8f37649818849dbf7c..62532e33a8f19d2ba0734773d28cd88cc87e117d 100644
 --- a/codex-rs/protocol/src/protocol.rs
 +++ b/codex-rs/protocol/src/protocol.rs
-@@ -896,6 +896,9 @@ pub enum Op {
+@@ -882,6 +882,9 @@ pub enum Op {
      /// enable/disable state) without restarting the thread.
      ReloadUserConfig,
- 
+
 +    /// Compact the conversation and continue the active work in one turn.
 +    CompactAndContinue,
 +
      /// Request the agent to summarize the current conversation context.
      /// The agent will use its existing context (either conversation history or previous response id)
      /// to generate a summary which will be returned as an AgentMessage event.
-@@ -1150,6 +1153,7 @@ impl Op {
+@@ -1134,6 +1137,7 @@ impl Op {
              }
              Self::RefreshMcpServers => "refresh_mcp_servers",
              Self::ReloadUserConfig => "reload_user_config",
@@ -2031,10 +2031,10 @@ index 4255f93e05..3461551af8 100644
              Self::Compact => "compact",
              Self::SetThreadMemoryMode { .. } => "set_thread_memory_mode",
              Self::Review { .. } => "review",
-@@ -1541,6 +1545,16 @@ pub struct EnvironmentConnectionEvent {
+@@ -1534,6 +1538,16 @@ pub struct EnvironmentConnectionEvent {
      pub environment_id: String,
  }
- 
+
 +pub const COMPACT_AND_CONTINUE_ACCEPTED_NOTICE: &str =
 +    "/cc accepted. Pausing at the next safe step.";
 +pub const COMPACT_AND_CONTINUE_PREPARING_NOTICE: &str =
@@ -2049,10 +2049,10 @@ index 4255f93e05..3461551af8 100644
  /// NOTE: Make sure none of these values have optional types, as it will mess up the extension code-gen.
  #[derive(Debug, Clone, Deserialize, Serialize, Display, JsonSchema, TS)]
 diff --git a/codex-rs/tui/src/app/thread_routing.rs b/codex-rs/tui/src/app/thread_routing.rs
-index 3870117c05..5ddedc0e1d 100644
+index 2ad3669dc4ad60fbe97e6668171a51f8258555f2..cd767bae764e77aa2ee924a11ad4ed1db8746382 100644
 --- a/codex-rs/tui/src/app/thread_routing.rs
 +++ b/codex-rs/tui/src/app/thread_routing.rs
-@@ -902,6 +902,13 @@ impl App {
+@@ -895,6 +895,13 @@ impl App {
                  app_server.thread_compact_start(thread_id).await?;
                  Ok(true)
              }
@@ -2067,7 +2067,7 @@ index 3870117c05..5ddedc0e1d 100644
                  let name = name.to_string();
                  if let Err(error) = app_server.thread_set_name(thread_id, name.clone()).await {
 diff --git a/codex-rs/tui/src/app_command.rs b/codex-rs/tui/src/app_command.rs
-index 3bb5d5ebdc..fe154268b1 100644
+index 153d8aefedff45052bfc5066d7bb4827c8b729f3..0809c48276e901810c71486ecc8ad06ed120015a 100644
 --- a/codex-rs/tui/src/app_command.rs
 +++ b/codex-rs/tui/src/app_command.rs
 @@ -193,6 +193,7 @@ pub(crate) enum AppCommand {
@@ -2079,10 +2079,10 @@ index 3bb5d5ebdc..fe154268b1 100644
          name: String,
      },
 diff --git a/codex-rs/tui/src/app_server_session.rs b/codex-rs/tui/src/app_server_session.rs
-index 664f4aa6a3..c4066e70c6 100644
+index c5f23d572f0f4ef536d1510105fa9aed5c2cb36c..f5e25664a6f59329dbfa7efd4e7ec713576dca8e 100644
 --- a/codex-rs/tui/src/app_server_session.rs
 +++ b/codex-rs/tui/src/app_server_session.rs
-@@ -93,6 +93,7 @@ use codex_app_server_protocol::ThreadBackgroundTerminalsCleanParams;
+@@ -97,6 +97,7 @@ use codex_app_server_protocol::ThreadBackgroundTerminalsCleanParams;
  use codex_app_server_protocol::ThreadBackgroundTerminalsCleanResponse;
  use codex_app_server_protocol::ThreadBackgroundTerminalsListParams;
  use codex_app_server_protocol::ThreadBackgroundTerminalsListResponse;
@@ -2090,10 +2090,10 @@ index 664f4aa6a3..c4066e70c6 100644
  use codex_app_server_protocol::ThreadCompactStartParams;
  use codex_app_server_protocol::ThreadCompactStartResponse;
  use codex_app_server_protocol::ThreadDeleteParams;
-@@ -2395,6 +2396,21 @@ impl AppServerSession {
+@@ -2455,6 +2456,21 @@ impl AppServerSession {
          }
      }
- 
+
 +    pub(crate) async fn thread_compact_and_continue(&mut self, thread_id: ThreadId) -> Result<()> {
 +        let request_id = self.next_request_id();
 +        let _: ThreadCompactAndContinueResponse = self
@@ -2113,10 +2113,10 @@ index 664f4aa6a3..c4066e70c6 100644
          let request_id = self.next_request_id();
          let _: ThreadCompactStartResponse = self
 diff --git a/codex-rs/tui/src/bottom_pane/chat_composer.rs b/codex-rs/tui/src/bottom_pane/chat_composer.rs
-index 57b9f0a712..8a22fd84b6 100644
+index 9fecdbc9eb03568180b6d9b23a3bc06c81300b9c..2ec8cd538f4b9c68fc05bae6c8d356836499c7a2 100644
 --- a/codex-rs/tui/src/bottom_pane/chat_composer.rs
 +++ b/codex-rs/tui/src/bottom_pane/chat_composer.rs
-@@ -60,6 +60,7 @@
+@@ -65,6 +65,7 @@
  //! [`ChatComposer::handle_key_event_without_popup`]. After every handled key, we call
  //! [`ChatComposer::sync_popups`] so UI state follows the latest buffer/cursor.
  //! The composer submit shortcut remains active while slash-argument suggestions are open.
@@ -2124,7 +2124,7 @@ index 57b9f0a712..8a22fd84b6 100644
  //! A pending backend handoff uses the basic editor and paste detection while holding submission.
  //! Redraws preserve the paste detector's window so trailing keys stay with the outgoing composer.
  //! Fresh Vim drafts start in Insert; Normal `/` and `?` search the composer.
-@@ -3362,6 +3363,16 @@ impl ChatComposer {
+@@ -3358,6 +3359,16 @@ impl ChatComposer {
              if let Some(pasted) = self.draft.paste_burst.flush_before_modified_input() {
                  self.apply_paste(pasted);
              }
@@ -2142,10 +2142,10 @@ index 57b9f0a712..8a22fd84b6 100644
              let original_input = self.current_text();
              let original_text_elements = self.current_text_elements();
 diff --git a/codex-rs/tui/src/chatwidget.rs b/codex-rs/tui/src/chatwidget.rs
-index 640bea00f4..4eb44efeeb 100644
+index 16ecb978d67b0d48a5c5a0251e7ed67ce6f40b70..5057072ad6d43f1640d099b4be7898980486799e 100644
 --- a/codex-rs/tui/src/chatwidget.rs
 +++ b/codex-rs/tui/src/chatwidget.rs
-@@ -686,6 +686,7 @@ pub(crate) struct ChatWidget {
+@@ -709,6 +709,7 @@ pub(crate) struct ChatWidget {
      // Preserves reasoning-summary part boundaries for transcript-only recording.
      reasoning_summary_parts: Vec<String>,
      status_state: StatusState,
@@ -2153,7 +2153,7 @@ index 640bea00f4..4eb44efeeb 100644
      review: ReviewState,
      // Active hook runs render in a dedicated live cell so they can run alongside tools.
      active_hook_cell: Option<HookCell>,
-@@ -1906,7 +1907,10 @@ impl ChatWidget {
+@@ -1962,7 +1963,10 @@ impl ChatWidget {
          if self.blocks_direct_input
              && matches!(
                  &op,
@@ -2166,7 +2166,7 @@ index 640bea00f4..4eb44efeeb 100644
          {
              self.add_error_message(if let Some(reason) = self.read_only_thread {
 diff --git a/codex-rs/tui/src/chatwidget/compaction.rs b/codex-rs/tui/src/chatwidget/compaction.rs
-index e05180a9ee..9bb524f7f5 100644
+index e05180a9eebfbe2c34e0a8a4deacf63be4f4a7f6..9bb524f7f549d2d410e98463d2a8e3c617b50c85 100644
 --- a/codex-rs/tui/src/chatwidget/compaction.rs
 +++ b/codex-rs/tui/src/chatwidget/compaction.rs
 @@ -22,6 +22,7 @@ impl ChatWidget {
@@ -2178,10 +2178,10 @@ index e05180a9ee..9bb524f7f5 100644
          let now = Instant::now();
          let started_at = now.checked_sub(elapsed).unwrap_or(now);
 diff --git a/codex-rs/tui/src/chatwidget/constructor.rs b/codex-rs/tui/src/chatwidget/constructor.rs
-index a1e571a254..736d76fc26 100644
+index 2f80cfd093e2070bca389c2237c0eb13f8bc93b5..8f42ed5012b132606f5c061b5f081b48aad69224 100644
 --- a/codex-rs/tui/src/chatwidget/constructor.rs
 +++ b/codex-rs/tui/src/chatwidget/constructor.rs
-@@ -243,6 +243,7 @@ impl ChatWidget {
+@@ -300,6 +300,7 @@ impl ChatWidget {
              reasoning_header: None,
              reasoning_summary_parts: Vec::new(),
              status_state: StatusState::default(),
@@ -2190,11 +2190,11 @@ index a1e571a254..736d76fc26 100644
              active_hook_cell: None,
              pet_http_client,
 diff --git a/codex-rs/tui/src/chatwidget/protocol.rs b/codex-rs/tui/src/chatwidget/protocol.rs
-index 94e02c7023..68f50d9eff 100644
+index 3a5f4450fce829bd11d3ff50e8c08e5b622cc14c..90e388f92c99d9aabec723bbdfb0f9d33266c3ee 100644
 --- a/codex-rs/tui/src/chatwidget/protocol.rs
 +++ b/codex-rs/tui/src/chatwidget/protocol.rs
-@@ -160,6 +160,14 @@ impl ChatWidget {
-                 self.awaiting_cloud_turn &= replay_kind.is_some();
+@@ -194,6 +194,14 @@ impl ChatWidget {
+                 }
                  self.restore_realtime_transcripts_before_turn(&notification.turn.id);
                  self.handle_turn_completed_notification(notification, replay_kind);
 +                if self.compact_and_continue_details.take().is_some() {
@@ -2208,7 +2208,7 @@ index 94e02c7023..68f50d9eff 100644
              }
              ServerNotification::ItemStarted(notification) => {
                  self.handle_item_started_notification(notification, replay_kind);
-@@ -325,7 +333,32 @@ impl ChatWidget {
+@@ -359,7 +367,32 @@ impl ChatWidget {
                  ]);
              }
              ServerNotification::Warning(notification) => {
@@ -2242,7 +2242,7 @@ index 94e02c7023..68f50d9eff 100644
                      self.on_warning(notification.message);
                  } else if self
                      .warning_display_state
-@@ -487,6 +520,15 @@ impl ChatWidget {
+@@ -522,6 +555,15 @@ impl ChatWidget {
                  self.status_state.current_status.details_max_lines,
              );
          }
@@ -2257,12 +2257,12 @@ index 94e02c7023..68f50d9eff 100644
 +        }
          self.thread_usage.replaying_turn_completion = was_replaying_turn_completion;
      }
- 
+
 diff --git a/codex-rs/tui/src/chatwidget/slash_dispatch.rs b/codex-rs/tui/src/chatwidget/slash_dispatch.rs
-index f2df7a5009..1c020cb4db 100644
+index 0902fca0795bb763c44ada0ebb59c77c87b1d99a..89f1c6cd4bc629f293e19a8c0f7cc32bd32f20c5 100644
 --- a/codex-rs/tui/src/chatwidget/slash_dispatch.rs
 +++ b/codex-rs/tui/src/chatwidget/slash_dispatch.rs
-@@ -430,6 +430,9 @@ impl ChatWidget {
+@@ -446,6 +446,9 @@ impl ChatWidget {
                  self.input_queue.user_turn_pending_start = true;
                  self.app_event_tx.compact();
              }
@@ -2272,7 +2272,7 @@ index f2df7a5009..1c020cb4db 100644
              SlashCommand::Recap => {
                  let Some(thread_id) = self.thread_id else {
                      self.add_error_message(
-@@ -1446,6 +1449,7 @@ impl ChatWidget {
+@@ -1478,6 +1481,7 @@ impl ChatWidget {
              | SlashCommand::Fork
              | SlashCommand::Init
              | SlashCommand::Compact
@@ -2281,12 +2281,12 @@ index f2df7a5009..1c020cb4db 100644
              | SlashCommand::Model
              | SlashCommand::Presets
 diff --git a/codex-rs/tui/src/chatwidget/streaming.rs b/codex-rs/tui/src/chatwidget/streaming.rs
-index 15cbe04f11..2af0311d32 100644
+index f58abf858ec7a76e23b341eaec0026d7e55410fe..3ef4bb8ff6ab17738799dcfc6cc5535dbca190de 100644
 --- a/codex-rs/tui/src/chatwidget/streaming.rs
 +++ b/codex-rs/tui/src/chatwidget/streaming.rs
-@@ -14,6 +14,12 @@ fn streamed_message_matches_completed(streamed: &str, completed: &str) -> bool {
+@@ -12,6 +12,12 @@ fn streamed_message_matches_completed(streamed: &str, completed: &str) -> bool {
  }
- 
+
  impl ChatWidget {
 +    fn hide_status_indicator_for_stream(&mut self) {
 +        if self.compact_and_continue_details.is_none() {
@@ -2297,16 +2297,16 @@ index 15cbe04f11..2af0311d32 100644
      /// Finish the visible line and remember the latest one for the next sample.
      fn refresh_reasoning_heading(&mut self) -> bool {
          let item_id = self.status_state.reasoning_item_id.as_deref();
-@@ -130,7 +136,7 @@ impl ChatWidget {
+@@ -146,7 +152,7 @@ impl ChatWidget {
              // Match newline-committed streaming behavior: once assistant output is ready to be
              // committed into history, hide the inline status row so transcript content replaces it.
              if cell.is_some() {
 -                self.bottom_pane.hide_status_indicator();
 +                self.hide_status_indicator_for_stream();
              }
-             let deferred_history_cell =
-                 if scrollback_reflow == crate::app_event::ConsolidationScrollbackReflow::Required {
-@@ -214,6 +220,14 @@ impl ChatWidget {
+             let deferred_history_cell = match scrollback_reflow {
+                 ConsolidationScrollbackReflow::Required
+@@ -265,6 +271,14 @@ impl ChatWidget {
              StatusDetailsCapitalization::Preserve,
              self.status_state.current_status.details_max_lines,
          );
@@ -2320,8 +2320,8 @@ index 15cbe04f11..2af0311d32 100644
 +        }
          self.status_state.pending_status_indicator_restore = false;
      }
- 
-@@ -670,7 +684,7 @@ impl ChatWidget {
+
+@@ -685,7 +699,7 @@ impl ChatWidget {
              if !unrelated_activity {
                  self.prepare_assistant_message();
                  self.mark_safety_buffering_agent_message_started();
@@ -2330,7 +2330,7 @@ index 15cbe04f11..2af0311d32 100644
              }
              let context = self.thread_id.and_then(|thread_id| {
                  crate::inline_visualization::InlineVisualizationContext::from_config(
-@@ -802,7 +816,7 @@ impl ChatWidget {
+@@ -823,7 +837,7 @@ impl ChatWidget {
              now,
          );
          for cell in outcome.cells {
@@ -2339,8 +2339,8 @@ index 15cbe04f11..2af0311d32 100644
              self.add_boxed_history(cell);
          }
          if scope == CommitTickScope::AnyMode || outcome.has_controller {
-@@ -851,7 +865,7 @@ impl ChatWidget {
- 
+@@ -872,7 +886,7 @@ impl ChatWidget {
+
      pub(super) fn handle_stream_finished(&mut self) {
          if self.task_complete_pending {
 -            self.bottom_pane.hide_status_indicator();
@@ -2348,10 +2348,10 @@ index 15cbe04f11..2af0311d32 100644
              self.task_complete_pending = false;
          }
          // A completed stream indicates non-exec content was just inserted.
-@@ -919,11 +933,11 @@ impl ChatWidget {
+@@ -940,11 +954,11 @@ impl ChatWidget {
                  return self.clear_active_stream_tail();
              }
- 
+
 -            self.bottom_pane.hide_status_indicator();
              let cell = history_cell::StreamingAgentTailCell::new(
                  tail_lines,
@@ -2361,10 +2361,10 @@ index 15cbe04f11..2af0311d32 100644
              if self
                  .transcript
                  .active_cell
-@@ -948,11 +962,11 @@ impl ChatWidget {
+@@ -969,11 +983,11 @@ impl ChatWidget {
                  return self.clear_active_stream_tail();
              }
- 
+
 -            self.bottom_pane.hide_status_indicator();
              let cell = history_cell::StreamingPlanTailCell::new(
                  tail_lines,
@@ -2375,13 +2375,13 @@ index 15cbe04f11..2af0311d32 100644
                  .transcript
                  .active_cell
 diff --git a/codex-rs/tui/src/chatwidget/tests/app_server.rs b/codex-rs/tui/src/chatwidget/tests/app_server.rs
-index c57ffccaa8..632b6c9790 100644
+index 0c5dc613c2396cf1e44a33caf4c0d345e498a6c3..f288889979a7238310fef4d60136c88cd0490173 100644
 --- a/codex-rs/tui/src/chatwidget/tests/app_server.rs
 +++ b/codex-rs/tui/src/chatwidget/tests/app_server.rs
-@@ -1325,6 +1325,134 @@ async fn live_app_server_warning_notification_renders_message() {
+@@ -1365,6 +1365,134 @@ async fn live_app_server_warning_notification_renders_message() {
  ");
  }
- 
+
 +#[tokio::test]
 +async fn compact_and_continue_status_stays_visible_until_turn_completion() {
 +    let (mut chat, mut rx, _op_rx) = make_chatwidget_manual(/*model_override*/ None).await;
@@ -2514,7 +2514,7 @@ index c57ffccaa8..632b6c9790 100644
  async fn live_app_server_guardian_warning_notification_renders_message() {
      let (mut chat, mut rx, _op_rx) = make_chatwidget_manual(/*model_override*/ None).await;
 diff --git a/codex-rs/tui/src/chatwidget/tests/compaction_tests.rs b/codex-rs/tui/src/chatwidget/tests/compaction_tests.rs
-index 291dc844f4..611acca2f5 100644
+index 291dc844f40957af725f78dee245815e81c161b2..611acca2f527b42406e030cfdad10f39817a3938 100644
 --- a/codex-rs/tui/src/chatwidget/tests/compaction_tests.rs
 +++ b/codex-rs/tui/src/chatwidget/tests/compaction_tests.rs
 @@ -37,9 +37,24 @@ async fn compaction_status_survives_follow_up_and_preserves_turn_time() {
@@ -2539,7 +2539,7 @@ index 291dc844f4..611acca2f5 100644
 +            .and_then(|status| status.details()),
 +        Some(compaction::COMPACTION_DETAILS)
 +    );
- 
+
      let started_at = Instant::now() - Duration::from_secs(/*secs*/ 83);
      chat.status_state.compaction.as_mut().unwrap().started_at = started_at;
 @@ -86,6 +101,12 @@ async fn compaction_status_survives_follow_up_and_preserves_turn_time() {
@@ -2554,15 +2554,15 @@ index 291dc844f4..611acca2f5 100644
 +    );
      assert!(chat.bottom_pane.status_elapsed().unwrap() >= Duration::from_secs(/*secs*/ 600));
  }
- 
+
 diff --git a/codex-rs/tui/src/chatwidget/tests/slash_commands.rs b/codex-rs/tui/src/chatwidget/tests/slash_commands.rs
-index 29f1bfde6e..d7c7133755 100644
+index a5569357a8caedce875d28eb5f021306df8f19a9..27142be624e4c934ff7d15dcdb8b0eaa4fb7e35f 100644
 --- a/codex-rs/tui/src/chatwidget/tests/slash_commands.rs
 +++ b/codex-rs/tui/src/chatwidget/tests/slash_commands.rs
 @@ -213,6 +213,24 @@ async fn slash_compact_eagerly_queues_follow_up_before_turn_start() {
      assert_matches!(op_rx.try_recv(), Err(TryRecvError::Empty));
  }
- 
+
 +#[tokio::test]
 +async fn cc_dispatches_during_an_active_turn() {
 +    for key in [KeyCode::Enter, KeyCode::Tab] {
@@ -2585,7 +2585,7 @@ index 29f1bfde6e..d7c7133755 100644
  async fn slash_recap_requests_generation_for_current_thread() {
      let (mut chat, mut rx, _op_rx) = make_chatwidget_manual(/*model_override*/ None).await;
 diff --git a/codex-rs/tui/src/slash_command.rs b/codex-rs/tui/src/slash_command.rs
-index 239a121e35..b3b005a818 100644
+index ef63335e7ea6ed8542485f2a1dfcd07d9f1c3fd7..b47a974df27ce688ba9772836b8ed9c4b12d3676 100644
 --- a/codex-rs/tui/src/slash_command.rs
 +++ b/codex-rs/tui/src/slash_command.rs
 @@ -39,6 +39,7 @@ pub enum SlashCommand {
@@ -2596,7 +2596,7 @@ index 239a121e35..b3b005a818 100644
      Config,
      Recap,
      Plan,
-@@ -99,6 +100,7 @@ impl SlashCommand {
+@@ -100,6 +101,7 @@ impl SlashCommand {
              SlashCommand::New => "start a new chat during a conversation",
              SlashCommand::Init => "create an AGENTS.md file with instructions for Codex",
              SlashCommand::Compact => "summarize conversation to prevent hitting the context limit",
@@ -2604,7 +2604,7 @@ index 239a121e35..b3b005a818 100644
              SlashCommand::Recap => "summarize the current conversation now",
              SlashCommand::Review => "review my current changes and find issues",
              SlashCommand::Rename => "rename the current thread",
-@@ -286,7 +288,8 @@ impl SlashCommand {
+@@ -290,7 +292,8 @@ impl SlashCommand {
              | SlashCommand::Logout
              | SlashCommand::MemoryDrop
              | SlashCommand::MemoryUpdate => false,
@@ -2615,13 +2615,13 @@ index 239a121e35..b3b005a818 100644
              | SlashCommand::Resume
              | SlashCommand::Model
 diff --git a/sdk/python/src/openai_codex/generated/v2_all.py b/sdk/python/src/openai_codex/generated/v2_all.py
-index 564c8163ff..83d4d69098 100644
+index c40aed50df4787a295454ce6e54ffc0c0a220877..8d6c9a290870474dd0ef8d72d4bc8ddf98ccbd74 100644
 --- a/sdk/python/src/openai_codex/generated/v2_all.py
 +++ b/sdk/python/src/openai_codex/generated/v2_all.py
-@@ -5693,6 +5693,12 @@ class ThreadClosedNotification(BaseModel):
+@@ -5711,6 +5711,12 @@ class ThreadClosedNotification(BaseModel):
      thread_id: Annotated[str, Field(alias="threadId")]
- 
- 
+
+
 +class ThreadCompactAndContinueResponse(BaseModel):
 +    model_config = ConfigDict(
 +        populate_by_name=True,
@@ -2631,10 +2631,10 @@ index 564c8163ff..83d4d69098 100644
  class ThreadCompactStartParams(BaseModel):
      model_config = ConfigDict(
          populate_by_name=True,
-@@ -7914,6 +7920,18 @@ class ThreadCompactStartRequest(BaseModel):
+@@ -7883,6 +7889,18 @@ class ThreadCompactStartRequest(BaseModel):
      params: ThreadCompactStartParams
- 
- 
+
+
 +class ThreadCompactAndContinueRequest(BaseModel):
 +    model_config = ConfigDict(
 +        populate_by_name=True,
@@ -2650,7 +2650,7 @@ index 564c8163ff..83d4d69098 100644
  class ThreadShellCommandRequest(BaseModel):
      model_config = ConfigDict(
          populate_by_name=True,
-@@ -14180,6 +14198,7 @@ class ClientRequest(
+@@ -14470,6 +14488,7 @@ class ClientRequest(
          | ThreadSectionMoveRequest
          | ThreadUnarchiveRequest
          | ThreadCompactStartRequest
@@ -2658,7 +2658,7 @@ index 564c8163ff..83d4d69098 100644
          | ThreadShellCommandRequest
          | ThreadApproveGuardianDeniedActionRequest
          | ThreadRevertRequest
-@@ -14293,6 +14312,7 @@ class ClientRequest(
+@@ -14583,6 +14602,7 @@ class ClientRequest(
          | ThreadSectionMoveRequest
          | ThreadUnarchiveRequest
          | ThreadCompactStartRequest

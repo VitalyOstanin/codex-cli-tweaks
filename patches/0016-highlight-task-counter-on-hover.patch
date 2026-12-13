@@ -1,6 +1,8 @@
+diff --git a/codex-rs/tui/src/app/link_hover.rs b/codex-rs/tui/src/app/link_hover.rs
+index 60ee6e890958c56e1dc1c4a99c4005466513604f..dd0f4c361fe248fcc8b902cb1e98c00144902d36 100644
 --- a/codex-rs/tui/src/app/link_hover.rs
 +++ b/codex-rs/tui/src/app/link_hover.rs
-@@ -94,9 +94,20 @@
+@@ -94,9 +94,20 @@ impl App {
          if !ordinary_input {
              return None;
          }
@@ -24,10 +26,10 @@
          {
              painted_link_area(buf, point)
          } else {
-@@ -317,6 +328,32 @@
+@@ -321,6 +332,32 @@ impl App {
      }
  }
- 
+
 +fn status_line_action_area(
 +    area: Rect,
 +    point: Position,
@@ -57,10 +59,10 @@
  /// Read a single visible link fragment from the OSC 8 markers attached by the renderer.
  fn painted_link_area(buf: &Buffer, point: Position) -> Option<Rect> {
      let mut column = buf.area.left();
-@@ -343,6 +380,40 @@
+@@ -347,6 +384,40 @@ fn painted_link_area(buf: &Buffer, point: Position) -> Option<Rect> {
      destination.map(|_| Rect::new(start, point.y, column - start, /*height*/ 1))
  }
- 
+
 +#[cfg(test)]
 +mod tests {
 +    use super::*;
@@ -98,12 +100,14 @@
  pub(super) fn paint_hover_foreground(area: Rect, buf: &mut Buffer) {
      for point in area.intersection(buf.area).positions() {
          let cell = &mut buf[point];
+diff --git a/codex-rs/tui/src/chatwidget/turn_runtime.rs b/codex-rs/tui/src/chatwidget/turn_runtime.rs
+index 1aff094aa98723d187e06482c2e1aa5f9c32afd3..ae30cd19e3e750b9e9c363e7af01f20b5aea781b 100644
 --- a/codex-rs/tui/src/chatwidget/turn_runtime.rs
 +++ b/codex-rs/tui/src/chatwidget/turn_runtime.rs
-@@ -656,6 +656,10 @@
+@@ -684,6 +684,10 @@ impl ChatWidget {
              .flatten()
      }
- 
+
 +    pub(crate) fn has_task_plan(&self) -> bool {
 +        self.transcript.last_plan_progress.is_some()
 +    }

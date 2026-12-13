@@ -1,0 +1,346 @@
+--- a/codex-rs/core/src/session/mod.rs
++++ b/codex-rs/core/src/session/mod.rs
+@@ -6710,8 +6710,15 @@
+         codex_error: CodexErr,
+     ) {
+         let additional_details = codex_error.to_string();
+-        let codex_error_info = CodexErrorInfo::ResponseStreamDisconnected {
+-            http_status_code: codex_error.http_status_code_value(),
++        let codex_error_info = if matches!(
++            codex_error.details(),
++            codex_protocol::error::CodexErrorDetails::ServerOverloaded
++        ) {
++            CodexErrorInfo::ServerOverloaded
++        } else {
++            CodexErrorInfo::ResponseStreamDisconnected {
++                http_status_code: codex_error.http_status_code_value(),
++            }
+         };
+         let event = EventMsg::StreamError(StreamErrorEvent {
+             message: message.into(),
+--- a/codex-rs/skills/src/assets/samples/create-statusline/references/statusline.d.ts
++++ b/codex-rs/skills/src/assets/samples/create-statusline/references/statusline.d.ts
+@@ -82,6 +82,8 @@
+ 
+ export type Model = { access_program?: "standard" | "daybreak_blue" | "daybreak_red", display_name: string, id?: string, provider: string, reasoning_level?: string, service_tier?: string, service_tier_display_name?: string, };
+ 
++export type OverloadRetry = { attempt: number, max_attempts: number | null, };
++
+ export type Permissions = { display_name: string, profile_id?: string, } & ({ "type": "managed", file_system: FileSystem, network: "restricted" | "enabled", } | { "type": "disabled" } | { "type": "external", network: "restricted" | "enabled", });
+ 
+ export type RateLimitSnapshot = { limit_id: string, limit_name: string | null, primary_limit: RateLimitWindow | null, secondary_limit: RateLimitWindow | null, };
+@@ -129,7 +131,7 @@
+ 
+ export type TextWeight = "normal" | "bold";
+ 
+-export type Thread = { id: string, name: string | null, agent: Agent, model: Model, workspace: Workspace, usage: Usage, task_progress?: TaskProgress, goal?: Goal, approval?: Approval, permissions?: Permissions, };
++export type Thread = { id: string, name: string | null, agent: Agent, model: Model, workspace: Workspace, usage: Usage, task_progress?: TaskProgress, overload_retry?: OverloadRetry, goal?: Goal, approval?: Approval, permissions?: Permissions, };
+ 
+ export type TokenUsage = { total_input_tokens: number, cache_read_input_tokens: number, cache_write_input_tokens: number, other_input_tokens: number, output_tokens: number, };
+ 
+--- a/codex-rs/tui/src/chatwidget/protocol.rs
++++ b/codex-rs/tui/src/chatwidget/protocol.rs
+@@ -204,6 +204,9 @@
+                 }
+             }
+             ServerNotification::ItemStarted(notification) => {
++                if !from_replay && self.status_state.overload_retry.take().is_some() {
++                    self.request_redraw();
++                }
+                 self.handle_item_started_notification(notification, replay_kind);
+             }
+             ServerNotification::ItemCompleted(notification) => {
+@@ -302,8 +305,16 @@
+                 if notification.will_retry {
+                     if !from_replay {
+                         let error = notification.error;
++                        self.status_state.overload_retry = match error.codex_error_info.as_ref() {
++                            Some(AppServerCodexErrorInfo::ServerOverloaded) => {
++                                super::status_state::OverloadRetryState::from_message(
++                                    &error.message,
++                                )
++                            }
++                            _ => None,
++                        };
+                         let is_rate_limit = matches!(
+-                            error.codex_error_info,
++                            error.codex_error_info.as_ref(),
+                             Some(AppServerCodexErrorInfo::ResponseStreamDisconnected {
+                                 http_status_code: Some(429),
+                             })
+@@ -322,24 +333,29 @@
+                             };
+                         self.on_stream_error(message, error.additional_details);
+                     }
+-                } else if from_replay || !safety_recourse::defer_error(self, &notification) {
+-                    self.last_non_retry_error = Some((
+-                        notification.turn_id.clone(),
+-                        notification.error.message.clone(),
+-                    ));
+-                    if !from_replay
+-                        && notification.error.codex_error_info
+-                            == Some(AppServerCodexErrorInfo::MisalignmentPolicyViolation)
+-                    {
+-                        self.on_misalignment_error(
+-                            Some(notification.turn_id),
+-                            notification.error.misalignment,
+-                        );
+-                    } else {
+-                        self.handle_non_retry_error(
+-                            notification.error.message,
+-                            notification.error.codex_error_info,
+-                        );
++                } else {
++                    if self.status_state.overload_retry.take().is_some() {
++                        self.request_redraw();
++                    }
++                    if from_replay || !safety_recourse::defer_error(self, &notification) {
++                        self.last_non_retry_error = Some((
++                            notification.turn_id.clone(),
++                            notification.error.message.clone(),
++                        ));
++                        if !from_replay
++                            && notification.error.codex_error_info
++                                == Some(AppServerCodexErrorInfo::MisalignmentPolicyViolation)
++                        {
++                            self.on_misalignment_error(
++                                Some(notification.turn_id),
++                                notification.error.misalignment,
++                            );
++                        } else {
++                            self.handle_non_retry_error(
++                                notification.error.message,
++                                notification.error.codex_error_info,
++                            );
++                        }
+                     }
+                 }
+             }
+@@ -640,6 +656,9 @@
+                 );
+             }
+             TurnStatus::Interrupted => {
++                if self.status_state.overload_retry.take().is_some() {
++                    self.request_redraw();
++                }
+                 if replay_kind.is_none() {
+                     question_drafts = self.take_question_drafts();
+                 }
+--- a/codex-rs/tui/src/chatwidget/status_state.rs
++++ b/codex-rs/tui/src/chatwidget/status_state.rs
+@@ -10,6 +10,29 @@
+     pub(super) details_max_lines: usize,
+ }
+ 
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++pub(super) struct OverloadRetryState {
++    pub(super) attempt: u32,
++    pub(super) max_attempts: Option<u32>,
++}
++
++impl OverloadRetryState {
++    pub(super) fn from_message(message: &str) -> Option<Self> {
++        let retry = message
++            .strip_prefix("Reconnecting... ")?
++            .split_whitespace()
++            .next()?;
++        let (attempt, max_attempts) = retry
++            .split_once('/')
++            .map_or((retry, None), |(attempt, max)| (attempt, max.parse().ok()));
++        let attempt = attempt.parse().ok()?;
++        (attempt > 0).then_some(Self {
++            attempt,
++            max_attempts: max_attempts.filter(|max| *max >= attempt),
++        })
++    }
++}
++
+ impl StatusIndicatorState {
+     pub(super) fn working() -> Self {
+         Self {
+@@ -123,6 +146,7 @@
+     /// work and blocking prompts take precedence over this value.
+     pub(super) program_status_after_turn: ProgramStatus,
+     pub(super) retry_status_header: Option<String>,
++    pub(super) overload_retry: Option<OverloadRetryState>,
+     pub(super) pending_status_indicator_restore: bool,
+ }
+ 
+@@ -137,6 +161,7 @@
+             terminal_title_status_kind: TerminalTitleStatusKind::Working,
+             program_status_after_turn: ProgramStatus::Idle,
+             retry_status_header: None,
++            overload_retry: None,
+             pending_status_indicator_restore: false,
+         }
+     }
+@@ -193,4 +218,23 @@
+         );
+         assert_eq!(state.take_retry_status_header(), None);
+     }
++
++    #[test]
++    fn overload_retry_parses_attempt_and_optional_limit() {
++        assert_eq!(
++            OverloadRetryState::from_message("Reconnecting... 2/5 · HTTP 429 · next in 336s"),
++            Some(OverloadRetryState {
++                attempt: 2,
++                max_attempts: Some(5),
++            })
++        );
++        assert_eq!(
++            OverloadRetryState::from_message("Reconnecting... 3 · next in 5s"),
++            Some(OverloadRetryState {
++                attempt: 3,
++                max_attempts: None,
++            })
++        );
++        assert_eq!(OverloadRetryState::from_message("Server overloaded"), None);
++    }
+ }
+--- a/codex-rs/tui/src/chatwidget/statusline_state.rs
++++ b/codex-rs/tui/src/chatwidget/statusline_state.rs
+@@ -81,6 +81,9 @@
+     task_progress: Option<StatuslineTaskProgress>,
+     #[serde(skip_serializing_if = "Option::is_none")]
+     #[cfg_attr(test, ts(optional))]
++    overload_retry: Option<StatuslineOverloadRetry>,
++    #[serde(skip_serializing_if = "Option::is_none")]
++    #[cfg_attr(test, ts(optional))]
+     goal: Option<StatuslineGoal>,
+     #[serde(skip_serializing_if = "Option::is_none")]
+     #[cfg_attr(test, ts(optional))]
+@@ -105,6 +108,17 @@
+ #[cfg_attr(
+     test,
+     derive(ts_rs::TS),
++    ts(export_to = "statusline.d.ts", rename = "OverloadRetry")
++)]
++struct StatuslineOverloadRetry {
++    attempt: u32,
++    max_attempts: Option<u32>,
++}
++
++#[derive(Serialize)]
++#[cfg_attr(
++    test,
++    derive(ts_rs::TS),
+     ts(export_to = "statusline.d.ts", rename = "Goal")
+ )]
+ struct StatuslineGoal {
+@@ -325,9 +339,14 @@
+         if !owner.uses_remote_workspace()
+             && self.selected_statusline_provider().is_some_and(|id| {
+                 id.server == "personal_statusline"
+-                    && self.config.mcp_servers.get().get(&id.server).is_some_and(|server| {
+-                        matches!(&server.transport, McpServerTransportConfig::Stdio { .. })
+-                    })
++                    && self
++                        .config
++                        .mcp_servers
++                        .get()
++                        .get(&id.server)
++                        .is_some_and(|server| {
++                            matches!(&server.transport, McpServerTransportConfig::Stdio { .. })
++                        })
+             })
+         {
+             self.include_goal_in_statusline(&mut state);
+@@ -427,6 +446,12 @@
+                     .transcript
+                     .last_plan_progress
+                     .map(|(completed, total)| StatuslineTaskProgress { completed, total }),
++                overload_retry: self.status_state.overload_retry.map(|retry| {
++                    StatuslineOverloadRetry {
++                        attempt: retry.attempt,
++                        max_attempts: retry.max_attempts,
++                    }
++                }),
+                 goal: None,
+                 workspace: StatuslineStateWorkspace {
+                     cwd: codex_utils_path_uri::LegacyAppPathString::from_path(
+--- a/codex-rs/tui/src/chatwidget/tests/statusline_state_tests.rs
++++ b/codex-rs/tui/src/chatwidget/tests/statusline_state_tests.rs
+@@ -95,6 +95,22 @@
+ }
+ 
+ #[tokio::test]
++async fn statusline_state_includes_active_overload_retry() {
++    let (mut chat, _events, _ops) = make_chatwidget_manual(Some("gpt-5.5")).await;
++    chat.handle_thread_session(configured_thread_session(ThreadId::new()));
++    chat.status_state.overload_retry = Some(super::super::status_state::OverloadRetryState {
++        attempt: 2,
++        max_attempts: Some(5),
++    });
++
++    let state = serde_json::to_value(chat.statusline_state()).unwrap();
++    assert_eq!(
++        state["thread"]["overload_retry"],
++        json!({"attempt": 2, "max_attempts": 5})
++    );
++}
++
++#[tokio::test]
+ async fn restored_plan_updates_task_panel_without_replaying_history_and_empty_plan_clears_it() {
+     use codex_protocol::plan_tool::PlanItemArg;
+     use codex_protocol::plan_tool::StepStatus;
+--- a/codex-rs/tui/src/chatwidget/turn_runtime.rs
++++ b/codex-rs/tui/src/chatwidget/turn_runtime.rs
+@@ -116,6 +116,7 @@
+         self.bottom_pane.ensure_status_indicator();
+         self.bottom_pane.reset_status_timer(Duration::ZERO);
+         self.status_state.retry_status_header = None;
++        self.status_state.overload_retry = None;
+         self.clear_active_hook_cell();
+         self.status_state.pending_status_indicator_restore = false;
+         self.bottom_pane
+@@ -152,6 +153,7 @@
+         completion: Option<history_cell::FinalMessageSeparator>,
+         from_replay: bool,
+     ) {
++        self.status_state.overload_retry = None;
+         if self.status_state.reasoning_resume_turn_id.is_some() {
+             self.on_agent_reasoning_final();
+         }
+--- a/codex-rs/tui/src/chatwidget/tests/app_server.rs
++++ b/codex-rs/tui/src/chatwidget/tests/app_server.rs
+@@ -2348,6 +2348,39 @@
+ }
+ 
+ #[tokio::test]
++async fn overload_status_clears_when_turn_is_interrupted() {
++    let (mut chat, _rx, _op_rx) = make_chatwidget_manual(/*model_override*/ None).await;
++    let thread_id = ThreadId::new();
++    chat.handle_thread_session(configured_thread_session(thread_id));
++    chat.status_state.overload_retry = Some(super::super::status_state::OverloadRetryState {
++        attempt: 1,
++        max_attempts: Some(5),
++    });
++
++    chat.handle_server_notification(
++        ServerNotification::TurnCompleted(TurnCompletedNotification {
++            thread_id: chat.thread_id.expect("thread id").to_string(),
++            turn: AppServerTurn {
++                id: "turn-interrupted".to_string(),
++                client_turn_id: None,
++                root_turn_id: None,
++                items_view: codex_app_server_protocol::TurnItemsView::Summary,
++                items: Vec::new(),
++                status: AppServerTurnStatus::Interrupted,
++                error: None,
++                started_at: None,
++                completed_at: Some(0),
++                duration_ms: None,
++            },
++        }),
++        /*replay_kind*/ None,
++    );
++
++    let state = serde_json::to_value(chat.statusline_state()).unwrap();
++    assert!(state["thread"].get("overload_retry").is_none());
++}
++
++#[tokio::test]
+ async fn live_app_server_errors_render_upstream_message() {
+     for (error, snapshot) in [
+         (

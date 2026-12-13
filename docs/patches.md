@@ -21,6 +21,14 @@
 - [17 Restore plans after compaction](#17-restore-plans-after-compaction)
 - [18 Compact and continue](#18-compact-and-continue)
 - [19 Refresh the saved reset indicator after redemption](#19-refresh-the-saved-reset-indicator-after-redemption)
+- [20 Recover the status line after a slow MCP read](#20-recover-the-status-line-after-a-slow-mcp-read)
+- [21 Show server overload in the status line](#21-show-server-overload-in-the-status-line)
+- [22 Open local Word documents](#22-open-local-word-documents)
+- [23 Select text in the task panel](#23-select-text-in-the-task-panel)
+- [24 Continue after a background command](#24-continue-after-a-background-command)
+- [25 Manage background commands](#25-manage-background-commands)
+- [26 Open the background command panel](#26-open-the-background-command-panel)
+- [27 External link handler](#27-external-link-handler)
 - [Translating task progress labels](#translating-task-progress-labels)
 
 Apply the patches in the order listed in [the patch series](../patches/series). Screenshots show the combined build. Each acceptance check explains how to exercise the corresponding behavior.
@@ -134,9 +142,9 @@ When the plan is empty, the status line displays No tasks. Alt+T briefly highlig
 
 ## 14 Align task numbers
 
-The task panel right-aligns one-, two-, and three-digit task numbers, so the periods and the task titles line up. Task titles remain readable when they wrap in a narrow terminal.
+The task panel right-aligns top-level numbers in a three-column field. Dotted numbers identify subtasks. Each level starts two columns farther right than its parent, so `7.20` starts two columns after `7` and `7.20.1` starts four columns after `7`. Write numbered steps as `7.20. Compare checksums`, with a period and a space before the title. A wrapped subtask title continues under its own text.
 
-**Acceptance check** — Open a plan with tasks numbered 8, 17, and 123 at 52 and 134 columns. Verify that the periods and title starts share their respective columns.
+**Acceptance check** — At 52 and 134 columns, open a plan with `7`, `7.20`, `7.20.1`, `17`, `17.12`, `17.12.3`, and `123`. Check the first-digit offsets for both branches and the shared period column for the top-level numbers. In the narrow panel, check that the long subtask title wraps at its own text column.
 
 [Screenshot](screenshots.md#14-align-task-numbers)
 
@@ -226,6 +234,68 @@ leave the signal unchanged.
 
 [Provider setup and regression tests](statusline.md) and [before-and-after screenshots](screenshots.md#19-refresh-after-a-saved-reset).
 
+## 20 Recover the status line after a slow MCP read
+
+Codex 0.177.3 includes the read retry mechanism from
+[upstream #65580](https://github.com/openai/codex/pull/65580). Each read
+has up to five seconds. Codex keeps the last footer visible while retrying,
+ignores late replies, and waits for a previous read to finish before trying
+again. On a persistent read failure, this patch switches to the configured
+built-in footer and records the failure. Reselect the MCP provider in
+/statusline to start it again.
+
+**Acceptance check** — Use a synthetic local MCP provider and verify that
+the previous footer remains during a delayed read, the next successful
+reply renders automatically, and a hung provider does not accumulate
+requests. On Linux, run these checks with Kitty and Xvfb:
+
+```sh
+xvfb-run -a python3 examples/statusline/test_statusline_recovery_tui.py /path/to/codex recover
+xvfb-run -a python3 examples/statusline/test_statusline_recovery_tui.py /path/to/codex fallback
+```
+
+[Before and after the retry](screenshots.md#20-recover-the-status-line-after-a-slow-mcp-read)
+
+## 21 Show server overload in the status line
+
+When Codex retries server overload, the patched app server preserves the
+`ServerOverloaded` error type in its notification. The TUI sends the active
+retry number and optional limit to the MCP provider as `thread.overload_retry`.
+The example formatter displays red `Overloaded 1/5` on the final row, just
+before the task indicator. It clears when the response resumes or the turn
+ends. Generic rate-limit responses do not trigger this overload indicator.
+For daemon-backed sessions, run the matching patched app server for reliable
+overload notifications.
+
+**Acceptance check** — With the example footer and a local Responses fixture,
+return two `server_is_overloaded` errors with retry delays and then a successful
+response. Check `Overloaded 1/5` and `Overloaded 2/5` next to `No tasks` at 52 and
+134 columns, then check that the warning clears. Repeat with a regular HTTP
+429 and verify that the overload label stays hidden. Press Escape during an
+overload retry and check that the label clears when the turn is interrupted.
+Switch to a different conversation during a retry and confirm that the
+destination conversation does not display the retry.
+
+The [formatter tests](../examples/statusline/test_statusline_overload.py) cover
+placement, styling, a wrapped goal, and missing limits.
+
+## 22 Open local Word documents
+
+Ctrl+Click a local `.docx` Markdown link in the transcript or transcript
+pager to open the document in the system's default application. The
+extension match ignores case. The launcher passes the full path to
+`xdg-open` on Linux, `open` on macOS, or the Windows shell's native
+open operation. Source links with a line and column continue to use
+the editor, and local HTML links still preserve their browser anchors.
+
+**Acceptance check** — Open a local document link such as
+`sample-review.docx` and another such as `review draft.DOCX` in the
+full-screen TUI with Ctrl+Click. Verify that both complete paths reach
+the system handler. Ctrl+Click a source link with `:12:3` and verify
+that the editor receives both coordinates.
+
+[Screenshot](screenshots.md#22-open-local-word-documents)
+
 ## Translating task progress labels
 
 Codex 0.174.0 has no shared TUI translation catalog. The task panel uses English progress labels by default. To override them, copy
@@ -234,3 +304,159 @@ set `CODEX_TASK_PROGRESS_LABELS` to the file when launching Codex. The process
 loads the file on first use. Restart Codex after editing the translations.
 Keys you omit use their English values. An unreadable or invalid file uses
 the English defaults.
+
+## 23 Select text in the task panel
+
+Drag with the left mouse button to select task titles or details. The panel uses Codex's standard selection and clipboard settings. With Copy on select enabled, releasing the mouse button copies the highlighted text.
+
+**Acceptance check** — Open a plan with active-task details and enough items to scroll. Verify that a single click leaves the clipboard intact, then drag across a title and across the Now and Next rows. Check both clipboard results. Scroll to the bottom and back. Close and reopen the panel with Alt+T and the footer counter. Repeat with the built-in footer and with a status-line provider.
+
+[Screenshot](screenshots.md#23-select-text-in-the-task-panel)
+
+## 24 Continue after a background command
+
+Ask Codex to run a command in the background and continue when it exits.
+The TUI's `exec_command` tool can set `wake_on_exit: true` for that command.
+If it yields a terminal session ID and later exits, Codex starts a follow-up
+in the same session with the exit code and elapsed duration. While another
+turn is active, the result waits for an idle session. The model does not
+need to poll the command. Ordinary invocations and calls that return their
+final result directly continue to work as before. Reading the final result
+with `write_stdin` before the completion event suppresses the follow-up.
+
+When exiting with background commands in the displayed session, choose
+**Keep working** to stay or **Stop commands and quit** to stop the listed
+commands. The TUI waits for the executor to confirm the stop. If it cannot
+confirm the stop, the TUI stays open and reports the error. A cancelled
+command does not start a follow-up. On Linux, the sandbox supervisor
+also follows the lifetime of its bubblewrap launcher so the isolated
+workload stops when the launcher exits.
+
+The patch changes both the TUI and the app server. An embedded TUI uses
+both components from the patched binary. When the TUI connects to a
+separately managed server, run the matching patched app server as well.
+
+**Acceptance check** — Request continuation after a command that sleeps
+briefly and exits with code 7. Let the starting turn finish and look for a
+follow-up in the same conversation without sending another message.
+Repeat while another turn is active. Then start a longer command, request
+exit, and choose **Keep working**. Request exit again and confirm that
+the TUI closes only after the process stops. Check that the stopped
+command does not start a follow-up and a command in another session on the
+same server keeps running.
+
+[Screenshots](screenshots.md#24-continue-after-a-background-command)
+
+## 25 Manage background commands
+
+Ask Codex to list, inspect, or stop a background command in the current
+conversation. The model uses the `background_command` tool and the
+`session_id` returned by `exec_command`.
+
+- `list` reports running commands and up to 32 recent completions retained
+  in memory for the conversation.
+- `read` reports state, elapsed time, the exit code when available, and a
+  bounded tail of output. Reading leaves any pending follow-up in place.
+- `set_wake` changes whether a running command starts a follow-up when it exits.
+- `stop` stops a running command and suppresses its follow-up. For a recently
+  completed command, it suppresses a pending follow-up and reports
+  `already_completed`.
+
+**Acceptance check** — Start a background check, list it, and inspect its
+output. Enable the follow-up, then disable it and inspect the state again.
+Let the command finish and check that its exit code remains available.
+Start a second command, stop it, and confirm that it produces no follow-up.
+A command from another conversation on the same server should be unavailable.
+
+[Screenshot](screenshots.md#25-manage-background-commands)
+
+## 26 Open the background command panel
+
+Click **Background N** in the footer to open or close the panel while
+commands are running. In a narrow terminal the counter may read **BG N**.
+The panel shows each command, elapsed time, and whether it will start a
+follow-up on exit. Scroll inside the panel when more than six commands
+are running. The counter and panel disappear when the final command ends.
+
+The counter works with the built-in footer and with a status-line provider.
+A TUI using a separate app server should use the matching patched binary
+on that server to receive elapsed time and the follow-up setting.
+
+**Acceptance check** — Start two commands with different follow-up settings.
+Open and close the panel from the footer during an active turn. Verify both
+settings and elapsed time. Start at least seven commands and scroll down
+and back up. Finish the commands and confirm that the counter disappears.
+
+[Screenshot](screenshots.md#26-open-the-background-command-panel)
+
+## Route KTalk links outside the TUI
+
+The optional Linux [link dispatcher](../examples/codex-open-link)
+can be set as `BROWSER` in the Codex launcher. It rewrites HTTPS
+links on KTalk domains to `ktalk://` and passes the result as one
+argument to `xdg-open`. Other destinations go to the system opener
+unchanged. Set `CODEX_PREVIOUS_BROWSER` to the launcher's previous
+`BROWSER` value if needed. The dispatcher removes its own `BROWSER`
+override before calling the system opener. Updating the rewrite rule
+requires editing the script only.
+
+The same dispatcher opens canonical private Telegram message URLs, such as
+`https://t.me/c/12345/67`, through the desktop association for
+`tg://privatepost?channel=12345&post=67`. It matches the exact host and path.
+Other Telegram URL formats follow normal system routing.
+
+**Acceptance check** — Set the dispatcher as `BROWSER` in an isolated
+session and stub `xdg-open` on PATH. Ctrl-click a synthetic KTalk HTTPS
+link, then an ordinary HTTPS link. Verify the original path, query and
+fragment are preserved for both, and that only the KTalk link changes
+scheme.
+
+## 27 External link handler
+
+Set `CODEX_LINK_HANDLER` in the Codex TUI process environment to enable
+an external opener. The value is an executable name on PATH or the
+path to one executable. The TUI supplies the URI as its only argument.
+It starts the executable directly and reports launch errors and nonzero
+exit status alongside the target in the transcript. Displaying a link
+does not run the opener.
+
+For Linux system associations, launch the TUI with:
+
+```sh
+CODEX_LINK_HANDLER=xdg-open codex
+```
+
+For address-specific rules, set `CODEX_LINK_HANDLER` to an executable
+script. The [example dispatcher](../examples/codex-open-link) sends
+HTTPS KTalk meeting links to the desktop client and passes other URIs
+to the system opener. Set only `CODEX_LINK_HANDLER` to use the dispatcher
+with this patch. The dispatcher preserves the existing `BROWSER` value
+unless it was invoked as that browser. Edit the script or a system
+association to change routing on the next click in the same TUI. Restart
+the TUI to select a different handler executable.
+
+The handler receives explicit Markdown URI targets, bare URLs with an
+authority separator, and trusted local file links that were opened
+externally. For an opaque URI, use an explicit link such as
+`[Email review](mailto:review@example.test)`. Inline script and data
+URLs are excluded. Session links continue to navigate inside Codex.
+Source links with a line or column continue to use the editor. Without
+the environment variable, the existing browser and file routing are
+used.
+
+The configured executable runs on the machine hosting the TUI process.
+With a local TUI and a remote app-server, this is the local machine. With
+a TUI launched through SSH, this is the SSH host and its desktop session
+if one is available. To use the client desktop from an SSH terminal,
+use a client-side terminal link action or provide a separately configured
+bridge. Codex launches the handler when the TUI receives the Ctrl-click.
+The click path was verified in an isolated Kitty session.
+
+**Acceptance check** — Use an isolated TUI with a recording executable.
+Activate named HTTPS, meeting, email and custom-scheme links and a bare
+URL. Check the exact argument count and URI. Change a rule and click
+again in the same process. Exercise an unregistered scheme using a
+nonzero exit status, an internal session link, and a local file and
+editor position.
+
+[Screenshot](screenshots.md#27-external-link-handler)

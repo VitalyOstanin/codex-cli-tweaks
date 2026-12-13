@@ -1,0 +1,1096 @@
+diff --git a/codex-rs/app-server-protocol/src/protocol/common.rs b/codex-rs/app-server-protocol/src/protocol/common.rs
+index 319f624..49a1a1c 100644
+--- a/codex-rs/app-server-protocol/src/protocol/common.rs
++++ b/codex-rs/app-server-protocol/src/protocol/common.rs
+@@ -827,6 +827,12 @@ client_request_definitions! {
+         serialization: thread_id(params.thread_id),
+         response: v2::ThreadBackgroundTerminalsTerminateResponse,
+     },
++    #[experimental("thread/backgroundCommands/close")]
++    ThreadBackgroundCommandsClose => "thread/backgroundCommands/close" {
++        params: v2::ThreadBackgroundCommandsCloseParams,
++        serialization: thread_id(params.thread_id),
++        response: v2::ThreadBackgroundCommandsCloseResponse,
++    },
+     ThreadRevert => "thread/revert" {
+         params: v2::ThreadRevertParams,
+         serialization: thread_id(params.thread_id),
+diff --git a/codex-rs/app-server-protocol/src/protocol/v2/thread.rs b/codex-rs/app-server-protocol/src/protocol/v2/thread.rs
+index 9613afa..e843cfe 100644
+--- a/codex-rs/app-server-protocol/src/protocol/v2/thread.rs
++++ b/codex-rs/app-server-protocol/src/protocol/v2/thread.rs
+@@ -1403,6 +1403,20 @@ pub struct ThreadBackgroundTerminalsTerminateResponse {
+     pub terminated: bool,
+ }
+ 
++/// Stop only the commands shown in the exit confirmation.
++#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, JsonSchema, TS)]
++#[serde(rename_all = "camelCase")]
++#[ts(export_to = "v2/")]
++pub struct ThreadBackgroundCommandsCloseParams {
++    pub thread_id: String,
++    pub item_ids: Vec<String>,
++}
++
++#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, JsonSchema, TS)]
++#[serde(rename_all = "camelCase")]
++#[ts(export_to = "v2/")]
++pub struct ThreadBackgroundCommandsCloseResponse {}
++
+ /// Replace a paginated thread's durable history with the prefix before one turn.
+ ///
+ /// This only changes persisted conversation history. It does not revert local file changes.
+diff --git a/codex-rs/app-server/src/bespoke_event_handling.rs b/codex-rs/app-server/src/bespoke_event_handling.rs
+index cd42645..bc3f75c 100644
+--- a/codex-rs/app-server/src/bespoke_event_handling.rs
++++ b/codex-rs/app-server/src/bespoke_event_handling.rs
+@@ -991,6 +991,7 @@ pub(crate) async fn apply_bespoke_event_handling(
+         | EventMsg::CollabResumeEnd(_)
+         | EventMsg::SubAgentActivity(_)
+         | EventMsg::ExecCommandBegin(_)
++        | EventMsg::BackgroundCommandCompleted(_)
+         | EventMsg::ExecCommandEnd(_)
+         | EventMsg::EnteredReviewMode(_)
+         | EventMsg::ExitedReviewMode(_) => {
+diff --git a/codex-rs/app-server/src/message_processor.rs b/codex-rs/app-server/src/message_processor.rs
+index 7609997..2f55f39 100644
+--- a/codex-rs/app-server/src/message_processor.rs
++++ b/codex-rs/app-server/src/message_processor.rs
+@@ -282,6 +282,7 @@ impl ConnectionSessionState {
+         Some(ConnectionActivation {
+             id,
+             request_attestation: self.request_attestation(),
++            background_command_tui: self.app_server_client_name() == Some("codex-tui"),
+             broadcasts: self.routing.publish(policy)?,
+         })
+     }
+@@ -291,6 +292,7 @@ impl ConnectionSessionState {
+ pub(crate) struct ConnectionActivation {
+     id: ConnectionId,
+     request_attestation: bool,
++    background_command_tui: bool,
+     broadcasts: OpenBroadcasts,
+ }
+ 
+@@ -804,8 +806,12 @@ impl MessageProcessor {
+                 };
+                 // Embedded startup may broadcast during registration.
+                 activation.broadcasts.open();
+-                self.connection_initialized(activation.id, activation.request_attestation)
+-                    .await;
++                self.connection_initialized(
++                    activation.id,
++                    activation.request_attestation,
++                    activation.background_command_tui,
++                )
++                .await;
+                 true
+             })
+             .await;
+@@ -899,12 +905,21 @@ impl MessageProcessor {
+                 ServerNotification::RemoteControlStatusChanged(status),
+             )
+             .await;
+-        self.connection_initialized(activation.id, activation.request_attestation)
+-            .await;
++        self.connection_initialized(
++            activation.id,
++            activation.request_attestation,
++            activation.background_command_tui,
++        )
++        .await;
+         activation.broadcasts.open();
+     }
+ 
+-    async fn connection_initialized(&self, connection_id: ConnectionId, request_attestation: bool) {
++    async fn connection_initialized(
++        &self,
++        connection_id: ConnectionId,
++        request_attestation: bool,
++        background_command_tui: bool,
++    ) {
+         self.outgoing.connection_initialized(connection_id).await;
+         self.account_processor
+             .notify_workspace_routing_to_connection(connection_id);
+@@ -913,6 +928,7 @@ impl MessageProcessor {
+                 connection_id,
+                 ConnectionCapabilities {
+                     request_attestation,
++                    background_command_tui,
+                 },
+             )
+             .await;
+@@ -1676,6 +1692,11 @@ impl MessageProcessor {
+                     .thread_background_terminals_terminate(params)
+                     .await
+             }
++            ClientRequest::ThreadBackgroundCommandsClose { params, .. } => {
++                self.thread_processor
++                    .thread_background_commands_close(&request_id, params)
++                    .await
++            }
+             ClientRequest::ThreadRevert { params, .. } => {
+                 self.thread_processor
+                     .thread_revert(
+diff --git a/codex-rs/app-server/src/message_processor_thread_lifecycle_tests.rs b/codex-rs/app-server/src/message_processor_thread_lifecycle_tests.rs
+index 26fdf46..546d3c8 100644
+--- a/codex-rs/app-server/src/message_processor_thread_lifecycle_tests.rs
++++ b/codex-rs/app-server/src/message_processor_thread_lifecycle_tests.rs
+@@ -332,7 +332,11 @@ async fn disconnected_v2_child_lifecycle(unload_delay_secs: u64, ephemeral: bool
+         let _: InitializeResponse =
+             read_response_from(&mut outgoing, owner_id, /*request_id*/ 1).await;
+         processor
+-            .connection_initialized(owner_id, owner.request_attestation())
++            .connection_initialized(
++                owner_id,
++                owner.request_attestation(),
++                /*background_command_tui*/ false,
++            )
+             .await;
+         send_request(
+             &processor,
+@@ -608,7 +612,11 @@ decision = "prompt-user"
+             let _: InitializeResponse =
+                 read_response_from(&mut outgoing, id, /*request_id*/ 1).await;
+             processor
+-                .connection_initialized(id, session.request_attestation())
++                .connection_initialized(
++                    id,
++                    session.request_attestation(),
++                    /*background_command_tui*/ false,
++                )
+                 .await;
+         }
+         send_request(
+@@ -680,7 +688,11 @@ decision = "prompt-user"
+         let _: InitializeResponse =
+             read_response_from(&mut outgoing, unrelated_id, /*request_id*/ 1).await;
+         processor
+-            .connection_initialized(unrelated_id, unrelated.request_attestation())
++            .connection_initialized(
++                unrelated_id,
++                unrelated.request_attestation(),
++                /*background_command_tui*/ false,
++            )
+             .await;
+         for connection_id in [incompatible_id, unrelated_id] {
+             processor
+diff --git a/codex-rs/app-server/src/message_processor_workspace_routing_tests.rs b/codex-rs/app-server/src/message_processor_workspace_routing_tests.rs
+index 179b798..0e7894a 100644
+--- a/codex-rs/app-server/src/message_processor_workspace_routing_tests.rs
++++ b/codex-rs/app-server/src/message_processor_workspace_routing_tests.rs
+@@ -118,7 +118,11 @@ async fn background_routing_call_sites_skip_config(api_key: Option<&str>) -> any
+     let _: InitializeResponse = read_response(&mut outgoing_rx, /*request_id*/ 1).await;
+     // Complete the same post-initialize hook used by the real transports.
+     processor
+-        .connection_initialized(TEST_CONNECTION_ID, /*request_attestation*/ false)
++        .connection_initialized(
++            TEST_CONNECTION_ID,
++            /*request_attestation*/ false,
++            /*background_command_tui*/ false,
++        )
+         .await;
+     assert!(
+         tokio::time::timeout(Duration::from_secs(/*secs*/ 1), loads_rx.recv())
+diff --git a/codex-rs/app-server/src/request_processors.rs b/codex-rs/app-server/src/request_processors.rs
+index 92543ed..c7c3b42 100644
+--- a/codex-rs/app-server/src/request_processors.rs
++++ b/codex-rs/app-server/src/request_processors.rs
+@@ -727,6 +727,7 @@ fn resolve_runtime_workspace_roots(workspace_roots: Vec<AbsolutePathBuf>) -> Vec
+     resolved_roots
+ }
+ 
++pub(crate) mod background_commands;
+ pub(crate) mod config_errors;
+ mod request_errors;
+ mod thread_delete;
+diff --git a/codex-rs/app-server/src/request_processors/background_commands.rs b/codex-rs/app-server/src/request_processors/background_commands.rs
+new file mode 100644
+index 0000000..e690380
+--- /dev/null
++++ b/codex-rs/app-server/src/request_processors/background_commands.rs
+@@ -0,0 +1,86 @@
++use crate::outgoing_message::ConnectionId;
++use codex_core::CodexThread;
++use codex_protocol::models::ContentItem;
++use codex_protocol::models::ResponseItem;
++use codex_protocol::protocol::BackgroundCommandCompletedEvent;
++use codex_protocol::turn_input::NotSubmittedReason;
++use codex_protocol::turn_input::StartIfIdleSubmission;
++use codex_protocol::turn_input::TurnInput;
++use codex_protocol::turn_input::TurnInputRequest;
++use codex_protocol::turn_input::TurnStartOptions;
++use std::collections::VecDeque;
++
++const MAX_PENDING: usize = 32;
++
++#[derive(Default)]
++pub(crate) struct BackgroundCommands {
++    pending: VecDeque<BackgroundCommandCompletedEvent>,
++    suppressed: VecDeque<String>,
++    pub(super) closing_tui: Option<ConnectionId>,
++}
++
++impl BackgroundCommands {
++    pub(super) fn suppress(&mut self, item_ids: &[String]) {
++        self.pending.clear();
++        self.suppressed.extend(item_ids.iter().cloned());
++        while self.suppressed.len() > MAX_PENDING {
++            self.suppressed.pop_front();
++        }
++    }
++
++    pub(super) fn push(&mut self, completion: BackgroundCommandCompletedEvent) {
++        if self.suppressed.contains(&completion.call_id) {
++            return;
++        }
++        if self.pending.len() == MAX_PENDING {
++            tracing::warn!(call_id = %completion.call_id, "background command completion queue is full");
++            return;
++        }
++        self.pending.push_back(completion);
++    }
++
++    /// Keep a deferred result while a regular turn owns the thread.
++    pub(super) async fn start_one(&mut self, thread: &CodexThread, tuis: &[ConnectionId]) -> bool {
++        if !tuis.iter().any(|id| Some(*id) != self.closing_tui) {
++            self.pending.clear();
++            return false;
++        }
++        let Some(completion) = self.pending.front() else {
++            return false;
++        };
++        if matches!(
++            thread.agent_status().await,
++            codex_protocol::protocol::AgentStatus::Running
++        ) {
++            return true;
++        }
++        let text = format!(
++            "Background command session {} finished with exit code {} after {} ms. Continue the work that requested this command. Do not rerun it merely to obtain the exit status.",
++            completion.process_id, completion.exit_code, completion.duration_ms
++        );
++        let input = TurnInputRequest::new(TurnInput::ResponseItem(ResponseItem::Message {
++            id: None,
++            role: "developer".into(),
++            content: vec![ContentItem::InputText { text }],
++            encrypted_content: None,
++            status: None,
++            phase: None,
++            internal_chat_message_metadata_passthrough: None,
++        }))
++        .on_start(TurnStartOptions {
++            turn_trigger: Some("background_command_completed".into()),
++            ..Default::default()
++        });
++        match thread.start_turn_if_idle(input).await {
++            Ok(StartIfIdleSubmission::NotSubmitted {
++                reason: NotSubmittedReason::NotIdle | NotSubmittedReason::PendingTriggerTurn,
++            }) => return true,
++            Ok(StartIfIdleSubmission::Started { .. }) => {}
++            other => {
++                tracing::warn!(call_id = %completion.call_id, ?other, "background command follow-up could not start");
++            }
++        }
++        self.pending.pop_front();
++        !self.pending.is_empty()
++    }
++}
+diff --git a/codex-rs/app-server/src/request_processors/thread_lifecycle.rs b/codex-rs/app-server/src/request_processors/thread_lifecycle.rs
+index de41e32..f2f87d3 100644
+--- a/codex-rs/app-server/src/request_processors/thread_lifecycle.rs
++++ b/codex-rs/app-server/src/request_processors/thread_lifecycle.rs
+@@ -520,6 +520,7 @@ async fn start_listener(
+         let mut replays = JoinSet::new();
+         let mut mcp_turn_id = String::new();
+         let mut mcp_result_ids = Vec::new();
++        let mut background_commands_pending = false;
+         let shutdown_complete = loop {
+             tokio::select! {
+                 biased;
+@@ -550,6 +551,12 @@ async fn start_listener(
+                         warn!("thread resume replay task failed: {error}");
+                     }
+                 }
++                _ = tokio::time::sleep(Duration::from_millis(250)), if background_commands_pending => {
++                    let tuis = thread_state_manager.background_command_tuis(conversation_id).await;
++                    let commands = thread_state.lock().await.background_commands.clone();
++                    background_commands_pending =
++                        commands.lock().await.start_one(&conversation, &tuis).await;
++                }
+                 event = conversation.next_event() => {
+                     let event = match event {
+                         Ok(event) => event,
+@@ -568,6 +575,16 @@ async fn start_listener(
+                         );
+                     }
+ 
++                    if let EventMsg::BackgroundCommandCompleted(completion) = event.msg {
++                        let tuis = thread_state_manager.background_command_tuis(conversation_id).await;
++                        let commands = thread_state.lock().await.background_commands.clone();
++                        let mut commands = commands.lock().await;
++                        commands.push(completion);
++                        background_commands_pending =
++                            commands.start_one(&conversation, &tuis).await;
++                        continue;
++                    }
++
+                     // Track the event before emitting any typed translations
+                     // so thread-local state such as raw event opt-in stays
+                     // synchronized with the conversation.
+diff --git a/codex-rs/app-server/src/request_processors/thread_processor.rs b/codex-rs/app-server/src/request_processors/thread_processor.rs
+index 41add62..e2f132c 100644
+--- a/codex-rs/app-server/src/request_processors/thread_processor.rs
++++ b/codex-rs/app-server/src/request_processors/thread_processor.rs
+@@ -988,6 +988,43 @@ impl ThreadRequestProcessor {
+             .map(|response| Some(response.into()))
+     }
+ 
++    pub(crate) async fn thread_background_commands_close(
++        &self,
++        request_id: &ConnectionRequestId,
++        params: codex_app_server_protocol::ThreadBackgroundCommandsCloseParams,
++    ) -> Result<Option<ClientResponsePayload>, JSONRPCErrorError> {
++        let (thread_id, thread) = self.load_thread(&params.thread_id).await?;
++        if !self
++            .thread_state_manager
++            .background_command_tuis(thread_id)
++            .await
++            .contains(&request_id.connection_id)
++        {
++            return Err(invalid_request("the TUI is not subscribed to this thread"));
++        }
++        let state = self.thread_state_manager.thread_state(thread_id).await;
++        let commands = state.lock().await.background_commands.clone();
++        let mut commands = commands.lock().await;
++        commands.suppress(&params.item_ids);
++        let stopped = thread
++            .stop_background_commands(Some(&params.item_ids))
++            .await;
++        if !stopped {
++            return Err(internal_error(
++                "could not confirm background command shutdown",
++            ));
++        }
++        if !thread.list_background_terminals().await.is_empty() {
++            return Err(invalid_request(
++                "another background command started during exit",
++            ));
++        }
++        commands.closing_tui = Some(request_id.connection_id);
++        Ok(Some(
++            codex_app_server_protocol::ThreadBackgroundCommandsCloseResponse {}.into(),
++        ))
++    }
++
+     pub(crate) async fn thread_background_terminals_terminate(
+         &self,
+         params: ThreadBackgroundTerminalsTerminateParams,
+@@ -4159,11 +4196,34 @@ impl ThreadRequestProcessor {
+     }
+ 
+     pub(crate) async fn connection_closed(&self, connection_id: ConnectionId) {
++        let background_threads = self
++            .thread_state_manager
++            .background_command_threads(connection_id)
++            .await;
+         let thread_ids = self
+             .thread_state_manager
+             .remove_connection(connection_id)
+             .await;
+ 
++        for thread_id in background_threads {
++            if let Ok(thread) = self.thread_manager.get_thread(thread_id).await {
++                let state = self.thread_state_manager.thread_state(thread_id).await;
++                let commands = state.lock().await.background_commands.clone();
++                let mut commands = commands.lock().await;
++                if self
++                    .thread_state_manager
++                    .background_command_tuis(thread_id)
++                    .await
++                    .is_empty()
++                {
++                    commands.suppress(&[]);
++                    if !thread.stop_background_commands(None).await {
++                        tracing::warn!(%thread_id, "could not stop background commands after TUI disconnection");
++                    }
++                }
++            }
++        }
++
+         for thread_id in thread_ids {
+             let _goal_resume_guard = self.thread_state_manager.lock_goal_resume(thread_id).await;
+             if self.thread_manager.get_thread(thread_id).await.is_err()
+diff --git a/codex-rs/app-server/src/request_processors/thread_processor_tests.rs b/codex-rs/app-server/src/request_processors/thread_processor_tests.rs
+index d2aeb91..8ebdbf1 100644
+--- a/codex-rs/app-server/src/request_processors/thread_processor_tests.rs
++++ b/codex-rs/app-server/src/request_processors/thread_processor_tests.rs
+@@ -1688,6 +1688,7 @@ mod thread_processor_behavior_tests {
+                 unrelated_supported_connection,
+                 ConnectionCapabilities {
+                     request_attestation: true,
++                    ..Default::default()
+                 },
+             )
+             .await;
+@@ -1696,6 +1697,7 @@ mod thread_processor_behavior_tests {
+                 earlier_supported_connection,
+                 ConnectionCapabilities {
+                     request_attestation: true,
++                    ..Default::default()
+                 },
+             )
+             .await;
+@@ -1704,6 +1706,7 @@ mod thread_processor_behavior_tests {
+                 later_supported_connection,
+                 ConnectionCapabilities {
+                     request_attestation: true,
++                    ..Default::default()
+                 },
+             )
+             .await;
+diff --git a/codex-rs/app-server/src/thread_state.rs b/codex-rs/app-server/src/thread_state.rs
+index 77d2c7c..f282e24 100644
+--- a/codex-rs/app-server/src/thread_state.rs
++++ b/codex-rs/app-server/src/thread_state.rs
+@@ -120,6 +120,8 @@ pub(crate) struct TurnSummary {
+ #[derive(Default)]
+ pub(crate) struct ThreadState {
+     goal_resume_lock: Arc<Mutex<()>>,
++    pub(crate) background_commands:
++        Arc<Mutex<crate::request_processors::background_commands::BackgroundCommands>>,
+     pub(crate) pending_interrupts: PendingInterruptQueue,
+     pub(crate) network_approvals: HashMap<String, PendingNetworkApproval>,
+     pub(crate) turn_summaries: HashMap<String, TurnSummary>,
+@@ -573,6 +575,7 @@ struct ThreadStateManagerInner {
+ #[derive(Clone, Copy, Default)]
+ pub(crate) struct ConnectionCapabilities {
+     pub(crate) request_attestation: bool,
++    pub(crate) background_command_tui: bool,
+ }
+ 
+ #[derive(Clone, Default)]
+@@ -693,6 +696,44 @@ impl ThreadStateManager {
+         }
+     }
+ 
++    pub(crate) async fn background_command_threads(
++        &self,
++        connection_id: ConnectionId,
++    ) -> Vec<ThreadId> {
++        let state = self.state.lock().await;
++        if !state
++            .live_connections
++            .get(&connection_id)
++            .is_some_and(|caps| caps.background_command_tui)
++        {
++            return Vec::new();
++        }
++        state
++            .thread_ids_by_connection
++            .get(&connection_id)
++            .into_iter()
++            .flatten()
++            .copied()
++            .collect()
++    }
++
++    pub(crate) async fn background_command_tuis(&self, thread_id: ThreadId) -> Vec<ConnectionId> {
++        let state = self.state.lock().await;
++        state
++            .threads
++            .get(&thread_id)
++            .into_iter()
++            .flat_map(|entry| entry.subscriptions.keys())
++            .filter(|id| {
++                state
++                    .live_connections
++                    .get(id)
++                    .is_some_and(|caps| caps.background_command_tui)
++            })
++            .copied()
++            .collect()
++    }
++
+     pub(crate) async fn subscribed_connection_ids(&self, thread_id: ThreadId) -> Vec<ConnectionId> {
+         let state = self.state.lock().await;
+         state
+diff --git a/codex-rs/core/src/codex_thread.rs b/codex-rs/core/src/codex_thread.rs
+index dc317d5..fdf3a38 100644
+--- a/codex-rs/core/src/codex_thread.rs
++++ b/codex-rs/core/src/codex_thread.rs
+@@ -1212,6 +1212,14 @@ impl CodexThread {
+         self.session.list_background_terminals().await
+     }
+ 
++    pub async fn stop_background_commands(&self, item_ids: Option<&[String]>) -> bool {
++        self.session
++            .services
++            .unified_exec_manager
++            .stop_background_commands(item_ids)
++            .await
++    }
++
+     pub async fn terminate_background_terminal(&self, process_id: i32) -> bool {
+         self.session.terminate_background_terminal(process_id).await
+     }
+diff --git a/codex-rs/core/src/session/turn.rs b/codex-rs/core/src/session/turn.rs
+index a6a4f3e..27d16f6 100644
+--- a/codex-rs/core/src/session/turn.rs
++++ b/codex-rs/core/src/session/turn.rs
+@@ -2949,6 +2949,7 @@ pub(super) fn realtime_text_for_event(msg: &EventMsg) -> Option<RealtimeEventTex
+         | EventMsg::WebSearchEnd(_)
+         | EventMsg::ExecCommandBegin(_)
+         | EventMsg::ExecCommandOutputDelta(_)
++        | EventMsg::BackgroundCommandCompleted(_)
+         | EventMsg::TerminalInteraction(_)
+         | EventMsg::ExecCommandEnd(_)
+         | EventMsg::PatchApplyBegin(_)
+diff --git a/codex-rs/core/src/tools/handlers/shell_spec.rs b/codex-rs/core/src/tools/handlers/shell_spec.rs
+index 4bfd8bc..3118812 100644
+--- a/codex-rs/core/src/tools/handlers/shell_spec.rs
++++ b/codex-rs/core/src/tools/handlers/shell_spec.rs
+@@ -46,6 +46,13 @@ pub(crate) fn create_exec_command_tool(options: ExecCommandHandlerOptions) -> To
+             )),
+         ),
+     ]);
++    properties.insert(
++        "wake_on_exit".to_string(),
++        JsonSchema::boolean(Some(
++            "When the user requests continuation, start a follow-up in the same open TUI session after a yielded command exits. Omit for ordinary commands. Do not poll the command just to wait for its result."
++                .to_string(),
++        )),
++    );
+     properties.insert(
+         "shell".to_string(),
+         JsonSchema::string(Some(
+diff --git a/codex-rs/core/src/tools/handlers/shell_spec_tests.rs b/codex-rs/core/src/tools/handlers/shell_spec_tests.rs
+index 2108112..52309ff 100644
+--- a/codex-rs/core/src/tools/handlers/shell_spec_tests.rs
++++ b/codex-rs/core/src/tools/handlers/shell_spec_tests.rs
+@@ -35,6 +35,13 @@ fn exec_command_tool_matches_expected_spec() {
+             "cmd".to_string(),
+             JsonSchema::string(Some("Shell command to execute.".to_string())),
+         ),
++        (
++            "wake_on_exit".to_string(),
++            JsonSchema::boolean(Some(
++                "When the user requests continuation, start a follow-up in the same open TUI session after a yielded command exits. Omit for ordinary commands. Do not poll the command just to wait for its result."
++                    .to_string(),
++            )),
++        ),
+         (
+             "workdir".to_string(),
+             JsonSchema::string(Some(
+diff --git a/codex-rs/core/src/tools/handlers/unified_exec.rs b/codex-rs/core/src/tools/handlers/unified_exec.rs
+index 6702615..51401d6 100644
+--- a/codex-rs/core/src/tools/handlers/unified_exec.rs
++++ b/codex-rs/core/src/tools/handlers/unified_exec.rs
+@@ -68,6 +68,8 @@ pub(crate) fn terminal_session_for_input(
+ pub(crate) struct ExecCommandArgs {
+     pub(crate) cmd: String,
+     #[serde(default)]
++    pub(crate) wake_on_exit: bool,
++    #[serde(default)]
+     shell: Option<String>,
+     #[serde(default)]
+     login: Option<bool>,
+diff --git a/codex-rs/core/src/tools/handlers/unified_exec/exec_command.rs b/codex-rs/core/src/tools/handlers/unified_exec/exec_command.rs
+index b935579..eabf909 100644
+--- a/codex-rs/core/src/tools/handlers/unified_exec/exec_command.rs
++++ b/codex-rs/core/src/tools/handlers/unified_exec/exec_command.rs
+@@ -218,7 +218,23 @@ impl ExecCommandHandler {
+             &turn_environment.selection.environment_id,
+         )
+         .await;
++        let wake_on_exit = parsed.args.wake_on_exit;
++        if wake_on_exit
++            && (step_context.turn.app_server_client_name.as_deref() != Some("codex-tui")
++                || step_context.turn.collaboration_mode().mode
++                    == codex_protocol::config_types::ModeKind::Plan)
++        {
++            return Err(FunctionCallError::RespondToModel(
++                "wake_on_exit requires an open Codex TUI session in a mode that can execute commands."
++                    .to_string(),
++            ));
++        }
+         let prepared = parsed.prepare(self.lifetime)?;
++        if wake_on_exit && prepared.completion_timeout.is_some() {
++            return Err(FunctionCallError::RespondToModel(
++                "wake_on_exit requires a command that can yield a session ID.".to_string(),
++            ));
++        }
+         let max_output_tokens = prepared.max_output_tokens;
+         let fs = prepared.turn_environment.environment().get_filesystem();
+         let aborted = || {
+@@ -292,6 +308,7 @@ impl ExecCommandHandler {
+                 .cloned(),
+             prepared,
+             process_id,
++            wake_on_exit,
+         };
+         let result = match request.prepared.completion_timeout {
+             Some(timeout) => {
+@@ -367,6 +384,7 @@ fn one_shot_exec_command_spec(spec: ToolSpec) -> ToolSpec {
+     let properties = spec.parameters.properties.get_or_insert_default();
+     properties.remove("tty");
+     properties.remove("yield_time_ms");
++    properties.remove("wake_on_exit");
+     properties.insert(
+         "timeout_ms".to_string(),
+         JsonSchema::number(Some(
+diff --git a/codex-rs/core/src/unified_exec/async_watcher.rs b/codex-rs/core/src/unified_exec/async_watcher.rs
+index de85534..862c697 100644
+--- a/codex-rs/core/src/unified_exec/async_watcher.rs
++++ b/codex-rs/core/src/unified_exec/async_watcher.rs
+@@ -1,6 +1,7 @@
+ use codex_protocol::openai_models::CatalogModel;
+ use std::pin::Pin;
+ use std::sync::Arc;
++use std::sync::atomic::Ordering;
+ 
+ use tokio::sync::Mutex;
+ use tokio::time::Duration;
+@@ -24,6 +25,7 @@ use crate::tools::events::ToolEventStage;
+ use codex_core_plugins::PluginCommandAttribution;
+ use codex_protocol::exec_output::ExecToolCallOutput;
+ use codex_protocol::exec_output::StreamOutput;
++use codex_protocol::protocol::BackgroundCommandCompletedEvent;
+ use codex_protocol::protocol::EventMsg;
+ use codex_protocol::protocol::ExecCommandOutputDeltaEvent;
+ use codex_protocol::protocol::ExecCommandSource;
+@@ -165,6 +167,22 @@ pub(crate) fn exit_watcher(
+         let _interaction_guard = interaction_lock.lock_owned().await;
+ 
+         let duration = Instant::now().saturating_duration_since(started_at);
++        let completion = process
++            .exit_code()
++            .filter(|_| {
++                process.background_requested.swap(false, Ordering::AcqRel)
++                    && process.wake_on_exit.load(Ordering::Acquire)
++                    && !process.termination_requested.load(Ordering::Acquire)
++                    && process.failure_message().is_none()
++            })
++            .map(|exit_code| BackgroundCommandCompletedEvent {
++                call_id: call_id.clone(),
++                process_id,
++                exit_code,
++                duration_ms: u64::try_from(duration.as_millis()).unwrap_or(u64::MAX),
++            });
++        let (completion_session, completion_turn) =
++            (Arc::clone(&session_ref), Arc::clone(&turn_ref));
+         let plugin_metrics_sidecar = plugin_metrics_sidecar
+             .as_ref()
+             .and_then(take_plugin_metrics_sidecar);
+@@ -216,6 +234,14 @@ pub(crate) fn exit_watcher(
+             )
+             .await;
+         }
++        if let Some(completion) = completion {
++            completion_session
++                .send_event(
++                    &completion_turn,
++                    EventMsg::BackgroundCommandCompleted(completion),
++                )
++                .await;
++        }
+     }
+ }
+ 
+diff --git a/codex-rs/core/src/unified_exec/mod.rs b/codex-rs/core/src/unified_exec/mod.rs
+index cda73a5..c022031 100644
+--- a/codex-rs/core/src/unified_exec/mod.rs
++++ b/codex-rs/core/src/unified_exec/mod.rs
+@@ -111,6 +111,7 @@ impl UnifiedExecContext {
+ pub(crate) struct ExecCommandRequest {
+     pub prepared: PreparedExecCommand,
+     pub process_id: i32,
++    pub wake_on_exit: bool,
+     pub network: Option<NetworkProxy>,
+ }
+ 
+diff --git a/codex-rs/core/src/unified_exec/process.rs b/codex-rs/core/src/unified_exec/process.rs
+index d974ab3..96766f5 100644
+--- a/codex-rs/core/src/unified_exec/process.rs
++++ b/codex-rs/core/src/unified_exec/process.rs
+@@ -107,6 +107,8 @@ pub(crate) struct UnifiedExecProcess {
+     timed_out: AtomicBool,
+     /// Explicit termination overrides retention of remote output after exit.
+     pub(super) termination_requested: AtomicBool,
++    pub(super) background_requested: AtomicBool,
++    pub(super) wake_on_exit: AtomicBool,
+     // The shell may still need to replay this file after process startup returns.
+     pub(crate) _shell_snapshot: Option<Arc<ShellSnapshotFile>>,
+ }
+@@ -152,6 +154,8 @@ impl UnifiedExecProcess {
+             sandbox_type,
+             timed_out: AtomicBool::new(false),
+             termination_requested: AtomicBool::new(false),
++            background_requested: AtomicBool::new(false),
++            wake_on_exit: AtomicBool::new(false),
+             _shell_snapshot: None,
+         }
+     }
+@@ -239,6 +243,7 @@ impl UnifiedExecProcess {
+     }
+ 
+     fn finish_termination(&self) {
++        self.background_requested.store(false, Ordering::Release);
+         self.termination_requested.store(true, Ordering::Release);
+         self.output.cancellation_token.cancel();
+         if let Some(output_task) = &self.output_task {
+@@ -300,6 +305,23 @@ impl UnifiedExecProcess {
+         self.finish_termination();
+     }
+ 
++    pub(super) async fn stop_for_tui_exit(&self) -> bool {
++        self.background_requested.store(false, Ordering::Release);
++        match &self.process_handle {
++            ProcessHandle::Local(handle) => {
++                handle.terminate_gracefully().await;
++                tokio::time::timeout(Duration::from_secs(2), async {
++                    while !handle.has_exited() {
++                        tokio::time::sleep(Duration::from_millis(25)).await;
++                    }
++                })
++                .await
++                .is_ok()
++            }
++            ProcessHandle::ExecServer(handle) => handle.terminate_gracefully().await.is_ok(),
++        }
++    }
++
+     pub(super) async fn terminate_confirmed(&self) -> Result<(), UnifiedExecError> {
+         match &self.process_handle {
+             ProcessHandle::Local(process_handle) => process_handle.terminate(),
+diff --git a/codex-rs/core/src/unified_exec/process_manager.rs b/codex-rs/core/src/unified_exec/process_manager.rs
+index 02be8ec..8eaa0ea 100644
+--- a/codex-rs/core/src/unified_exec/process_manager.rs
++++ b/codex-rs/core/src/unified_exec/process_manager.rs
+@@ -709,6 +709,9 @@ impl UnifiedExecProcessManager {
+             store = None;
+         }
+         if stopped || process_stored {
++            process
++                .background_requested
++                .store(request.wake_on_exit && store.is_some(), Ordering::Release);
+             let initial_exec_command_active = Arc::new(AtomicBool::new(true));
+             initial_exec_command_guard.active = Some(Arc::clone(&initial_exec_command_active));
+             Self::handoff_to_exit_watcher(
+@@ -969,6 +972,12 @@ impl UnifiedExecProcessManager {
+             (None, exit_code)
+         };
+ 
++        if response_process_id.is_some() && !context.cancellation_token.is_cancelled() {
++            process
++                .wake_on_exit
++                .store(request.wake_on_exit, Ordering::Release);
++        }
++
+         let response = ExecCommandToolOutput {
+             event_call_id: context.call_id.clone(),
+             chunk_id,
+@@ -1230,6 +1239,9 @@ impl UnifiedExecProcessManager {
+             }
+         };
+ 
++        if process_id.is_none() {
++            process.wake_on_exit.store(false, Ordering::Release);
++        }
+         let response = ExecCommandToolOutput {
+             event_call_id,
+             chunk_id,
+@@ -1970,6 +1982,32 @@ impl UnifiedExecProcessManager {
+             .collect()
+     }
+ 
++    pub(crate) async fn stop_background_commands(&self, item_ids: Option<&[String]>) -> bool {
++        let processes = {
++            let store = self.process_store.lock().await;
++            store
++                .processes
++                .values()
++                .filter(|entry| match item_ids {
++                    Some(ids) => ids.contains(&entry.call_id),
++                    None => entry.process.background_requested.load(Ordering::Acquire),
++                })
++                .map(|entry| {
++                    entry
++                        .process
++                        .background_requested
++                        .store(false, Ordering::Release);
++                    Arc::clone(&entry.process)
++                })
++                .collect::<Vec<_>>()
++        };
++        let mut stopped = true;
++        for process in processes {
++            stopped &= process.stop_for_tui_exit().await;
++        }
++        stopped
++    }
++
+     pub(crate) async fn terminate_process(&self, process_id: i32) -> bool {
+         let (process, already_exited) = {
+             let store = self.process_store.lock().await;
+diff --git a/codex-rs/core/src/unified_exec/process_manager_tests.rs b/codex-rs/core/src/unified_exec/process_manager_tests.rs
+index 2f2bc5f..942f3c9 100644
+--- a/codex-rs/core/src/unified_exec/process_manager_tests.rs
++++ b/codex-rs/core/src/unified_exec/process_manager_tests.rs
+@@ -758,6 +758,7 @@ async fn failed_initial_end_for_unstored_process_uses_fallback_output() {
+     .prepare(ExecCommandLifetime::Interactive)
+     .expect("prepare command");
+     let request = ExecCommandRequest {
++        wake_on_exit: false,
+         prepared,
+         process_id: 123,
+         network: None,
+diff --git a/codex-rs/linux-sandbox/src/linux_run_main.rs b/codex-rs/linux-sandbox/src/linux_run_main.rs
+index cde6bc6..06ba590 100644
+--- a/codex-rs/linux-sandbox/src/linux_run_main.rs
++++ b/codex-rs/linux-sandbox/src/linux_run_main.rs
+@@ -262,6 +262,10 @@ pub fn run_main() -> ! {
+         ) {
+             panic!("error applying Linux sandbox restrictions: {e:?}");
+         }
++        // Re-arm the parent-death signal after entering bubblewrap and dropping
++        // privileges. The outer launcher can die while this supervisor and its
++        // workload are in a different process group and PID namespace.
++        kill_on_parent_death(caller_pid);
+ 
+         // Keep the TUN and resolver descriptors in the reaper. Start networking
+         // threads only after the single-threaded workload fork.
+diff --git a/codex-rs/protocol/src/protocol.rs b/codex-rs/protocol/src/protocol.rs
+index 62532e3..7745ab9 100644
+--- a/codex-rs/protocol/src/protocol.rs
++++ b/codex-rs/protocol/src/protocol.rs
+@@ -1679,6 +1679,9 @@ pub enum EventMsg {
+ 
+     ExecCommandEnd(ExecCommandEndEvent),
+ 
++    /// Ephemeral notification for a command explicitly requesting a follow-up.
++    BackgroundCommandCompleted(BackgroundCommandCompletedEvent),
++
+     /// Notification that the agent attached a local image via the view_image tool.
+     ViewImageToolCall(ViewImageToolCallEvent),
+ 
+@@ -2202,6 +2205,14 @@ pub struct RawResponseItemEvent {
+     pub item: ResponseItem,
+ }
+ 
++#[derive(Debug, Clone, Deserialize, Serialize, TS, JsonSchema)]
++pub struct BackgroundCommandCompletedEvent {
++    pub call_id: String,
++    pub process_id: i32,
++    pub exit_code: i32,
++    pub duration_ms: u64,
++}
++
+ /// Observer events that a private session forwards without modifying its parent's history.
+ #[derive(Debug, Clone)]
+ pub struct PrivateSessionEvent {
+diff --git a/codex-rs/rollout-trace/src/protocol_event.rs b/codex-rs/rollout-trace/src/protocol_event.rs
+index 9df3999..e5e95f4 100644
+--- a/codex-rs/rollout-trace/src/protocol_event.rs
++++ b/codex-rs/rollout-trace/src/protocol_event.rs
+@@ -400,6 +400,7 @@ pub(crate) fn tool_runtime_trace_event(event: &EventMsg) -> Option<ToolRuntimeTr
+         | EventMsg::ViewImageToolCall(_)
+         | EventMsg::ExecCommandBegin(_)
+         | EventMsg::ExecCommandOutputDelta(_)
++        | EventMsg::BackgroundCommandCompleted(_)
+         | EventMsg::TerminalInteraction(_)
+         | EventMsg::ExecCommandEnd(_)
+         | EventMsg::ExecApprovalRequest(_)
+@@ -483,6 +484,7 @@ pub(crate) fn wrapped_protocol_event_type(event: &EventMsg) -> Option<&'static s
+         | EventMsg::ViewImageToolCall(_)
+         | EventMsg::ExecCommandBegin(_)
+         | EventMsg::ExecCommandOutputDelta(_)
++        | EventMsg::BackgroundCommandCompleted(_)
+         | EventMsg::TerminalInteraction(_)
+         | EventMsg::ExecCommandEnd(_)
+         | EventMsg::ExecApprovalRequest(_)
+diff --git a/codex-rs/rollout/src/policy.rs b/codex-rs/rollout/src/policy.rs
+index 56ee41a..287402f 100644
+--- a/codex-rs/rollout/src/policy.rs
++++ b/codex-rs/rollout/src/policy.rs
+@@ -208,6 +208,7 @@ fn persisted_event_msg(
+         | EventMsg::EnvironmentDisconnected(_)
+         | EventMsg::McpToolCallBegin(_)
+         | EventMsg::ExecCommandBegin(_)
++        | EventMsg::BackgroundCommandCompleted(_)
+         | EventMsg::TerminalInteraction(_)
+         | EventMsg::ExecCommandOutputDelta(_)
+         | EventMsg::ExecApprovalRequest(_)
+diff --git a/codex-rs/tui/src/app/event_dispatch.rs b/codex-rs/tui/src/app/event_dispatch.rs
+index c4f6523..fc1fde1 100644
+--- a/codex-rs/tui/src/app/event_dispatch.rs
++++ b/codex-rs/tui/src/app/event_dispatch.rs
+@@ -102,6 +102,11 @@ impl App {
+         if self.reconnect.offline && matches!(event, AppEvent::Exit(ExitMode::ShutdownFirst)) {
+             return Ok(AppRunControl::Exit(ExitReason::UserRequested));
+         }
++        if let AppEvent::Exit(mode) = event
++            && self.confirm_background_commands_exit(app_server, mode).await
++        {
++            return Ok(AppRunControl::Continue);
++        }
+         if self.reconnect.offline && matches!(event, AppEvent::OpenFeedback) {
+             let thread = self.current_displayed_thread_id().map_or_else(
+                 || "Thread ID unavailable.".to_string(),
+@@ -1338,8 +1343,42 @@ impl App {
+                 }
+                 return Ok(self.handle_exit_mode(app_server, mode).await);
+             }
++            AppEvent::StopBackgroundCommandsAndExit { mode, thread_id, item_ids } => {
++                if self.current_displayed_thread_id() != Some(thread_id) {
++                    return Ok(AppRunControl::Continue);
++                }
++                let count = item_ids.len();
++                let message = if count == 1 {
++                    "Stopping 1 background command…".to_string()
++                } else {
++                    format!("Stopping {count} background commands…")
++                };
++                self.insert_history_cell(tui, Box::new(crate::history_cell::new_info_event(message, None)));
++                let screen_size = tui.prepare_draw_size()?;
++                self.handle_draw_pre_render(tui, screen_size)?;
++                self.chat_widget.pre_draw_tick();
++                self.render_chat_widget_frame(tui, screen_size)?;
++                match tokio::time::timeout(
++                    Duration::from_secs(15),
++                    app_server.stop_background_commands_for_exit(thread_id, item_ids),
++                ).await {
++                    Ok(Ok(())) => {
++                        self.show_shutdown_feedback(tui)?;
++                        return Ok(self.handle_exit_mode(app_server, mode).await);
++                    }
++                    result => {
++                        tracing::warn!(%thread_id, ?result, "background command shutdown did not finish");
++                        self.chat_widget.add_error_message(
++                            "Could not confirm that all background commands stopped. Codex is still open.".into(),
++                        );
++                    }
++                }
++            }
+             AppEvent::RunningTaskExit { action, thread_id } => match action {
+                 RunningTaskExitAction::RunInBackground => {
++                    if self.confirm_background_commands_exit(app_server, ExitMode::Immediate).await {
++                        return Ok(AppRunControl::Continue);
++                    }
+                     return Ok(self.handle_exit_mode(app_server, ExitMode::Immediate).await);
+                 }
+                 RunningTaskExitAction::CancelTask => {
+@@ -4603,6 +4642,67 @@ impl App {
+         }
+     }
+ 
++    async fn confirm_background_commands_exit(
++        &mut self,
++        app_server: &mut AppServerSession,
++        mode: ExitMode,
++    ) -> bool {
++        let Some(thread_id) = self.current_displayed_thread_id() else {
++            return false;
++        };
++        let commands = match tokio::time::timeout(
++            SHUTDOWN_FIRST_EXIT_TIMEOUT,
++            app_server.list_background_terminals(thread_id),
++        )
++        .await
++        {
++            Ok(Ok(commands)) if commands.is_empty() => return false,
++            Ok(Ok(commands)) => commands,
++            result => {
++                tracing::warn!(%thread_id, ?result, "could not list background commands before exit");
++                self.chat_widget.add_error_message(
++                    "Could not check running background commands. Codex is still open.".into(),
++                );
++                return true;
++            }
++        };
++        let count = commands.len();
++        let item_ids = commands
++            .into_iter()
++            .map(|command| command.item_id)
++            .collect::<Vec<_>>();
++        let subtitle = if count == 1 {
++            "1 background command is still running in this session.".into()
++        } else {
++            format!("{count} background commands are still running in this session.")
++        };
++        self.chat_widget.show_selection_view(SelectionViewParams {
++            title: Some("Stop background commands and quit?".into()),
++            subtitle: Some(subtitle),
++            items: vec![
++                SelectionItem {
++                    name: "Keep working".into(),
++                    dismiss_on_select: true,
++                    ..Default::default()
++                },
++                SelectionItem {
++                    name: "Stop commands and quit".into(),
++                    actions: vec![Box::new(move |tx| {
++                        tx.send(AppEvent::StopBackgroundCommandsAndExit {
++                            mode,
++                            thread_id,
++                            item_ids: item_ids.clone(),
++                        })
++                    })],
++                    dismiss_on_select: true,
++                    ..Default::default()
++                },
++            ],
++            ..SelectionViewParams::confirmation()
++        });
++        true
++    }
++
+     pub(super) async fn handle_exit_mode(
+         &mut self,
+         app_server: &mut AppServerSession,
+diff --git a/codex-rs/tui/src/app_event.rs b/codex-rs/tui/src/app_event.rs
+index c2e7196..61a274e 100644
+--- a/codex-rs/tui/src/app_event.rs
++++ b/codex-rs/tui/src/app_event.rs
+@@ -897,6 +897,11 @@ pub(crate) enum AppEvent {
+     Exit(ExitMode),
+     /// The user accepted stopping other sessions owned by this embedded server.
+     ConfirmedEmbeddedExit(ExitMode),
++    StopBackgroundCommandsAndExit {
++        mode: ExitMode,
++        thread_id: ThreadId,
++        item_ids: Vec<String>,
++    },
+ 
+     /// Apply a choice from the running-task exit menu to its originating thread.
+     RunningTaskExit {
+diff --git a/codex-rs/tui/src/app_server_session.rs b/codex-rs/tui/src/app_server_session.rs
+index f5e2566..0394b7d 100644
+--- a/codex-rs/tui/src/app_server_session.rs
++++ b/codex-rs/tui/src/app_server_session.rs
+@@ -2555,6 +2555,25 @@ impl AppServerSession {
+         }
+     }
+ 
++    pub(crate) async fn stop_background_commands_for_exit(
++        &mut self,
++        thread_id: ThreadId,
++        item_ids: Vec<String>,
++    ) -> Result<()> {
++        let request_id = self.next_request_id();
++        let _: codex_app_server_protocol::ThreadBackgroundCommandsCloseResponse = self
++            .request_handle
++            .request_typed(ClientRequest::ThreadBackgroundCommandsClose {
++                request_id,
++                params: codex_app_server_protocol::ThreadBackgroundCommandsCloseParams {
++                    thread_id: thread_id.to_string(),
++                    item_ids,
++                },
++            })
++            .await?;
++        Ok(())
++    }
++
+     pub(crate) async fn thread_background_terminals_clean(
+         &mut self,
+         thread_id: ThreadId,

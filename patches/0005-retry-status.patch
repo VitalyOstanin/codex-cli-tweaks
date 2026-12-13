@@ -1,8 +1,8 @@
 diff --git a/codex-rs/analytics/src/client_tests.rs b/codex-rs/analytics/src/client_tests.rs
-index 003b488..43f3698 100644
+index 4efb722721966a3a404abaae0b42e5ca09da822e..ec5531417e66aec075177f40108cde2985c80bd0 100644
 --- a/codex-rs/analytics/src/client_tests.rs
 +++ b/codex-rs/analytics/src/client_tests.rs
-@@ -727,6 +727,7 @@ fn sample_thread_start_response() -> ClientResponsePayload {
+@@ -728,6 +728,7 @@ fn sample_thread_start_response() -> ClientResponsePayload {
  fn sample_thread_resume_response() -> ClientResponsePayload {
      ClientResponsePayload::ThreadResume(ThreadResumeResponse {
          disabled_plugin_ids: Vec::new(),
@@ -11,7 +11,7 @@ index 003b488..43f3698 100644
          model: "gpt-5".to_string(),
          model_provider: "openai".to_string(),
 diff --git a/codex-rs/analytics/src/tests/support.rs b/codex-rs/analytics/src/tests/support.rs
-index 2855d76..962d783 100644
+index 3775f053ae943980ae89968f5d4e779900092e62..5f37548a794d1170845c8865161b344d827684f0 100644
 --- a/codex-rs/analytics/src/tests/support.rs
 +++ b/codex-rs/analytics/src/tests/support.rs
 @@ -216,6 +216,7 @@ pub(super) fn sample_thread_resume_response_with_source(
@@ -23,10 +23,10 @@ index 2855d76..962d783 100644
              thread_id,
              ephemeral,
 diff --git a/codex-rs/cli/src/doctor.rs b/codex-rs/cli/src/doctor.rs
-index 16b1e1f..7704e5b 100644
+index 39ee9710981319d99890927a547527da8ffb339f..732ee8d3cda068dad8118043d501327ef8ee6c68 100644
 --- a/codex-rs/cli/src/doctor.rs
 +++ b/codex-rs/cli/src/doctor.rs
-@@ -3373,6 +3373,7 @@ mod tests {
+@@ -3387,6 +3387,7 @@ mod tests {
              ApiError::Retryable {
                  message: message(),
                  retry_after: None,
@@ -35,12 +35,12 @@ index 16b1e1f..7704e5b 100644
              ApiError::RateLimitExceeded {
                  message: message(),
 diff --git a/codex-rs/codex-api/src/api_bridge.rs b/codex-rs/codex-api/src/api_bridge.rs
-index dadd928..8d7bc5b 100644
+index 344f7113234dc001736b3f7f00e5b436180b0acb..ecefdc15449bf99bc309535d5c9f7e12a1d9d2fc 100644
 --- a/codex-rs/codex-api/src/api_bridge.rs
 +++ b/codex-rs/codex-api/src/api_bridge.rs
-@@ -21,6 +21,11 @@ use serde::Deserialize;
+@@ -22,6 +22,11 @@ use serde::Deserialize;
  use serde_json::Value;
- 
+
  pub fn map_api_error(err: ApiError) -> CodexErr {
 +    let http_status_code = match &err {
 +        ApiError::Transport(TransportError::Http { status, .. }) => Some(*status),
@@ -50,7 +50,7 @@ index dadd928..8d7bc5b 100644
      let retry_after = match &err {
          ApiError::Retryable { retry_after, .. }
          | ApiError::RateLimitExceeded { retry_after, .. }
-@@ -52,9 +57,13 @@ pub fn map_api_error(err: ApiError) -> CodexErr {
+@@ -53,9 +58,13 @@ pub fn map_api_error(err: ApiError) -> CodexErr {
          | ApiError::MisalignmentPolicyViolation { .. } => None,
      };
      let error = map_api_error_details(err);
@@ -64,12 +64,12 @@ index dadd928..8d7bc5b 100644
 +        None => error,
      }
  }
- 
+
 diff --git a/codex-rs/codex-api/src/api_bridge_tests.rs b/codex-rs/codex-api/src/api_bridge_tests.rs
-index e49d5dd..9f16054 100644
+index 3cbdf860d0cfafe5d1b6abd4111a65d61993debf..05318b5df6624af2e2dc47e30e1ef3a3e587b65a 100644
 --- a/codex-rs/codex-api/src/api_bridge_tests.rs
 +++ b/codex-rs/codex-api/src/api_bridge_tests.rs
-@@ -37,11 +37,13 @@ async fn http_policy_capacity_preserves_retry_advice_and_terminal_behavior() {
+@@ -42,11 +42,13 @@ async fn http_policy_capacity_preserves_retry_advice_and_terminal_behavior() {
              assert_eq!(
                  (
                      error.to_codex_protocol_error(),
@@ -83,10 +83,10 @@ index e49d5dd..9f16054 100644
                      advice,
                      advice.map(|_| Duration::from_secs(3))
                  )
-@@ -50,6 +52,27 @@ async fn http_policy_capacity_preserves_retry_advice_and_terminal_behavior() {
+@@ -55,6 +57,27 @@ async fn http_policy_capacity_preserves_retry_advice_and_terminal_behavior() {
      }
  }
- 
+
 +#[test]
 +fn http_rate_limit_status_is_preserved_when_semantic_error_is_mapped() {
 +    let error = map_api_error(ApiError::Transport(TransportError::Http {
@@ -111,7 +111,7 @@ index e49d5dd..9f16054 100644
  #[test]
  fn map_api_error_preserves_content_filter_retry_and_public_error() {
      let err = map_api_error(ApiError::ContentFilter);
-@@ -78,6 +101,7 @@ async fn map_api_error_preserves_retry_delay() {
+@@ -83,6 +106,7 @@ async fn map_api_error_preserves_retry_delay() {
              ApiError::Retryable {
                  message: "retry later".to_string(),
                  retry_after: Some(retry_after),
@@ -119,10 +119,10 @@ index e49d5dd..9f16054 100644
              },
              CodexErrorInfo::Other,
              "stream disconnected before completion: retry later",
-@@ -113,6 +137,16 @@ async fn map_api_error_preserves_retry_delay() {
+@@ -118,6 +142,16 @@ async fn map_api_error_preserves_retry_delay() {
      }
  }
- 
+
 +#[test]
 +fn map_api_error_preserves_status_on_retryable_websocket_errors() {
 +    let error = map_api_error(ApiError::Retryable {
@@ -137,35 +137,35 @@ index e49d5dd..9f16054 100644
  #[tokio::test(start_paused = true)]
  async fn http_retry_deadline_survives_mapping_and_respects_terminal_errors() {
 diff --git a/codex-rs/codex-api/src/endpoint/responses_websocket.rs b/codex-rs/codex-api/src/endpoint/responses_websocket.rs
-index b4d3034..cdd73fd 100644
+index e60eedb9816ce13185a5a54df620994cd3a2ff87..88fcd751f253864fda3a27f051b471e7b157d470 100644
 --- a/codex-rs/codex-api/src/endpoint/responses_websocket.rs
 +++ b/codex-rs/codex-api/src/endpoint/responses_websocket.rs
-@@ -1031,6 +1031,9 @@ fn map_wrapped_websocket_error_event(
+@@ -1024,6 +1024,9 @@ fn map_wrapped_websocket_error_event(
      .into_iter()
      .flatten()
      .find_map(|headers| RetryAfter::from_headers(&json_headers_to_http_headers(headers)));
 +    let status_code = status
 +        .and_then(|code| StatusCode::from_u16(code).ok())
 +        .filter(|status| !status.is_success());
- 
+
      if let Some(error) = error.as_ref()
          && let Some(code) = error.code.as_deref()
-@@ -1048,6 +1051,7 @@ fn map_wrapped_websocket_error_event(
+@@ -1041,6 +1044,7 @@ fn map_wrapped_websocket_error_event(
                  .clone()
                  .unwrap_or_else(|| fallback_message.to_string()),
              retry_after,
 +            status: status_code,
          });
      }
- 
-@@ -1659,35 +1663,49 @@ mod tests {
+
+@@ -1669,35 +1673,49 @@ mod tests {
                  error.retry_delay(/*retry_count*/ 1).is_some(),
                  status == 503
              );
 +            assert_eq!(error.http_status_code_value(), Some(status as u16));
          }
      }
- 
+
      #[test]
      fn parse_wrapped_websocket_error_event_with_connection_limit_maps_retryable() {
 -        let payload = json!({
@@ -198,7 +198,7 @@ index b4d3034..cdd73fd 100644
 +                }
 +            })
 +            .to_string();
- 
+
 -        let wrapped_error = parse_wrapped_websocket_error_event(&payload)
 -            .expect("expected websocket error payload to be parsed");
 -        let api_error = map_wrapped_websocket_error_event(wrapped_error, payload)
@@ -229,13 +229,13 @@ index b4d3034..cdd73fd 100644
 +            assert_eq!(status, Some(StatusCode::BAD_REQUEST));
 +        }
      }
- 
+
      #[test]
 diff --git a/codex-rs/codex-api/src/error.rs b/codex-rs/codex-api/src/error.rs
-index 1822f83..359c8d7 100644
+index 347896894d8b1089da551133e2792408ea04a98f..fff6c2d9bf151432393827453bd87617e18af43d 100644
 --- a/codex-rs/codex-api/src/error.rs
 +++ b/codex-rs/codex-api/src/error.rs
-@@ -36,6 +36,7 @@ pub enum ApiError {
+@@ -38,6 +38,7 @@ pub enum ApiError {
      Retryable {
          message: String,
          retry_after: Option<RetryAfter>,
@@ -244,10 +244,10 @@ index 1822f83..359c8d7 100644
      #[error("rate limit exceeded: {message}")]
      RateLimitExceeded {
 diff --git a/codex-rs/codex-api/src/sse/responses.rs b/codex-rs/codex-api/src/sse/responses.rs
-index 5cf63ec..23f731c 100644
+index e0889373193c22f16f28060ba120dad501c61a2a..604f4cb6961f38ae1010dc372c8e2cfc926097f8 100644
 --- a/codex-rs/codex-api/src/sse/responses.rs
 +++ b/codex-rs/codex-api/src/sse/responses.rs
-@@ -1160,6 +1160,7 @@ mod tests {
+@@ -1166,6 +1166,7 @@ mod tests {
                          Err(ApiError::Retryable {
                              message: actual,
                              retry_after,
@@ -256,7 +256,7 @@ index 5cf63ec..23f731c 100644
                      ],
                  ) => {
 diff --git a/codex-rs/codex-api/src/sse/responses_error.rs b/codex-rs/codex-api/src/sse/responses_error.rs
-index 90b88bc..e49de35 100644
+index 90b88bc0c902ed5abb529716d1d3ee8668dfb959..e49de35630e7a7453123786729e4aca5198761d0 100644
 --- a/codex-rs/codex-api/src/sse/responses_error.rs
 +++ b/codex-rs/codex-api/src/sse/responses_error.rs
 @@ -65,6 +65,7 @@ pub(super) fn parse_failed_response(response: Option<Value>) -> ApiError {
@@ -276,7 +276,7 @@ index 90b88bc..e49de35 100644
      }
  }
 diff --git a/codex-rs/codex-api/src/telemetry.rs b/codex-rs/codex-api/src/telemetry.rs
-index f7589d7..dc24f99 100644
+index f7589d725676393a5106292e25032fe7b0e28566..dc24f993e12c70e46b317baf757776b648305c36 100644
 --- a/codex-rs/codex-api/src/telemetry.rs
 +++ b/codex-rs/codex-api/src/telemetry.rs
 @@ -5,7 +5,7 @@ use codex_client::Response;
@@ -456,7 +456,7 @@ index f7589d7..dc24f99 100644
 +    }
 +}
 diff --git a/codex-rs/codex-client/src/lib.rs b/codex-rs/codex-client/src/lib.rs
-index 1a7ce99..b1f1bc8 100644
+index 1a7ce99352b84fb31ded68bd43d3ce34e33ac5cb..b1f1bc80d42384b8771384144fabcc4589aa038c 100644
 --- a/codex-rs/codex-client/src/lib.rs
 +++ b/codex-rs/codex-client/src/lib.rs
 @@ -11,6 +11,7 @@ pub use crate::retry::RetryOperation;
@@ -468,12 +468,12 @@ index 1a7ce99..b1f1bc8 100644
  pub use crate::telemetry::RequestTelemetry;
  pub use codex_http_client::HttpClient as CodexHttpClient;
 diff --git a/codex-rs/codex-client/src/retry.rs b/codex-rs/codex-client/src/retry.rs
-index b10fa50..1837b54 100644
+index ac44780a4b8b0f24a1f7821d75d8a3e3ec582f0b..8c5c3ddaba17858ba4113fae9337d6f78f73321e 100644
 --- a/codex-rs/codex-client/src/retry.rs
 +++ b/codex-rs/codex-client/src/retry.rs
-@@ -82,13 +82,28 @@ macro_rules! record_retry {
+@@ -84,13 +84,28 @@ macro_rules! record_retry {
  }
- 
+
  pub async fn run_with_retry<T, F, Fut>(
 +    policy: RetryPolicy,
 +    make_req: impl FnMut() -> Request,
@@ -500,7 +500,7 @@ index b10fa50..1837b54 100644
  {
      for attempt in 0..=policy.max_attempts {
          let req = make_req();
-@@ -105,6 +120,7 @@ where
+@@ -107,6 +122,7 @@ where
                      .map(RetryAfter::remaining_delay)
                      .unwrap_or_else(|| backoff(policy.base_delay, retry_attempt));
                  crate::record_retry!(retry_attempt, delay, RetryOperation::HttpRequest);
@@ -509,10 +509,10 @@ index b10fa50..1837b54 100644
                      tokio::time::sleep_until(retry_after.deadline()).await;
                  } else {
 diff --git a/codex-rs/codex-client/src/telemetry.rs b/codex-rs/codex-client/src/telemetry.rs
-index b856414..e86d258 100644
+index abc536865f1384ae0f32f1697640b7d2d29e3b15..c73b8dfd8b07a5a95a8e375011e646a80cdd3055 100644
 --- a/codex-rs/codex-client/src/telemetry.rs
 +++ b/codex-rs/codex-client/src/telemetry.rs
-@@ -11,4 +11,14 @@ pub trait RequestTelemetry: Send + Sync {
+@@ -14,4 +14,14 @@ pub trait RequestTelemetry: Send + Sync {
          error: Option<&TransportError>,
          duration: Duration,
      );
@@ -528,7 +528,7 @@ index b856414..e86d258 100644
 +    }
  }
 diff --git a/codex-rs/core/src/client.rs b/codex-rs/core/src/client.rs
-index c41c429..89ce6ed 100644
+index ad0e01f95483b17af36d1cd38e7b68884839faf3..73ef2f5e1f15dc4250d04ed3d65a58bcc2ac65df 100644
 --- a/codex-rs/core/src/client.rs
 +++ b/codex-rs/core/src/client.rs
 @@ -97,10 +97,12 @@ use codex_protocol::models::ToolResultBody;
@@ -544,7 +544,7 @@ index c41c429..89ce6ed 100644
  use codex_protocol::protocol::SubAgentSource;
  use codex_protocol::protocol::W3cTraceContext;
  use codex_rollout_trace::InferenceTraceAttempt;
-@@ -1225,6 +1227,7 @@ impl ModelClient {
+@@ -1231,6 +1233,7 @@ impl ModelClient {
              auth_context,
              request_route_telemetry,
              auth_env_telemetry,
@@ -552,7 +552,7 @@ index c41c429..89ce6ed 100644
          ));
          let request_telemetry: Arc<dyn RequestTelemetry> = telemetry;
          request_telemetry
-@@ -2182,6 +2185,23 @@ impl ResponsesHttpExecutor<'_> {
+@@ -2213,6 +2216,23 @@ impl ResponsesHttpExecutor<'_> {
                  request_auth_context,
                  RequestRouteTelemetry::for_endpoint("/responses"),
                  self.client.state.auth_env_telemetry.clone(),
@@ -576,7 +576,7 @@ index c41c429..89ce6ed 100644
              );
              let compression = self.responses_request_compression(client_setup.auth.as_ref());
              let mut options = self
-@@ -2747,12 +2767,14 @@ impl ModelClientSession {
+@@ -2817,12 +2837,14 @@ impl ModelClientSession {
          auth_context: AuthRequestTelemetryContext,
          request_route_telemetry: RequestRouteTelemetry,
          auth_env_telemetry: AuthEnvTelemetry,
@@ -591,7 +591,7 @@ index c41c429..89ce6ed 100644
          ));
          let request_telemetry: Arc<dyn RequestTelemetry> = telemetry.clone();
          let sse_telemetry: Arc<dyn SseTelemetry> = telemetry;
-@@ -2771,6 +2793,7 @@ impl ModelClientSession {
+@@ -2841,6 +2863,7 @@ impl ModelClientSession {
              auth_context,
              request_route_telemetry,
              auth_env_telemetry,
@@ -599,10 +599,10 @@ index c41c429..89ce6ed 100644
          ));
          let websocket_telemetry: Arc<dyn WebsocketTelemetry> = telemetry;
          websocket_telemetry
-@@ -3561,11 +3584,17 @@ fn api_error_http_status(error: &ApiError) -> Option<u16> {
+@@ -3674,11 +3697,17 @@ fn api_error_http_status(error: &ApiError) -> Option<u16> {
      }
  }
- 
+
 +struct ResponseRetryEventContext {
 +    event_sender: Sender<ProtocolEvent>,
 +    turn_id: String,
@@ -615,9 +615,9 @@ index c41c429..89ce6ed 100644
      auth_env_telemetry: AuthEnvTelemetry,
 +    retry_event_context: Option<ResponseRetryEventContext>,
  }
- 
+
  impl ApiTelemetry {
-@@ -3574,12 +3603,14 @@ impl ApiTelemetry {
+@@ -3687,12 +3716,14 @@ impl ApiTelemetry {
          auth_context: AuthRequestTelemetryContext,
          request_route_telemetry: RequestRouteTelemetry,
          auth_env_telemetry: AuthEnvTelemetry,
@@ -632,7 +632,7 @@ index c41c429..89ce6ed 100644
          }
      }
  }
-@@ -3641,6 +3672,35 @@ impl RequestTelemetry for ApiTelemetry {
+@@ -3754,6 +3785,35 @@ impl RequestTelemetry for ApiTelemetry {
              &self.auth_env_telemetry,
          );
      }
@@ -666,13 +666,27 @@ index c41c429..89ce6ed 100644
 +        });
 +    }
  }
- 
+
  impl SseTelemetry for ApiTelemetry {
 diff --git a/codex-rs/core/src/responses_retry.rs b/codex-rs/core/src/responses_retry.rs
-index 963ffb4..6e28197 100644
+index e52c7f37acbc47613b5e6352e46177980fc724f8..7c7580dffe9b9c4dd1a078603cfc0d6c7e7b594c 100644
 --- a/codex-rs/core/src/responses_retry.rs
 +++ b/codex-rs/core/src/responses_retry.rs
-@@ -115,15 +115,28 @@ pub(crate) async fn handle_response_stream_error(
+@@ -19,13 +19,10 @@ use codex_protocol::error::CodexErr;
+ use codex_protocol::error::CodexErrKind;
+ use codex_protocol::error::CodexErrorDetails;
+ use codex_protocol::protocol::EventMsg;
+-use codex_protocol::protocol::StreamErrorEvent;
+ use codex_protocol::protocol::WarningEvent;
+-use http::StatusCode;
+ use tokio::time::Instant;
+ use tracing::warn;
+
+-const LONG_RETRY_WAIT: Duration = Duration::from_secs(10);
+ const INITIAL_CONNECTION_RETRY_DELAY: Duration = Duration::from_secs(5);
+ const MAX_CONNECTION_RETRY_DELAY: Duration = Duration::from_secs(60);
+ const MAX_POST_TURN_REMOTE_COMPACTION_RETRIES: u64 = 2;
+@@ -128,15 +125,28 @@ pub(crate) async fn handle_response_stream_error(
          && !turn_context.provider.info().is_amazon_bedrock()
      {
          let retry_delay = retry_state.connection_retry_delay;
@@ -704,7 +718,7 @@ index 963ffb4..6e28197 100644
          codex_client::record_retry!(retry_state.connection_retries, retry_delay, operation);
          tokio::time::sleep(retry_delay).await;
          retry_state.connection_retry_delay = retry_delay
-@@ -135,21 +148,40 @@ pub(crate) async fn handle_response_stream_error(
+@@ -152,21 +162,40 @@ pub(crate) async fn handle_response_stream_error(
      let requires_http_fallback = err.requires_http_fallback();
      let switched = (requires_http_fallback || retry_state.retries >= max_retries)
          && client_session.try_switch_fallback_transport(&turn_context.session_telemetry, &err);
@@ -757,18 +771,27 @@ index 963ffb4..6e28197 100644
          retry_state.retries = 0;
          return Ok(());
      }
-@@ -158,24 +190,31 @@ pub(crate) async fn handle_response_stream_error(
+@@ -175,33 +204,31 @@ pub(crate) async fn handle_response_stream_error(
          retry_state.retries = retry_count;
          log_retry(request, turn_context, &err, retry_count, max_retries, delay);
- 
--        // In release builds, hide the first websocket retry notification to reduce noisy
--        // transient reconnect messages. In debug builds, keep full visibility for diagnosis.
--        let report_error = retry_count > 1
--            || cfg!(debug_assertions)
--            || !sess.services.model_client.responses_websocket_enabled();
--        if report_error {
--            // Surface retry information to any UI/front-end so the user understands what is
--            // happening instead of staring at a seemingly frozen screen.
+
+-        // Keep quick reconnects quiet. Explain long server-directed waits before sleeping.
+-        let first_websocket_retry =
+-            retry_count == 1 && sess.services.model_client.responses_websocket_enabled();
+-        let long_first_wait =
+-            first_websocket_retry && should_report_first_websocket_retry(&err, delay);
+-        if long_first_wait && matches!(err.details(), CodexErrorDetails::ServerOverloaded) {
+-            // The normal disconnect notice retains HTTP 429, but loses typed overloads.
+-            sess.send_event(
+-                turn_context,
+-                EventMsg::StreamError(StreamErrorEvent {
+-                    message: format!("Reconnecting... {retry_count}/{max_retries}"),
+-                    codex_error_info: Some(err.to_codex_protocol_error()),
+-                    additional_details: Some(err.to_string()),
+-                }),
+-            )
+-            .await;
+-        } else if !first_websocket_retry || long_first_wait || cfg!(debug_assertions) {
 -            sess.notify_stream_error(
 -                turn_context,
 -                format!("Reconnecting... {retry_count}/{max_retries}"),
@@ -805,10 +828,18 @@ index 963ffb4..6e28197 100644
          let delay = retry_at.saturating_duration_since(now);
          codex_client::record_retry!(retry_count, delay, operation);
          tokio::time::sleep_until(retry_at).await;
-@@ -191,6 +230,27 @@ pub(crate) async fn handle_response_stream_error(
+@@ -217,14 +244,25 @@ pub(crate) async fn handle_response_stream_error(
      Err(err)
  }
- 
+
+-fn should_report_first_websocket_retry(err: &CodexErr, delay: Duration) -> bool {
+-    err.retry_after().is_some()
+-        && delay >= LONG_RETRY_WAIT
+-        && match err.details() {
+-            CodexErrorDetails::ServerOverloaded => true,
+-            CodexErrorDetails::RetryLimit(limit) => limit.status == StatusCode::TOO_MANY_REQUESTS,
+-            _ => false,
+-        }
 +pub(crate) fn retry_status_message(
 +    retry_count: u64,
 +    max_retries: Option<u64>,
@@ -828,31 +859,92 @@ index 963ffb4..6e28197 100644
 +        delay.as_secs().saturating_add(1)
 +    };
 +    format!("{retry}{status} · next in {delay_seconds}s")
-+}
-+
+ }
+
  fn log_retry(
-     request: ResponsesStreamRequest,
-     turn_context: &TurnContext,
 diff --git a/codex-rs/core/src/responses_retry_tests.rs b/codex-rs/core/src/responses_retry_tests.rs
-index 65aa293..4e7fed0 100644
+index 41cfe5a417f5a965c837604dd7b789c676958b93..7df5f9a61f48c60a9e0b6553c1775f2832f029dd 100644
 --- a/codex-rs/core/src/responses_retry_tests.rs
 +++ b/codex-rs/core/src/responses_retry_tests.rs
-@@ -5,8 +5,14 @@ use super::log_retry;
+@@ -2,15 +2,17 @@ use super::ResponsesStreamRequest;
+ use super::ResponsesStreamRetryState;
+ use super::handle_response_stream_error;
+ use super::log_retry;
+-use super::should_report_first_websocket_retry;
  use crate::realtime_history::RealtimeHistoryState;
  use crate::session::step_context::StepContext;
  use crate::session::tests::make_session_and_context;
+ use codex_analytics::CompactionPhase;
 +use crate::session::tests::make_session_and_context_with_auth_and_config_and_rx;
  use codex_http_client::RetryAfter;
 +use codex_login::CodexAuth;
  use codex_protocol::error::CodexErr;
-+use codex_protocol::error::UnexpectedResponseError;
+-use codex_protocol::error::RetryLimitReachedError;
+ use codex_protocol::error::UnexpectedResponseError;
 +use codex_protocol::protocol::CodexErrorInfo;
 +use codex_protocol::protocol::EventMsg;
-+use http::StatusCode;
+ use http::StatusCode;
  use std::sync::Arc;
  use std::time::Duration;
- use tokio::sync::Mutex;
-@@ -98,3 +104,68 @@ async fn stream_retry_preserves_deadline_across_delayed_notification() {
+@@ -18,41 +20,6 @@ use tokio::sync::Mutex;
+ use tokio::time::Instant;
+ use tracing_test::internal::MockWriter;
+
+-// Debug builds also notify on short reconnects. Exercise the release decision directly.
+-#[tokio::test(start_paused = true)]
+-async fn first_websocket_retry_notice_requires_a_long_server_delay() {
+-    let limit = |status| {
+-        CodexErr::RetryLimit(RetryLimitReachedError {
+-            status,
+-            request_id: None,
+-        })
+-    };
+-    let delay = Duration::from_secs(10);
+-    let deadline = RetryAfter::from_delay(delay).expect("valid deadline");
+-    let err = limit(StatusCode::TOO_MANY_REQUESTS);
+-    assert!(!should_report_first_websocket_retry(&err, delay));
+-    let err = err.with_retry_after(deadline);
+-    assert!(should_report_first_websocket_retry(&err, delay));
+-    assert!(should_report_first_websocket_retry(
+-        &CodexErr::ServerOverloaded.with_retry_after(deadline),
+-        delay
+-    ));
+-    for other in [
+-        limit(StatusCode::SERVICE_UNAVAILABLE),
+-        CodexErr::QuotaExceeded,
+-    ] {
+-        assert!(!should_report_first_websocket_retry(
+-            &other.with_retry_after(deadline),
+-            delay
+-        ));
+-    }
+-    tokio::time::advance(Duration::from_millis(1)).await;
+-    assert!(!should_report_first_websocket_retry(
+-        &err,
+-        err.retry_delay(/*retry_count*/ 1).expect("server advice")
+-    ));
+-}
+-
+ #[test_case::test_case(ResponsesStreamRequest::Sampling; "sampling")]
+ #[test_case::test_case(ResponsesStreamRequest::LocalCompaction(CompactionPhase::PreTurn); "local compaction")]
+ #[tokio::test]
+@@ -82,7 +49,6 @@ async fn retry_logs_context_without_provider_details(request: ResponsesStreamReq
+         &turn_context,
+         &err,
+         /*retries*/ 2,
+-        /*max_retries*/ 5,
+         Duration::from_secs(1),
+     );
+
+@@ -115,7 +81,6 @@ async fn stream_retry_preserves_deadline_across_delayed_notification() {
+     let step_context = StepContext::for_test(Arc::new(turn_context));
+     session.realtime_history = Some(Mutex::new(RealtimeHistoryState::default()));
+     let mut client_session = session.services.model_client.new_session();
+-    // The second retry emits a notification even when release builds hide the first.
+     let mut retry_state = ResponsesStreamRetryState {
+         retries: 1,
+         ..Default::default()
+@@ -151,3 +116,70 @@ async fn stream_retry_preserves_deadline_across_delayed_notification() {
          "retry resumed at {resumed_at:?}, expected {advice:?}"
      );
  }
@@ -864,7 +956,10 @@ index 65aa293..4e7fed0 100644
 +    let (session, turn_context, events) = make_session_and_context_with_auth_and_config_and_rx(
 +        CodexAuth::from_api_key("Test API Key"),
 +        Vec::new(),
-+        |config| config.model_provider.supports_websockets = true,
++        |config| {
++            config.model_provider.supports_websockets = true;
++            config.model_provider.stream_max_retries = Some(5);
++        },
 +    )
 +    .await;
 +    assert!(session.services.model_client.responses_websocket_enabled());
@@ -888,7 +983,6 @@ index 65aa293..4e7fed0 100644
 +
 +    let retry = handle_response_stream_error(
 +        &mut retry_state,
-+        /*max_retries*/ 5,
 +        error,
 +        &mut client_session,
 +        &session,
@@ -922,10 +1016,10 @@ index 65aa293..4e7fed0 100644
 +    assert_eq!(retry_state.retries, 1);
 +}
 diff --git a/codex-rs/core/tests/suite/compact.rs b/codex-rs/core/tests/suite/compact.rs
-index d72ff03..885bf4c 100644
+index 18cd4849eba54f53322ebab09461dada1ed5cda1..4d43e0cc9eca8ceaa1f4c1d268a017a4b049d846 100644
 --- a/codex-rs/core/tests/suite/compact.rs
 +++ b/codex-rs/core/tests/suite/compact.rs
-@@ -4096,7 +4096,7 @@ async fn manual_remote_compact_advice_respects_retry_limit(max_retries: u64) {
+@@ -4325,7 +4325,7 @@ async fn manual_remote_compact_advice_respects_retry_limit(max_retries: u64) {
      assert_eq!(
          reconnect_messages,
          (1..=max_retries)
@@ -934,7 +1028,7 @@ index d72ff03..885bf4c 100644
              .collect::<Vec<_>>()
      );
      let models = request_log
-@@ -5069,7 +5069,7 @@ async fn manual_compact_non_context_failure_retries_then_emits_task_error() {
+@@ -5298,7 +5298,7 @@ async fn manual_compact_non_context_failure_retries_then_emits_task_error() {
      })
      .await;
      assert!(
@@ -942,12 +1036,12 @@ index d72ff03..885bf4c 100644
 +        reconnect_message.contains("Reconnecting... 1/1 · next in "),
          "expected reconnect stream error message, got {reconnect_message}"
      );
- 
+
 diff --git a/codex-rs/core/tests/suite/retry_after.rs b/codex-rs/core/tests/suite/retry_after.rs
-index db97144..b019747 100644
+index 55090d7205f5f68f9c42450c3a5cf2f2af66b3af..726ba8316f312aa2f92e7c06205d79f1aceb4a50 100644
 --- a/codex-rs/core/tests/suite/retry_after.rs
 +++ b/codex-rs/core/tests/suite/retry_after.rs
-@@ -565,7 +565,7 @@ async fn responses_http_overload_respects_retry_limits(
+@@ -576,7 +576,7 @@ async fn responses_http_overload_respects_retry_limits(
      assert_eq!(error_events, 1);
      let expected_messages = if retry_after.is_some() {
          (1..=stream_max_retries)
@@ -956,9 +1050,9 @@ index db97144..b019747 100644
              .collect::<Vec<_>>()
      } else {
          Vec::new()
-@@ -2141,7 +2141,7 @@ async fn websocket_overload_retries_only_while_it_has_retry_after(
+@@ -2198,7 +2198,7 @@ async fn websocket_overload_retries_only_while_it_has_retry_after(
      }
- 
+
      assert_eq!(error_events, 1);
 -    assert_eq!(stream_error_events, 2 + usize::from(cfg!(debug_assertions)));
 +    assert_eq!(stream_error_events, 3);
@@ -966,10 +1060,10 @@ index db97144..b019747 100644
          fallback_warning_events, 0,
          "websocket must not fall back to HTTP"
 diff --git a/codex-rs/core/tests/suite/stream_no_completed.rs b/codex-rs/core/tests/suite/stream_no_completed.rs
-index 2bcef89..efa9c49 100644
+index 0b2fdf69112488c80250c51ff9c4d2c09e1a9ea0..a2823fb483dec4d63458f86d06c7424ff6b7ffd5 100644
 --- a/codex-rs/core/tests/suite/stream_no_completed.rs
 +++ b/codex-rs/core/tests/suite/stream_no_completed.rs
-@@ -138,10 +138,7 @@ async fn connection_failure_pauses_retry_budget_until_provider_is_reachable() ->
+@@ -139,10 +139,7 @@ async fn connection_failure_pauses_retry_budget_until_provider_is_reachable() ->
      else {
          unreachable!("predicate guarantees a stream error event");
      };
@@ -978,10 +1072,10 @@ index 2bcef89..efa9c49 100644
 -        "Reconnecting... waiting for network"
 -    );
 +    assert_eq!(connection_error.message, "Reconnecting... 1 · next in 5s");
- 
+
      let recovered_server = MockServer::builder()
          .listener(TcpListener::bind(unavailable_address)?)
-@@ -158,7 +155,11 @@ async fn connection_failure_pauses_retry_budget_until_provider_is_reachable() ->
+@@ -159,7 +156,11 @@ async fn connection_failure_pauses_retry_budget_until_provider_is_reachable() ->
      else {
          unreachable!("predicate guarantees a stream error event");
      };
@@ -991,26 +1085,26 @@ index 2bcef89..efa9c49 100644
 +            .message
 +            .starts_with("Reconnecting... 1/1 · next in ")
 +    );
- 
+
      let EventMsg::TurnComplete(completed) =
          wait_for_event(&codex, |event| matches!(event, EventMsg::TurnComplete(_))).await
 diff --git a/codex-rs/core/tests/suite/websocket_fallback.rs b/codex-rs/core/tests/suite/websocket_fallback.rs
-index 70b3bf3..6ad7132 100644
+index 70b3bf32d72813115044fe109205fd890eb183c6..6ad7132d080f08a099e0684fe2fa72c4b7bb288f 100644
 --- a/codex-rs/core/tests/suite/websocket_fallback.rs
 +++ b/codex-rs/core/tests/suite/websocket_fallback.rs
 @@ -201,7 +201,7 @@ async fn forbidden_responses_retry_only_without_an_explicit_access_denial(
  }
- 
+
  #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 -async fn websocket_fallback_hides_first_websocket_retry_stream_error() -> Result<()> {
 +async fn websocket_fallback_reports_first_websocket_retry_stream_error() -> Result<()> {
      skip_if_no_network!(Ok(()));
- 
+
      let server = responses::start_mock_server().await;
 @@ -268,12 +268,10 @@ async fn websocket_fallback_hides_first_websocket_retry_stream_error() -> Result
          }
      }
- 
+
 -    let expected_stream_errors = if cfg!(debug_assertions) {
 -        vec!["Reconnecting... 1/2", "Reconnecting... 2/2"]
 -    } else {
@@ -1022,13 +1116,13 @@ index 70b3bf3..6ad7132 100644
 +    assert!(stream_error_messages[1].starts_with("Reconnecting... 2/2 · next in "));
 +    assert!(stream_error_messages[2].starts_with("Reconnecting... 3 · next in "));
      assert_eq!(response_mock.requests().len(), 1);
- 
+
      Ok(())
 diff --git a/codex-rs/exec/tests/event_processor_with_json_output.rs b/codex-rs/exec/tests/event_processor_with_json_output.rs
-index 45ffea3..aee4dcc 100644
+index a7ac73aeecf20f055f86dc6620c7d99dab978a31..e4582e813fcffd61c2197d047cf3f47406e3071e 100644
 --- a/codex-rs/exec/tests/event_processor_with_json_output.rs
 +++ b/codex-rs/exec/tests/event_processor_with_json_output.rs
-@@ -83,10 +83,12 @@ fn map_todo_items_preserves_text_and_completion_state() {
+@@ -84,10 +84,12 @@ fn map_todo_items_preserves_text_and_completion_state() {
          TurnPlanStep {
              step: "inspect bootstrap".to_string(),
              status: TurnPlanStepStatus::InProgress,
@@ -1040,8 +1134,8 @@ index 45ffea3..aee4dcc 100644
 +            progress: None,
          },
      ]);
- 
-@@ -1151,10 +1153,12 @@ fn plan_update_emits_started_then_updated_then_completed() {
+
+@@ -1196,10 +1198,12 @@ fn plan_update_emits_started_then_updated_then_completed() {
                  TurnPlanStep {
                      step: "step one".to_string(),
                      status: TurnPlanStepStatus::Pending,
@@ -1054,7 +1148,7 @@ index 45ffea3..aee4dcc 100644
                  },
              ],
          },
-@@ -1192,10 +1196,12 @@ fn plan_update_emits_started_then_updated_then_completed() {
+@@ -1237,10 +1241,12 @@ fn plan_update_emits_started_then_updated_then_completed() {
                  TurnPlanStep {
                      step: "step one".to_string(),
                      status: TurnPlanStepStatus::Completed,
@@ -1067,7 +1161,7 @@ index 45ffea3..aee4dcc 100644
                  },
              ],
          },
-@@ -1282,6 +1288,7 @@ fn plan_update_after_completion_starts_new_todo_list_with_new_id() {
+@@ -1328,6 +1334,7 @@ fn plan_update_after_completion_starts_new_todo_list_with_new_id() {
              plan: vec![TurnPlanStep {
                  step: "only".to_string(),
                  status: TurnPlanStepStatus::Pending,
@@ -1075,7 +1169,7 @@ index 45ffea3..aee4dcc 100644
              }],
          },
      ));
-@@ -1310,6 +1317,7 @@ fn plan_update_after_completion_starts_new_todo_list_with_new_id() {
+@@ -1357,6 +1364,7 @@ fn plan_update_after_completion_starts_new_todo_list_with_new_id() {
              plan: vec![TurnPlanStep {
                  step: "again".to_string(),
                  status: TurnPlanStepStatus::Pending,
@@ -1084,37 +1178,37 @@ index 45ffea3..aee4dcc 100644
          },
      ));
 diff --git a/codex-rs/protocol/src/error.rs b/codex-rs/protocol/src/error.rs
-index 0cfca0c..503173e 100644
+index aaf04b29301a7e1ba2baedb58a2fab530af6a26d..682317e9e2ef7ec62b2681a77bcef407b048ca14 100644
 --- a/codex-rs/protocol/src/error.rs
 +++ b/codex-rs/protocol/src/error.rs
-@@ -86,6 +86,7 @@ pub enum SpendLimitScope {
- pub struct CodexErr {
+@@ -110,6 +110,7 @@ pub struct CodexErr {
      details: CodexErrorDetails,
+     subreason: Option<CodexErrorSubreason>,
      retry_after: Option<RetryAfter>,
 +    http_status_code: Option<StatusCode>,
      agent_context: Option<AgentErrorContext>,
  }
- 
-@@ -323,6 +324,7 @@ impl From<CodexErrorDetails> for CodexErr {
-         Self {
+
+@@ -347,6 +348,7 @@ impl From<CodexErrorDetails> for CodexErr {
              details,
+             subreason: None,
              retry_after: None,
 +            http_status_code: None,
              agent_context: None,
          }
      }
-@@ -388,6 +390,7 @@ macro_rules! codex_err_unit_constructors {
-             pub const $variant: Self = Self {
+@@ -413,6 +415,7 @@ macro_rules! codex_err_unit_constructors {
                  details: CodexErrorDetails::$variant,
+                 subreason: None,
                  retry_after: None,
 +                http_status_code: None,
                  agent_context: None,
              };
          )*
-@@ -576,6 +579,12 @@ impl CodexErr {
+@@ -610,6 +613,12 @@ impl CodexErr {
          self
      }
- 
+
 +    /// Retains an HTTP status that the semantic error category does not store itself.
 +    pub fn with_http_status_code(mut self, status: StatusCode) -> Self {
 +        self.http_status_code = Some(status);
@@ -1124,7 +1218,7 @@ index 0cfca0c..503173e 100644
      /// Minimal shim so that existing `e.downcast_ref::<CodexErr>()` checks continue to compile
      /// after replacing `anyhow::Error` in the return signature. This mirrors the behavior of
      /// `anyhow::Error::downcast_ref` but works directly on our concrete error type.
-@@ -673,7 +682,10 @@ impl CodexErr {
+@@ -707,7 +716,10 @@ impl CodexErr {
              CodexErrorDetails::ResponseStreamFailed(err) => err.source.status(),
              _ => None,
          };
@@ -1135,20 +1229,20 @@ index 0cfca0c..503173e 100644
 +            .map(StatusCode::as_u16)
      }
  }
- 
+
 diff --git a/codex-rs/rollout/src/policy.rs b/codex-rs/rollout/src/policy.rs
-index 3dc9b3a..76610c6 100644
+index 0a8f45b32292156172554b24b0a6734536b8b0ab..56ee41a43bbe3babe3afe3e700e48d36f79436d9 100644
 --- a/codex-rs/rollout/src/policy.rs
 +++ b/codex-rs/rollout/src/policy.rs
-@@ -142,6 +142,7 @@ fn persisted_event_msg(
+@@ -153,6 +153,7 @@ fn persisted_event_msg(
          | EventMsg::TurnAborted(_)
          | EventMsg::TurnStarted(_)
          | EventMsg::TurnComplete(_)
 +        | EventMsg::PlanUpdate(_)
          | EventMsg::ThreadSettingsApplied(_) => Some(Cow::Borrowed(ev)),
- 
+
          // Only persist these legacy events when the thread's history mode is Legacy.
-@@ -214,7 +215,6 @@ fn persisted_event_msg(
+@@ -225,7 +226,6 @@ fn persisted_event_msg(
          | EventMsg::McpStartupUpdate(_)
          | EventMsg::McpStartupComplete(_)
          | EventMsg::WebSearchBegin(_)
@@ -1157,20 +1251,20 @@ index 3dc9b3a..76610c6 100644
          | EventMsg::DeprecationNotice(_)
          | EventMsg::ItemStarted(_)
 diff --git a/codex-rs/rollout/src/policy_tests.rs b/codex-rs/rollout/src/policy_tests.rs
-index 262eac4..777a40b 100644
+index e5c47e3ca65e48f31b6560c10b7526c7ad1a8036..225575941e9ec6d21e78d87a1ac8a6411d45ecf6 100644
 --- a/codex-rs/rollout/src/policy_tests.rs
 +++ b/codex-rs/rollout/src/policy_tests.rs
-@@ -3,6 +3,7 @@ use codex_extension_items::image_generation::GeneratedImageRef;
- use codex_extension_items::image_generation::ImageGenerationItem;
+@@ -4,6 +4,7 @@ use codex_extension_items::image_generation::ImageGenerationItem;
  use codex_protocol::ThreadId;
+ use codex_protocol::items::McpToolCallItem;
  use codex_protocol::items::TurnItem;
 +use codex_protocol::plan_tool::UpdatePlanArgs;
  use codex_protocol::protocol::EventMsg;
  use codex_protocol::protocol::ImageGenerationEndEvent;
  use codex_protocol::protocol::ItemCompletedEvent;
-@@ -120,3 +121,15 @@ fn inline_image_generation_result_is_preserved() {
-         })
-     );
+@@ -210,3 +211,15 @@ fn paginated_mcp_bounds_errors_without_a_result() {
+     assert!(message.contains("truncated for persistence"));
+     assert!(message.ends_with("tail"));
  }
 +
 +#[test]
@@ -1185,10 +1279,10 @@ index 262eac4..777a40b 100644
 +    }
 +}
 diff --git a/codex-rs/tui/src/chatwidget/protocol.rs b/codex-rs/tui/src/chatwidget/protocol.rs
-index 91eccfe..d08b5ee 100644
+index 6de1df22c5d6e9e5f21a484088df8bb21102bd68..075e0f671ca50b465ebf9e57f47623f0f9779098 100644
 --- a/codex-rs/tui/src/chatwidget/protocol.rs
 +++ b/codex-rs/tui/src/chatwidget/protocol.rs
-@@ -259,14 +259,21 @@ impl ChatWidget {
+@@ -293,14 +293,21 @@ impl ChatWidget {
                  if notification.will_retry {
                      if !from_replay {
                          let error = notification.error;
@@ -1218,13 +1312,13 @@ index 91eccfe..d08b5ee 100644
                                  error.message
                              };
 diff --git a/codex-rs/tui/src/chatwidget/tests/app_server.rs b/codex-rs/tui/src/chatwidget/tests/app_server.rs
-index 04a2409..c57ffcc 100644
+index 406d456b6aa59da163d2e1c5777b1003b30d2483..0c5dc613c2396cf1e44a33caf4c0d345e498a6c3 100644
 --- a/codex-rs/tui/src/chatwidget/tests/app_server.rs
 +++ b/codex-rs/tui/src/chatwidget/tests/app_server.rs
-@@ -2148,6 +2148,34 @@ async fn live_app_server_stream_recovery_restores_previous_status_header() {
+@@ -2191,6 +2191,34 @@ async fn live_app_server_stream_recovery_restores_previous_status_header() {
      assert!(chat.active_cell_is_stream_tail());
  }
- 
+
 +#[tokio::test]
 +async fn live_app_server_retry_status_keeps_compact_header() {
 +    for http_status_code in [429, 503] {

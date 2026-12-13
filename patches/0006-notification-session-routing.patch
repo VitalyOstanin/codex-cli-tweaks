@@ -1,8 +1,8 @@
 diff --git a/codex-rs/tui/src/app.rs b/codex-rs/tui/src/app.rs
-index 7f39251..118a152 100644
+index 173089e85047ab9cf274453c2d09e7d0b60b70c3..28cb8cb517ddba73d0d0737988ece929d7e3a25d 100644
 --- a/codex-rs/tui/src/app.rs
 +++ b/codex-rs/tui/src/app.rs
-@@ -277,6 +277,8 @@ mod right_click_paste;
+@@ -280,6 +280,8 @@ mod root_view;
  mod status_line_settings;
  mod statusline_picker;
  pub(crate) use right_click_paste::PasteEnvironment;
@@ -11,16 +11,16 @@ index 7f39251..118a152 100644
  mod pane_motion;
  mod safety_buffering;
  mod safety_recourse;
-@@ -578,6 +580,8 @@ pub(crate) struct App {
-     pub(crate) session_telemetry: SessionTelemetry,
+@@ -593,6 +595,8 @@ pub(crate) struct App {
      terminal_size_tags: crate::terminal_size_telemetry::LaunchTags,
      pub(crate) app_event_tx: AppEventSender,
+     backend_event_generations: HashMap<crate::backend_id::BackendId, uuid::Uuid>,
 +    #[cfg(target_os = "linux")]
 +    desktop_notifications: Option<desktop_notifications::DesktopNotifications>,
      backend_registry: backend_registry::BackendRegistry,
-     pub(crate) chat_widget: ChatWidget,
+     pub(crate) thread_views: ThreadViews,
      workspace_command_runner: Option<WorkspaceCommandRunner>,
-@@ -1161,7 +1165,21 @@ impl App {
+@@ -1152,7 +1156,21 @@ impl App {
              && !tui.is_owned_screen()
              && self.chat_widget.has_pending_stream_consolidation()
              && !self.chat_widget.has_active_modal();
@@ -43,8 +43,8 @@ index 7f39251..118a152 100644
              self.expire_pending_key_chord(tui);
              if !defer_inline_draw {
                  self.handle_draw_pre_render(tui, screen_size)?;
-@@ -1514,6 +1532,19 @@ impl App {
-             }
+@@ -1589,6 +1607,19 @@ impl App {
+             self.acknowledge_visible_dot(tui);
          }
          if draws_history {
 +            #[cfg(target_os = "linux")]
@@ -65,7 +65,7 @@ index 7f39251..118a152 100644
                  tui.is_terminal_focused()
 diff --git a/codex-rs/tui/src/app/desktop_notifications.rs b/codex-rs/tui/src/app/desktop_notifications.rs
 new file mode 100644
-index 0000000..f6d8a7f
+index 0000000000000000000000000000000000000000..f6d8a7f03685a9f84871002276ce64bef6db229e
 --- /dev/null
 +++ b/codex-rs/tui/src/app/desktop_notifications.rs
 @@ -0,0 +1,343 @@
@@ -413,10 +413,10 @@ index 0000000..f6d8a7f
 +    }
 +}
 diff --git a/codex-rs/tui/src/app/event_dispatch.rs b/codex-rs/tui/src/app/event_dispatch.rs
-index 254545a..73028ad 100644
+index ab5e97ce4781044a868b59bff7550b25738beb82..c4f65239980c529a932198fcb30663b453a319eb 100644
 --- a/codex-rs/tui/src/app/event_dispatch.rs
 +++ b/codex-rs/tui/src/app/event_dispatch.rs
-@@ -3583,6 +3583,21 @@ impl App {
+@@ -3498,6 +3498,21 @@ impl App {
              AppEvent::OpenThreadLink { thread_id } => {
                  return Box::pin(thread_links::open_thread_link(self, tui, app_server, thread_id)).await;
              }
@@ -436,31 +436,31 @@ index 254545a..73028ad 100644
 +                return Ok(control);
 +            }
              AppEvent::SelectAgentsOverviewThread { thread_id }
-                 if self.agents_overview.pending_archives.contains_key(&thread_id) => {}
+                 if self.threads.overview.pending_archives.contains_key(&thread_id) => {}
              AppEvent::SelectAgentsOverviewThread { thread_id } => {
 diff --git a/codex-rs/tui/src/app/startup.rs b/codex-rs/tui/src/app/startup.rs
-index 7cd825e..5dadcfc 100644
+index 6a67d3872e50cc803256bc47ffb3149ed1e5f671..e315210cadf7d1c5a08f083e420bc2938eb8dd85 100644
 --- a/codex-rs/tui/src/app/startup.rs
 +++ b/codex-rs/tui/src/app/startup.rs
-@@ -1121,6 +1121,11 @@ See the Codex keymap documentation for supported actions and examples."
-             model_catalog,
-             session_telemetry: session_telemetry.clone(),
-             terminal_size_tags: tui.terminal_size_tags.clone(),
+@@ -1147,6 +1147,11 @@ See the Codex keymap documentation for supported actions and examples."
+                 app_server.backend_id(),
+                 initial_generation,
+             )]),
 +            #[cfg(target_os = "linux")]
 +            desktop_notifications: desktop_notifications::DesktopNotifications::start(
 +                config.codex_home.as_path(),
 +                app_event_tx.clone(),
 +            ),
              app_event_tx,
-             chat_widget,
+             thread_views: ThreadViews::new(app_server.backend_id(), chat_widget),
              workspace_command_runner: Some(workspace_command_runner),
 diff --git a/codex-rs/tui/src/app/test_support.rs b/codex-rs/tui/src/app/test_support.rs
-index 8b8d76f..d6b2b3a 100644
+index 1f69d32a07f0cbe26c67ee5bd633a5305f8725f1..7123aa09f1739827b0c129c628c4cd12e789c1f3 100644
 --- a/codex-rs/tui/src/app/test_support.rs
 +++ b/codex-rs/tui/src/app/test_support.rs
-@@ -155,6 +155,8 @@ pub(crate) async fn make_test_app() -> Box<App> {
-         abandoned_side_threads: HashSet::new(),
-         active_thread_id: None,
+@@ -205,6 +205,8 @@ pub(crate) async fn make_test_app() -> Box<App> {
+         passive_link_drag: None,
+         sidebar_press: None,
          primary_thread_id: None,
 +        #[cfg(target_os = "linux")]
 +        desktop_notifications: None,
@@ -468,21 +468,21 @@ index 8b8d76f..d6b2b3a 100644
          primary_session_configured: None,
          pending_primary_events: VecDeque::new(),
 diff --git a/codex-rs/tui/src/app/tests.rs b/codex-rs/tui/src/app/tests.rs
-index 84c5b7f..6dba806 100644
+index 5906694e17237262627ef2ed4936d0aade712acb..b11d8fe4f11de3c9f2ebb17242c0d921c57bbed8 100644
 --- a/codex-rs/tui/src/app/tests.rs
 +++ b/codex-rs/tui/src/app/tests.rs
-@@ -9225,6 +9225,8 @@ async fn make_test_app() -> Box<App> {
-         abandoned_side_threads: HashSet::new(),
-         active_thread_id: None,
+@@ -9222,6 +9222,8 @@ async fn make_test_app() -> Box<App> {
+         passive_link_drag: None,
+         sidebar_press: None,
          primary_thread_id: None,
 +        #[cfg(target_os = "linux")]
 +        desktop_notifications: None,
          last_subagent_backfill_attempt: None,
          primary_session_configured: None,
          pending_primary_events: VecDeque::new(),
-@@ -9371,6 +9373,8 @@ pub(super) async fn make_test_app_with_channels() -> (
-             abandoned_side_threads: HashSet::new(),
-             active_thread_id: None,
+@@ -9339,6 +9341,8 @@ pub(super) async fn make_test_app_with_channels() -> (
+             passive_link_drag: None,
+             sidebar_press: None,
              primary_thread_id: None,
 +            #[cfg(target_os = "linux")]
 +            desktop_notifications: None,
@@ -490,10 +490,10 @@ index 84c5b7f..6dba806 100644
              primary_session_configured: None,
              pending_primary_events: VecDeque::new(),
 diff --git a/codex-rs/tui/src/app_event.rs b/codex-rs/tui/src/app_event.rs
-index cdda739..3568e76 100644
+index d2082dfe4804ff2f832f43257a1e27146fb3a3cc..c2e719624d88d995f258ec3bac93b7f2129c9a0e 100644
 --- a/codex-rs/tui/src/app_event.rs
 +++ b/codex-rs/tui/src/app_event.rs
-@@ -417,6 +417,11 @@ pub(crate) enum AppEvent {
+@@ -388,6 +388,11 @@ pub(crate) enum AppEvent {
      OpenThreadLink {
          thread_id: ThreadId,
      },
@@ -502,6 +502,6 @@ index cdda739..3568e76 100644
 +        thread_id: ThreadId,
 +        reply: tokio::sync::oneshot::Sender<bool>,
 +    },
+     /// Switch to a root session selected from the shared dashboard.
      SelectAgentsOverviewThread {
          thread_id: ThreadId,
-     },

@@ -1,23 +1,8 @@
-diff --git a/codex-rs/tui/src/bottom_pane/chat_composer/sparkle.rs b/codex-rs/tui/src/bottom_pane/chat_composer/sparkle.rs
-index 9734c3e..2d9de1f 100644
---- a/codex-rs/tui/src/bottom_pane/chat_composer/sparkle.rs
-+++ b/codex-rs/tui/src/bottom_pane/chat_composer/sparkle.rs
-@@ -251,7 +251,9 @@ impl ChatComposer {
-             InputResult::Submitted { .. }
-             | InputResult::Queued { .. }
-             | InputResult::ParentOwnedInputBlocked => self.dismiss_sparkle(),
--            InputResult::CommandWithArgs(_, _, _) | InputResult::None => {
-+            InputResult::CommandWithArgs(_, _, _)
-+            | InputResult::GoalShortcut(_, _)
-+            | InputResult::None => {
-                 if self.history_search.is_none() && self.draft.textarea.vim_query().is_none() {
-                     let draft = self.current_text();
-                     if before.is_some_and(|before| {
 diff --git a/codex-rs/tui/src/bottom_pane/chat_composer.rs b/codex-rs/tui/src/bottom_pane/chat_composer.rs
-index 89005ae..ee7a97f 100644
+index ca166c3e891c33ce90410604bad125c5aa080d18..00622164136ecb082d7f4aa547aad256c895b140 100644
 --- a/codex-rs/tui/src/bottom_pane/chat_composer.rs
 +++ b/codex-rs/tui/src/bottom_pane/chat_composer.rs
-@@ -399,6 +399,7 @@ use super::prompt_args::parse_slash_name;
+@@ -412,6 +412,7 @@ use super::prompt_args::parse_slash_name;
  use super::prompt_args::slash_args_elements;
  use super::skill_popup::MentionItem;
  use super::skill_popup::SkillPopup;
@@ -25,7 +10,7 @@ index 89005ae..ee7a97f 100644
  use super::slash_commands::ServiceTierCommand;
  use super::slash_commands::SlashCommandItem;
  use super::voice_strip::VoiceStrip;
-@@ -530,6 +531,8 @@ pub enum InputResult {
+@@ -547,6 +548,8 @@ pub enum InputResult {
      /// command-history entry still represents the original command invocation that should be
      /// committed only if dispatch accepts it.
      CommandWithArgs(SlashCommand, String, Vec<TextElement>),
@@ -34,7 +19,7 @@ index 89005ae..ee7a97f 100644
      /// Agent-directed input was attempted while viewing a parent-owned spawned child thread.
      ParentOwnedInputBlocked,
      None,
-@@ -3324,6 +3327,7 @@ impl ChatComposer {
+@@ -3317,6 +3320,7 @@ impl ChatComposer {
                  | InputResult::Command(_)
                  | InputResult::ServiceTierCommand(_)
                  | InputResult::CommandWithArgs(_, _, _)
@@ -42,7 +27,7 @@ index 89005ae..ee7a97f 100644
          ) {
              self.edit_history = EditHistory::default();
              if self.config.reset_vim_on_submission {
-@@ -3501,6 +3505,13 @@ impl ChatComposer {
+@@ -3499,6 +3503,13 @@ impl ChatComposer {
              return Some(InputResult::None);
          }
          self.stage_slash_command_history(&command);
@@ -56,10 +41,10 @@ index 89005ae..ee7a97f 100644
          if !matches!(command, SlashCommandItem::Builtin(cmd) if cmd.requires_dispatch_validation())
          {
              self.draft.textarea.set_text_clearing_elements("");
-@@ -3526,6 +3537,12 @@ impl ChatComposer {
- 
+@@ -3524,6 +3535,12 @@ impl ChatComposer {
+
          self.stage_slash_command_history(&command);
- 
+
 +        if let Some((name, rest, _)) = parse_slash_name(&text)
 +            && let Some(action) = super::slash_commands::goal_shortcut_action(name)
 +        {
@@ -69,14 +54,29 @@ index 89005ae..ee7a97f 100644
          let mut args_elements = slash_args_elements(
              inline_command.rest,
              inline_command.rest_offset,
+diff --git a/codex-rs/tui/src/bottom_pane/chat_composer/sparkle.rs b/codex-rs/tui/src/bottom_pane/chat_composer/sparkle.rs
+index 9734c3e99b093ed342440389f7b068dec4e69cac..2d9de1f56bb9110f15abad6a9af7669617c1338b 100644
+--- a/codex-rs/tui/src/bottom_pane/chat_composer/sparkle.rs
++++ b/codex-rs/tui/src/bottom_pane/chat_composer/sparkle.rs
+@@ -251,7 +251,9 @@ impl ChatComposer {
+             InputResult::Submitted { .. }
+             | InputResult::Queued { .. }
+             | InputResult::ParentOwnedInputBlocked => self.dismiss_sparkle(),
+-            InputResult::CommandWithArgs(_, _, _) | InputResult::None => {
++            InputResult::CommandWithArgs(_, _, _)
++            | InputResult::GoalShortcut(_, _)
++            | InputResult::None => {
+                 if self.history_search.is_none() && self.draft.textarea.vim_query().is_none() {
+                     let draft = self.current_text();
+                     if before.is_some_and(|before| {
 diff --git a/codex-rs/tui/src/bottom_pane/slash_commands.rs b/codex-rs/tui/src/bottom_pane/slash_commands.rs
-index e32be33..2313ce3 100644
+index 8a2ec103ccd74d4a6c039d520fec9a82f089ec32..5bd0f79e079a9d1a7cc096e2ae09f4b416b45428 100644
 --- a/codex-rs/tui/src/bottom_pane/slash_commands.rs
 +++ b/codex-rs/tui/src/bottom_pane/slash_commands.rs
 @@ -21,6 +21,36 @@ pub(crate) enum SlashCommandItem {
      ServiceTier(ServiceTierCommand),
  }
- 
+
 +#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 +pub(crate) enum GoalShortcutAction {
 +    Clear,
@@ -110,7 +110,7 @@ index e32be33..2313ce3 100644
  impl SlashCommandItem {
      pub(crate) fn command(&self) -> &str {
          match self {
-@@ -111,11 +141,14 @@ pub(crate) fn commands_for_popup(
+@@ -115,11 +145,14 @@ pub(crate) fn commands_for_popup(
  /// command lookup so a typed command can produce a specific unavailable message while the popup
  /// still hides it.
  pub(crate) fn find_builtin_command(name: &str, flags: BuiltinCommandFlags) -> Option<SlashCommand> {
@@ -130,10 +130,10 @@ index e32be33..2313ce3 100644
      builtins_for_input(BuiltinCommandFlags {
          token_activity_command_enabled: true,
          daybreak_command_description: Some(""),
-@@ -231,6 +264,24 @@ mod tests {
+@@ -237,6 +270,24 @@ mod tests {
          );
      }
- 
+
 +    #[test]
 +    fn goal_shortcuts_resolve_to_goal_without_appearing_in_command_list() {
 +        let flags = all_enabled_flags();
@@ -156,13 +156,13 @@ index e32be33..2313ce3 100644
      fn stop_command_resolves_for_dispatch() {
          assert_eq!(
 diff --git a/codex-rs/tui/src/chatwidget/goal_status.rs b/codex-rs/tui/src/chatwidget/goal_status.rs
-index e64c5be..41ff71e 100644
+index e64c5be376745dae998939b26ccc95cfe3f02c39..41ff71ee1cf3e20a7c00958d8977e12ad96564f4 100644
 --- a/codex-rs/tui/src/chatwidget/goal_status.rs
 +++ b/codex-rs/tui/src/chatwidget/goal_status.rs
 @@ -23,6 +23,10 @@ impl GoalStatusState {
          self.goal.status == AppThreadGoalStatus::Active
      }
- 
+
 +    pub(super) fn goal(&self) -> &AppThreadGoal {
 +        &self.goal
 +    }
@@ -171,10 +171,10 @@ index e64c5be..41ff71e 100644
          &self,
          now: Instant,
 diff --git a/codex-rs/tui/src/chatwidget/input_flow.rs b/codex-rs/tui/src/chatwidget/input_flow.rs
-index 06e9b38..a06544e 100644
+index a9bb5c4705276a05d4545e567ac5dd4b3cd8c0ad..ea602944e8a09a63168b6a5be344f716c9b4194c 100644
 --- a/codex-rs/tui/src/chatwidget/input_flow.rs
 +++ b/codex-rs/tui/src/chatwidget/input_flow.rs
-@@ -39,7 +39,8 @@ impl ChatWidget {
+@@ -112,7 +112,8 @@ impl ChatWidget {
              ) => false,
              InputResult::Command(_)
              | InputResult::ServiceTierCommand(_)
@@ -184,7 +184,7 @@ index 06e9b38..a06544e 100644
              InputResult::Submitted { .. }
              | InputResult::Queued { .. }
              | InputResult::ParentOwnedInputBlocked
-@@ -115,6 +116,9 @@ impl ChatWidget {
+@@ -188,6 +189,9 @@ impl ChatWidget {
              InputResult::CommandWithArgs(cmd, args, text_elements) => {
                  self.handle_slash_command_with_args_dispatch(cmd, args, text_elements);
              }
@@ -195,7 +195,7 @@ index 06e9b38..a06544e 100644
                  self.add_error_message(PARENT_OWNED_INPUT_MESSAGE.to_string());
              }
 diff --git a/codex-rs/tui/src/chatwidget/slash_dispatch.rs b/codex-rs/tui/src/chatwidget/slash_dispatch.rs
-index 0f4d135..f2df7a5 100644
+index edb506f8e767646098114a3f30b03b297f7ed415..0902fca0795bb763c44ada0ebb59c77c87b1d99a 100644
 --- a/codex-rs/tui/src/chatwidget/slash_dispatch.rs
 +++ b/codex-rs/tui/src/chatwidget/slash_dispatch.rs
 @@ -12,6 +12,7 @@ use crate::app_event::ThreadGoalSetMode;
@@ -206,10 +206,10 @@ index 0f4d135..f2df7a5 100644
  use crate::bottom_pane::slash_commands::ServiceTierCommand;
  use crate::bottom_pane::slash_commands::SlashCommandItem;
  use crate::bottom_pane::slash_commands::find_slash_command;
-@@ -162,6 +163,24 @@ impl ChatWidget {
+@@ -167,6 +168,24 @@ impl ChatWidget {
              .map(|profile| profile.id)
      }
- 
+
 +    pub(super) fn handle_goal_shortcut_dispatch(
 +        &mut self,
 +        action: GoalShortcutAction,
@@ -231,10 +231,10 @@ index 0f4d135..f2df7a5 100644
      fn apply_plan_slash_command(&mut self) -> bool {
          if !self.collaboration_modes_enabled() {
              self.add_info_message(
-@@ -1261,6 +1280,26 @@ impl ChatWidget {
+@@ -1291,6 +1310,26 @@ impl ChatWidget {
              return QueueDrain::Continue;
          };
- 
+
 +        if let Some(action) = crate::bottom_pane::slash_commands::goal_shortcut_action(name) {
 +            if !rest.trim().is_empty() {
 +                self.add_info_message(format!("Usage: /{}", action.shortcut()), None);
@@ -259,13 +259,13 @@ index 0f4d135..f2df7a5 100644
              return match command {
                  SlashCommandItem::Builtin(cmd) => {
 diff --git a/codex-rs/tui/src/chatwidget/tests/slash_commands.rs b/codex-rs/tui/src/chatwidget/tests/slash_commands.rs
-index d2fa5ad..29f1bfd 100644
+index 87336d1d5296c6b6557a2efb81b64b223fbb958e..a5569357a8caedce875d28eb5f021306df8f19a9 100644
 --- a/codex-rs/tui/src/chatwidget/tests/slash_commands.rs
 +++ b/codex-rs/tui/src/chatwidget/tests/slash_commands.rs
 @@ -965,6 +965,58 @@ async fn goal_control_slash_commands_emit_goal_events() {
      }
  }
- 
+
 +#[tokio::test]
 +async fn hidden_goal_shortcuts_emit_the_matching_goal_events() {
 +    for (command, expected_status) in [("/gc", None), ("/gr", Some(AppThreadGoalStatus::Active))] {
@@ -322,7 +322,7 @@ index d2fa5ad..29f1bfd 100644
  async fn goal_control_slash_command_without_thread_shows_full_usage() {
      let (mut chat, mut rx, _op_rx) = make_chatwidget_manual(/*model_override*/ None).await;
 diff --git a/codex-rs/tui/src/startup_recovery.rs b/codex-rs/tui/src/startup_recovery.rs
-index b12b831..4c18b2d 100644
+index b12b8312f242592c4411202fbf100a43f1264a1a..4c18b2d0d6fe67e040c60a7ed962af930f2991cb 100644
 --- a/codex-rs/tui/src/startup_recovery.rs
 +++ b/codex-rs/tui/src/startup_recovery.rs
 @@ -82,7 +82,8 @@ pub(crate) fn submitted(result: &InputResult) {

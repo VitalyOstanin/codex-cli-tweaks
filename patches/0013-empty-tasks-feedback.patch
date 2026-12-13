@@ -1,5 +1,17 @@
+diff --git a/codex-rs/tui/src/bottom_pane/chat_composer.rs b/codex-rs/tui/src/bottom_pane/chat_composer.rs
+index 496a97951d31ab9c3b8278fcf59a8b4dc8df68b2..9fecdbc9eb03568180b6d9b23a3bc06c81300b9c 100644
+--- a/codex-rs/tui/src/bottom_pane/chat_composer.rs
++++ b/codex-rs/tui/src/bottom_pane/chat_composer.rs
+@@ -836,6 +836,7 @@ impl ChatComposer {
+                 status_line_value: None,
+                 labeled_status_line: Default::default(),
+                 status_line_area: std::cell::Cell::default(),
++                status_action_feedback_expires_at: None,
+                 tasks_panel_area: std::cell::Cell::default(),
+                 tasks_scroll_offset: std::cell::Cell::default(),
+                 tasks_scroll_max: std::cell::Cell::default(),
 diff --git a/codex-rs/tui/src/bottom_pane/chat_composer/composer_layout.rs b/codex-rs/tui/src/bottom_pane/chat_composer/composer_layout.rs
-index b10600e..0d5401b 100644
+index af72594a5acf54d208b25d6a859b5a2e37322a69..462c7740740761daa47a48ff4e93eb43a240c6b1 100644
 --- a/codex-rs/tui/src/bottom_pane/chat_composer/composer_layout.rs
 +++ b/codex-rs/tui/src/bottom_pane/chat_composer/composer_layout.rs
 @@ -144,10 +144,7 @@ pub(super) fn render_tasks_panel(
@@ -15,10 +27,10 @@ index b10600e..0d5401b 100644
      let block =
          ratatui::widgets::Block::bordered().padding(ratatui::widgets::Padding::horizontal(1));
 diff --git a/codex-rs/tui/src/bottom_pane/chat_composer/footer_state.rs b/codex-rs/tui/src/bottom_pane/chat_composer/footer_state.rs
-index fa9cb4d..87ec99e 100644
+index 96bbca8d42896809a6eaaa628225514e0b7c6bda..cc9aae877b5e23e8d9c0bb8bb3107e8a691e63c4 100644
 --- a/codex-rs/tui/src/bottom_pane/chat_composer/footer_state.rs
 +++ b/codex-rs/tui/src/bottom_pane/chat_composer/footer_state.rs
-@@ -427,6 +427,7 @@ pub(super) struct FooterState {
+@@ -418,6 +418,7 @@ pub(super) struct FooterState {
      pub(super) status_line_value: Option<StatusLine>,
      pub(super) labeled_status_line: std::cell::RefCell<Option<StatusLine>>,
      pub(super) status_line_area: std::cell::Cell<Rect>,
@@ -27,13 +39,13 @@ index fa9cb4d..87ec99e 100644
      pub(super) tasks_scroll_offset: std::cell::Cell<u16>,
      pub(super) tasks_scroll_max: std::cell::Cell<u16>,
 diff --git a/codex-rs/tui/src/bottom_pane/chat_composer/status_surface.rs b/codex-rs/tui/src/bottom_pane/chat_composer/status_surface.rs
-index a3a443d..6219341 100644
+index a3a443de6583e9b948426efd4e436d4ad7ffd736..62193417a6475fac4fc95a4091536b5fd18ae997 100644
 --- a/codex-rs/tui/src/bottom_pane/chat_composer/status_surface.rs
 +++ b/codex-rs/tui/src/bottom_pane/chat_composer/status_surface.rs
 @@ -26,6 +26,25 @@ impl ChatComposer {
              .action_at(area, point)
      }
- 
+
 +    pub(crate) fn show_status_action_feedback(&mut self, duration: std::time::Duration) {
 +        let expires_at = std::time::Instant::now() + duration;
 +        self.footer.status_action_feedback_expires_at = Some(expires_at);
@@ -86,26 +98,14 @@ index a3a443d..6219341 100644
              }
          });
      }
-diff --git a/codex-rs/tui/src/bottom_pane/chat_composer.rs b/codex-rs/tui/src/bottom_pane/chat_composer.rs
-index e20da5c..57b9f0a 100644
---- a/codex-rs/tui/src/bottom_pane/chat_composer.rs
-+++ b/codex-rs/tui/src/bottom_pane/chat_composer.rs
-@@ -829,6 +829,7 @@ impl ChatComposer {
-                 status_line_value: None,
-                 labeled_status_line: Default::default(),
-                 status_line_area: std::cell::Cell::default(),
-+                status_action_feedback_expires_at: None,
-                 tasks_panel_area: std::cell::Cell::default(),
-                 tasks_scroll_offset: std::cell::Cell::default(),
-                 tasks_scroll_max: std::cell::Cell::default(),
 diff --git a/codex-rs/tui/src/bottom_pane/mod.rs b/codex-rs/tui/src/bottom_pane/mod.rs
-index 4ad4cb6..717c242 100644
+index f95cca594db4b46092cde74fca5ad9ce9e1e7c10..d445ded428d8127c89d32fb2431b44aafdbcf7f3 100644
 --- a/codex-rs/tui/src/bottom_pane/mod.rs
 +++ b/codex-rs/tui/src/bottom_pane/mod.rs
-@@ -1460,6 +1460,14 @@ impl BottomPane {
+@@ -1522,6 +1522,14 @@ impl BottomPane {
          self.composer.status_line_action_at(point)
      }
- 
+
 +    pub(crate) fn show_status_action_feedback(&mut self, duration: std::time::Duration) {
 +        self.composer.show_status_action_feedback(duration);
 +    }
@@ -118,11 +118,11 @@ index 4ad4cb6..717c242 100644
          self.esc_backtrack_hint = true;
          self.composer.set_esc_backtrack_hint(/*show*/ true);
 diff --git a/codex-rs/tui/src/bottom_pane/status_line.rs b/codex-rs/tui/src/bottom_pane/status_line.rs
-index 720174e..07cd800 100644
+index 720174eed850cc41c85d81d5976c73b2f35050e9..07cd8006a69bc46a541c3784c116722e0b94d325 100644
 --- a/codex-rs/tui/src/bottom_pane/status_line.rs
 +++ b/codex-rs/tui/src/bottom_pane/status_line.rs
 @@ -168,6 +168,16 @@ impl StatusLine {
- 
+
      /// Paint within the final content rectangle after the caller applies padding.
      pub(crate) fn render(&self, area: Rect, buf: &mut Buffer, focus: StatusLineFocus) {
 +        self.render_with_action_feedback(area, buf, focus, false);
@@ -156,10 +156,10 @@ index 720174e..07cd800 100644
          }
      }
 diff --git a/codex-rs/tui/src/chatwidget/session_flow.rs b/codex-rs/tui/src/chatwidget/session_flow.rs
-index d16c11a..b336911 100644
+index a825427b4c561dead2e3d1512887b10f31485d7c..97139bc6cb19b891e2ea493014657eb6d51d8a89 100644
 --- a/codex-rs/tui/src/chatwidget/session_flow.rs
 +++ b/codex-rs/tui/src/chatwidget/session_flow.rs
-@@ -413,6 +413,7 @@ impl ChatWidget {
+@@ -443,6 +443,7 @@ impl ChatWidget {
          self.transcript.last_plan_progress = None;
          self.transcript.last_plan = None;
          self.transcript.show_tasks = false;
@@ -168,7 +168,7 @@ index d16c11a..b336911 100644
          self.last_rendered_user_message_client_id = None;
          self.clear_pending_rate_limit_reset_hint();
 diff --git a/codex-rs/tui/src/chatwidget/tests/statusline_state_tests.rs b/codex-rs/tui/src/chatwidget/tests/statusline_state_tests.rs
-index f8a2f6d..3b1dfbb 100644
+index f8a2f6d45cab30a100fcea65fa882f1f36902d48..3b1dfbb319be1445ccd499f6bd86b30bab435b92 100644
 --- a/codex-rs/tui/src/chatwidget/tests/statusline_state_tests.rs
 +++ b/codex-rs/tui/src/chatwidget/tests/statusline_state_tests.rs
 @@ -127,6 +127,8 @@ async fn restored_plan_updates_task_panel_without_replaying_history_and_empty_pl
@@ -178,13 +178,13 @@ index f8a2f6d..3b1dfbb 100644
 +    chat.toggle_tasks();
 +    assert!(!chat.tasks_visible());
  }
- 
+
  #[tokio::test]
 diff --git a/codex-rs/tui/src/chatwidget/turn_runtime.rs b/codex-rs/tui/src/chatwidget/turn_runtime.rs
-index 4b21a5d..676c452 100644
+index 4e5bd0d8cd4baf416e09ee5be9b58bcbe2cef733..1aff094aa98723d187e06482c2e1aa5f9c32afd3 100644
 --- a/codex-rs/tui/src/chatwidget/turn_runtime.rs
 +++ b/codex-rs/tui/src/chatwidget/turn_runtime.rs
-@@ -610,6 +610,9 @@ impl ChatWidget {
+@@ -638,6 +638,9 @@ impl ChatWidget {
      /// Restore the server's latest plan snapshot without replaying it into transcript history.
      pub(crate) fn restore_plan_update(&mut self, update: Option<UpdatePlanArgs>) {
          let update = update.filter(|update| !update.plan.is_empty());
@@ -194,9 +194,9 @@ index 4b21a5d..676c452 100644
          self.transcript.last_plan_progress = update.as_ref().and_then(|update| {
              let total = update.plan.len();
              let completed = update
-@@ -627,9 +630,18 @@ impl ChatWidget {
+@@ -655,9 +658,18 @@ impl ChatWidget {
      }
- 
+
      pub(crate) fn toggle_tasks(&mut self) {
 -        if self.transcript.last_plan.is_some() {
 +        if self
@@ -213,9 +213,9 @@ index 4b21a5d..676c452 100644
 +            self.request_redraw();
          }
      }
- 
+
 diff --git a/codex-rs/tui/src/ui_tree/render.rs b/codex-rs/tui/src/ui_tree/render.rs
-index 8ca8bfd..88c9133 100644
+index 87f8ed1e259bcbd4b1a4cf57b118f8deabc890b1..e9144399d6509d138b3df935e9f383e3008023b9 100644
 --- a/codex-rs/tui/src/ui_tree/render.rs
 +++ b/codex-rs/tui/src/ui_tree/render.rs
 @@ -18,6 +18,7 @@ use crate::terminal_hyperlinks::mark_hyperlink_cells;
@@ -228,7 +228,7 @@ index 8ca8bfd..88c9133 100644
  use std::borrow::Cow;
 @@ -45,12 +46,24 @@ impl PreparedUiTree {
      }
- 
+
      /// A plain style paints the same layout with theme styling and hyperlinks suppressed.
 +    #[cfg(test)]
      pub(crate) fn render(

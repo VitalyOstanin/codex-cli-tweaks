@@ -1,0 +1,247 @@
+diff --git a/codex-rs/tui/src/bottom_pane/chat_composer/composer_layout.rs b/codex-rs/tui/src/bottom_pane/chat_composer/composer_layout.rs
+--- a/codex-rs/tui/src/bottom_pane/chat_composer/composer_layout.rs
++++ b/codex-rs/tui/src/bottom_pane/chat_composer/composer_layout.rs
+@@ -146,19 +146,14 @@
+         }
+         header.push(Span::raw(label));
+     }
+-    let block =
+-        ratatui::widgets::Block::bordered().padding(ratatui::widgets::Padding::horizontal(1));
++    let block = tasks_panel_block();
+     let inner = block.inner(area);
+     block.render(area, buf);
+     if inner.is_empty() {
+         return 0;
+     }
+     Paragraph::new(Line::from(header)).render(Rect { height: 1, ..inner }, buf);
+-    let body = Rect {
+-        y: inner.y.saturating_add(1),
+-        height: inner.height.saturating_sub(1),
+-        ..inner
+-    };
++    let body = tasks_panel_text_area(area);
+     if body.is_empty() {
+         return 0;
+     }
+@@ -172,6 +167,19 @@
+         .min(usize::from(u16::MAX)) as u16;
+     render_task_lines(&lines, body, scroll_offset.min(max_scroll), buf);
+     max_scroll
++}
++
++pub(super) fn tasks_panel_text_area(area: Rect) -> Rect {
++    let inner = tasks_panel_block().inner(area);
++    Rect {
++        y: inner.y.saturating_add(1),
++        height: inner.height.saturating_sub(1),
++        ..inner
++    }
++}
++
++fn tasks_panel_block() -> ratatui::widgets::Block<'static> {
++    ratatui::widgets::Block::bordered().padding(ratatui::widgets::Padding::horizontal(1))
+ }
+ 
+ struct TaskPanelLine {
+diff --git a/codex-rs/tui/src/bottom_pane/chat_composer/footer_state.rs b/codex-rs/tui/src/bottom_pane/chat_composer/footer_state.rs
+--- a/codex-rs/tui/src/bottom_pane/chat_composer/footer_state.rs
++++ b/codex-rs/tui/src/bottom_pane/chat_composer/footer_state.rs
+@@ -420,6 +420,8 @@
+     pub(super) status_line_area: std::cell::Cell<Rect>,
+     pub(super) status_action_feedback_expires_at: Option<Instant>,
+     pub(super) tasks_panel_area: std::cell::Cell<Rect>,
++    pub(super) tasks_selection_area: std::cell::Cell<Rect>,
++    pub(super) tasks_selection_revision: std::cell::Cell<Option<u64>>,
+     pub(super) tasks_scroll_offset: std::cell::Cell<u16>,
+     pub(super) tasks_scroll_max: std::cell::Cell<u16>,
+     pub(super) status_line_enabled: bool,
+diff --git a/codex-rs/tui/src/bottom_pane/chat_composer/mouse_tests.rs b/codex-rs/tui/src/bottom_pane/chat_composer/mouse_tests.rs
+--- a/codex-rs/tui/src/bottom_pane/chat_composer/mouse_tests.rs
++++ b/codex-rs/tui/src/bottom_pane/chat_composer/mouse_tests.rs
+@@ -2,9 +2,13 @@
+ 
+ use super::super::tests::new_test_composer;
+ use super::*;
++use crate::rendered_selection::RenderedSelection;
++use crate::tui::TuiEvent;
+ use crossterm::event::MouseButton::Left;
+ use crossterm::event::MouseButton::Right;
++use crossterm::event::MouseEvent;
+ use crossterm::event::MouseEventKind::Down;
++use crossterm::event::MouseEventKind::Drag;
+ use crossterm::event::MouseEventKind::Up;
+ use pretty_assertions::assert_eq;
+ 
+@@ -72,6 +76,86 @@
+         column: panel.right(),
+         ..inside
+     }));
++}
++
++#[test]
++fn task_panel_text_can_be_selected_without_registering_its_border_or_header() {
++    let (composer, _rx) = new_test_composer();
++    let plan = codex_protocol::plan_tool::UpdatePlanArgs {
++        explanation: None,
++        plan: vec![codex_protocol::plan_tool::PlanItemArg {
++            step: "Verify the release archive".into(),
++            status: codex_protocol::plan_tool::StepStatus::Pending,
++            progress: None,
++        }],
++    };
++    let area = Rect::new(0, 0, 80, 18);
++    let rendered_selection = std::cell::RefCell::new(RenderedSelection::default());
++    let options = ComposerRenderOptions {
++        tasks: Some(&plan),
++        rendered_selection: Some(&rendered_selection),
++        ..ComposerRenderOptions::default()
++    };
++    let mut buffer = Buffer::empty(area);
++    composer.render_with_options(area, &mut buffer, None, options);
++
++    let panel = composer.footer.tasks_panel_area.get();
++    let text_area = composer.footer.tasks_selection_area.get();
++    assert!(!text_area.is_empty());
++    assert!(text_area.x > panel.x);
++    assert!(text_area.right() < panel.right());
++    assert!(text_area.y > panel.y + 1);
++    assert!(text_area.bottom() <= panel.bottom() - 1);
++
++    let mut selection = rendered_selection.borrow_mut();
++    assert!(selection.areas.contains(&text_area));
++    assert!(!selection.areas.contains(&panel));
++    assert!(
++        !selection
++            .areas
++            .contains(&Rect::new(panel.x + 2, panel.y + 1, 20, 1))
++    );
++
++    let title = "Verify the release archive";
++    let (row, column) = (text_area.y..text_area.bottom())
++        .find_map(|row| {
++            let line = (text_area.x..text_area.right())
++                .map(|column| buffer[(column, row)].symbol())
++                .collect::<String>();
++            line.find(title).map(|offset| {
++                (
++                    row,
++                    text_area.x + crate::width::display_width(&line[..offset]) as u16,
++                )
++            })
++        })
++        .expect("task title is visible in the registered text area");
++    for event in [
++        TuiEvent::Mouse(MouseEvent {
++            kind: Down(Left),
++            column,
++            row,
++            modifiers: KeyModifiers::NONE,
++        }),
++        TuiEvent::Mouse(MouseEvent {
++            kind: Drag(Left),
++            column: column + title.len() as u16,
++            row,
++            modifiers: KeyModifiers::NONE,
++        }),
++        TuiEvent::Mouse(MouseEvent {
++            kind: Up(Left),
++            column: column + title.len() as u16,
++            row,
++            modifiers: KeyModifiers::NONE,
++        }),
++    ] {
++        selection.handle_event(&event, &buffer);
++    }
++    assert_eq!(
++        selection.view.selected_text(&selection.cells).as_deref(),
++        Some(title)
++    );
+ }
+ 
+ #[test]
+diff --git a/codex-rs/tui/src/bottom_pane/chat_composer.rs b/codex-rs/tui/src/bottom_pane/chat_composer.rs
+--- a/codex-rs/tui/src/bottom_pane/chat_composer.rs
++++ b/codex-rs/tui/src/bottom_pane/chat_composer.rs
+@@ -839,6 +839,8 @@
+                 status_line_area: std::cell::Cell::default(),
+                 status_action_feedback_expires_at: None,
+                 tasks_panel_area: std::cell::Cell::default(),
++                tasks_selection_area: std::cell::Cell::default(),
++                tasks_selection_revision: std::cell::Cell::default(),
+                 tasks_scroll_offset: std::cell::Cell::default(),
+                 tasks_scroll_max: std::cell::Cell::default(),
+                 status_line_enabled: false,
+@@ -4797,6 +4799,7 @@
+         options: ComposerRenderOptions<'_>,
+     ) {
+         self.footer.tasks_panel_area.set(Rect::default());
++        self.footer.tasks_selection_area.set(Rect::default());
+         self.footer.tasks_scroll_max.set(0);
+         let ComposerLayout {
+             status,
+@@ -4877,6 +4880,9 @@
+                 requester.schedule_frame_in(Duration::from_secs(1));
+             }
+             self.footer.tasks_panel_area.set(popup_rect);
++            self.footer
++                .tasks_selection_area
++                .set(composer_layout::tasks_panel_text_area(popup_rect));
+             self.footer.tasks_scroll_max.set(max_scroll);
+             self.footer
+                 .tasks_scroll_offset
+@@ -5008,13 +5014,50 @@
+         }
+         if let Some(selection) = options.rendered_selection
+             && !self.popup_active()
+-            && options.footer.is_none_or(|footer| !footer.is_interactive)
+         {
+-            let revision = (options.warning_count, self.footer_props().is_task_running);
+-            let changed = self.footer.selection_revision.replace(revision) != revision;
+             let mut selection = selection.borrow_mut();
+-            selection.register(status.intersection(buf.area), changed);
+-            selection.register(footer_rect.intersection(buf.area), changed);
++            if options.footer.is_none_or(|footer| !footer.is_interactive) {
++                let revision = (options.warning_count, self.footer_props().is_task_running);
++                let changed = self.footer.selection_revision.replace(revision) != revision;
++                selection.register(status.intersection(buf.area), changed);
++                selection.register(footer_rect.intersection(buf.area), changed);
++            }
++            let task_area = self
++                .footer
++                .tasks_selection_area
++                .get()
++                .intersection(buf.area);
++            if !task_area.is_empty() {
++                use std::hash::Hash;
++                use std::hash::Hasher;
++                let mut revision = std::collections::hash_map::DefaultHasher::new();
++                if let Some(tasks) = options.tasks {
++                    for task in &tasks.plan {
++                        task.step.hash(&mut revision);
++                        match &task.status {
++                            codex_protocol::plan_tool::StepStatus::Pending => 0_u8,
++                            codex_protocol::plan_tool::StepStatus::InProgress => 1,
++                            codex_protocol::plan_tool::StepStatus::Completed => 2,
++                        }
++                        .hash(&mut revision);
++                        if let Some(progress) = &task.progress {
++                            progress.id.hash(&mut revision);
++                            progress.current.hash(&mut revision);
++                            progress.remaining.hash(&mut revision);
++                            progress.remaining_seconds.hash(&mut revision);
++                            progress.percent_complete.hash(&mut revision);
++                            progress.estimated.hash(&mut revision);
++                        }
++                    }
++                }
++                self.footer.tasks_scroll_offset.get().hash(&mut revision);
++                let revision = revision.finish();
++                let changed =
++                    self.footer.tasks_selection_revision.replace(Some(revision)) != Some(revision);
++                selection.register(task_area, changed);
++            } else {
++                self.footer.tasks_selection_revision.set(None);
++            }
+         }
+         let style = user_message_style();
+         let mut block = Block::default().style(style);

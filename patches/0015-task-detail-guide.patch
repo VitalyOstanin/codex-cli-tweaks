@@ -1,8 +1,8 @@
 diff --git a/codex-rs/tui/src/bottom_pane/chat_composer/composer_layout.rs b/codex-rs/tui/src/bottom_pane/chat_composer/composer_layout.rs
-index d036b56..c6ca56b 100644
+index 37e2c5844d981715e508d067e737c59f0b846dc7..f8f99582e266fc00aefeff7a171814200fd81160 100644
 --- a/codex-rs/tui/src/bottom_pane/chat_composer/composer_layout.rs
 +++ b/codex-rs/tui/src/bottom_pane/chat_composer/composer_layout.rs
-@@ -162,21 +162,90 @@ pub(super) fn render_tasks_panel(
+@@ -162,21 +162,128 @@ pub(super) fn render_tasks_panel(
      if body.is_empty() {
          return 0;
      }
@@ -22,14 +22,28 @@ index d036b56..c6ca56b 100644
 +    render_task_lines(&lines, body, scroll_offset.min(max_scroll), buf);
      max_scroll
  }
- 
+
 +struct TaskPanelLine {
 +    line: Line<'static>,
 +    guide_column: Option<u16>,
++    title_layout: Option<TaskTitleLayout>,
++}
++
++struct TaskTitleLayout {
++    column: u16,
++    prefix: Line<'static>,
++    title: String,
 +}
 +
 +impl TaskPanelLine {
 +    fn row_count(&self, width: u16) -> usize {
++        if let Some(title_layout) = &self.title_layout
++            && title_layout.column < width
++        {
++            return Paragraph::new(title_layout.title.as_str())
++                .wrap(Wrap { trim: false })
++                .line_count(width - title_layout.column);
++        }
 +        let content_indent = self
 +            .guide_column
 +            .map_or(0, |column| column.saturating_add(2));
@@ -69,10 +83,34 @@ index d036b56..c6ca56b 100644
 +            ),
 +            height: visible_rows as u16,
 +        };
-+        Paragraph::new(task_line.line.clone())
-+            .wrap(Wrap { trim: false })
-+            .scroll((skipped_rows as u16, 0))
-+            .render(line_area, buf);
++        if let Some(title_layout) = &task_line.title_layout
++            && title_layout.column < area.width
++        {
++            let prefix_area = Rect {
++                x: area.x,
++                y: area.y + rendered_rows,
++                width: title_layout.column,
++                height: 1,
++            };
++            if skipped_rows == 0 {
++                Paragraph::new(title_layout.prefix.clone()).render(prefix_area, buf);
++            }
++            let title_area = Rect {
++                x: area.x + title_layout.column,
++                y: area.y + rendered_rows,
++                width: area.width - title_layout.column,
++                height: visible_rows as u16,
++            };
++            Paragraph::new(title_layout.title.as_str())
++                .wrap(Wrap { trim: false })
++                .scroll((skipped_rows as u16, 0))
++                .render(title_area, buf);
++        } else {
++            Paragraph::new(task_line.line.clone())
++                .wrap(Wrap { trim: false })
++                .scroll((skipped_rows as u16, 0))
++                .render(line_area, buf);
++        }
 +        if let Some(guide_column) = task_line.guide_column {
 +            for row in 0..visible_rows as u16 {
 +                let column = area.x.saturating_add(guide_column);
@@ -99,7 +137,7 @@ index d036b56..c6ca56b 100644
      let mut lines = Vec::new();
      for task in &tasks.plan {
          let (marker, style) = match &task.status {
-@@ -190,19 +259,51 @@ fn task_lines(
+@@ -190,19 +297,70 @@ fn task_lines(
                  ("○", Style::default().add_modifier(Modifier::DIM))
              }
          };
@@ -108,12 +146,14 @@ index d036b56..c6ca56b 100644
 -            Span::raw(format_task_number(&task.step)),
 -        ]));
 +        let formatted_step = format_task_number(&task.step);
++        let title_layout = task_title_layout(&formatted_step, marker, style);
 +        lines.push(TaskPanelLine {
 +            line: Line::from(vec![
 +                Span::styled(format!("{marker} "), style),
 +                Span::raw(formatted_step),
 +            ]),
 +            guide_column: None,
++            title_layout,
 +        });
          if task.status == codex_protocol::plan_tool::StepStatus::InProgress
              && let Some(progress) = &task.progress
@@ -125,22 +165,39 @@ index d036b56..c6ca56b 100644
 +                    .map(|line| TaskPanelLine {
 +                        line: without_progress_indent(line),
 +                        guide_column: Some(task_details_column(&task.step)),
++                        title_layout: None,
 +                    }),
 +            );
          }
      }
      lines
  }
- 
+
 +fn task_details_column(step: &str) -> u16 {
-+    let number_width = step
-+        .trim_start_matches(' ')
-+        .split_once(". ")
-+        .filter(|(number, _)| {
-+            !number.is_empty() && number.bytes().all(|byte| byte.is_ascii_digit())
-+        })
-+        .map_or(0, |(number, _)| number.len().max(3) as u16 + 2);
-+    2 + number_width
++    let Some((number, _)) = parse_task_number(step) else {
++        return 2;
++    };
++    let first_width = number.split('.').next().unwrap_or_default().len();
++    let depth = number.bytes().filter(|byte| *byte == b'.').count();
++    let number_indent = 3usize.saturating_sub(first_width) + 2 * depth;
++    (2 + number_indent + number.len() + 2).min(usize::from(u16::MAX)) as u16
++}
++
++fn task_title_layout(step: &str, marker: &str, marker_style: Style) -> Option<TaskTitleLayout> {
++    let (number, title) = parse_task_number(step)?;
++    if !number.contains('.') {
++        return None;
++    }
++    let prefix = step.strip_suffix(title).unwrap_or_default();
++    let column = (2usize + prefix.len()).min(usize::from(u16::MAX)) as u16;
++    Some(TaskTitleLayout {
++        column,
++        prefix: Line::from(vec![
++            Span::styled(format!("{marker} "), marker_style),
++            Span::raw(prefix.to_owned()),
++        ]),
++        title: title.to_owned(),
++    })
 +}
 +
 +fn without_progress_indent(mut line: Line<'static>) -> Line<'static> {
@@ -154,9 +211,9 @@ index d036b56..c6ca56b 100644
 +}
 +
  fn format_task_number(step: &str) -> String {
-     if let Some((number, description)) = step.trim_start_matches(' ').split_once(". ")
-         && !number.is_empty()
-@@ -406,9 +507,10 @@ impl ChatComposer {
+     if let Some((number, description)) = parse_task_number(step) {
+         let first_component_width = number.split('.').next().unwrap_or_default().len();
+@@ -440,9 +598,10 @@ impl ChatComposer {
              options.tasks.map_or(0, |tasks| {
                  let content_width = width.saturating_sub(4).max(1);
                  let now = options.tasks_now.unwrap_or_else(chrono::Local::now);
@@ -170,14 +227,15 @@ index d036b56..c6ca56b 100644
                  rows.saturating_add(3).min(usize::from(u16::MAX)) as u16
              })
          } else {
-@@ -473,7 +575,34 @@ impl ChatComposer {
- 
+@@ -507,7 +666,36 @@ impl ChatComposer {
+
  #[cfg(test)]
  mod tests {
 +    use super::TaskPanelLine;
      use super::format_task_number;
 +    use super::render_task_lines;
 +    use super::task_details_column;
++    use super::task_title_layout;
 +    use ratatui::buffer::Buffer;
 +    use ratatui::layout::Rect;
 +    use ratatui::style::Style;
@@ -190,6 +248,7 @@ index d036b56..c6ca56b 100644
 +        let lines = [TaskPanelLine {
 +            line: Line::from(text.to_owned()),
 +            guide_column: guided.then_some(0),
++            title_layout: None,
 +        }];
 +        render_task_lines(&lines, area, 0, &mut buffer);
 +        (0..height)
@@ -202,12 +261,12 @@ index d036b56..c6ca56b 100644
 +            })
 +            .collect()
 +    }
- 
+
      #[test]
      fn aligns_task_numbers_in_a_three_column_field() {
-@@ -490,4 +619,74 @@ mod tests {
-         assert_eq!(format_task_number("Section 8. Review"), "Section 8. Review");
-         assert_eq!(format_task_number("8.5 days"), "8.5 days");
+@@ -539,4 +727,117 @@ mod tests {
+         assert_eq!(format_task_number("8.50 days"), "8.50 days");
+         assert_eq!(format_task_number("7.20 days"), "7.20 days");
      }
 +
 +    #[test]
@@ -216,6 +275,46 @@ index d036b56..c6ca56b 100644
 +        assert_eq!(task_details_column("8. Read"), 7);
 +        assert_eq!(task_details_column("123. Publish"), 7);
 +        assert_eq!(task_details_column("1234. Verify"), 8);
++        assert_eq!(task_details_column("7.20. Inspect"), 12);
++        assert_eq!(task_details_column("17.12.3. Inspect"), 16);
++    }
++
++    #[test]
++    fn wrapped_nested_task_title_continues_under_the_title() {
++        let step = format_task_number("7.20. Inspect the long nested task title so it wraps.");
++        let layout = task_title_layout(&step, "›", Style::default()).unwrap();
++        assert_eq!(layout.column, 12);
++        let line = Line::from(vec![Span::styled("› ", Style::default()), Span::raw(step)]);
++        let lines = [TaskPanelLine {
++            line,
++            guide_column: None,
++            title_layout: Some(layout),
++        }];
++        let rendered = rendered_task_lines(&lines, 28, 4);
++        assert!(rendered[0].starts_with("›     7.20. Inspect"));
++        assert_eq!(
++            rendered[1]
++                .chars()
++                .take_while(|character| *character == ' ')
++                .count(),
++            12
++        );
++        assert!(rendered[1].trim_start().starts_with("nested"));
++    }
++
++    fn rendered_task_lines(lines: &[TaskPanelLine], width: u16, height: u16) -> Vec<String> {
++        let area = Rect::new(0, 0, width, height);
++        let mut buffer = Buffer::empty(area);
++        render_task_lines(lines, area, 0, &mut buffer);
++        (0..height)
++            .map(|row| {
++                (0..width)
++                    .map(|column| buffer[(column, row)].symbol())
++                    .collect::<String>()
++                    .trim_end()
++                    .to_owned()
++            })
++            .collect()
 +    }
 +
 +    #[test]
@@ -236,6 +335,7 @@ index d036b56..c6ca56b 100644
 +            TaskPanelLine {
 +                line: Line::from("Now: Long details wrap over several rows."),
 +                guide_column: Some(0),
++                title_layout: None,
 +            },
 +            TaskPanelLine {
 +                line: Line::from(vec![
@@ -243,6 +343,7 @@ index d036b56..c6ca56b 100644
 +                    Span::raw(" 27. Next task"),
 +                ]),
 +                guide_column: None,
++                title_layout: None,
 +            },
 +        ];
 +        render_task_lines(&lines, area, 0, &mut buffer);
@@ -274,6 +375,7 @@ index d036b56..c6ca56b 100644
 +        let lines = [TaskPanelLine {
 +            line: Line::from("Now: A long status that wraps."),
 +            guide_column: Some(0),
++            title_layout: None,
 +        }];
 +        render_task_lines(&lines, area, 1, &mut buffer);
 +        assert_eq!(buffer[(0, 0)].symbol(), "│");

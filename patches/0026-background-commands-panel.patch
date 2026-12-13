@@ -1,0 +1,786 @@
+diff --git a/codex-rs/app-server-protocol/src/protocol/v2/tests.rs b/codex-rs/app-server-protocol/src/protocol/v2/tests.rs
+index 0bc83f4..f5277b4 100644
+--- a/codex-rs/app-server-protocol/src/protocol/v2/tests.rs
++++ b/codex-rs/app-server-protocol/src/protocol/v2/tests.rs
+@@ -154,6 +154,8 @@ fn thread_background_terminals_list_response_round_trips_foreign_paths() {
+                 os_pid: None,
+                 cpu_percent: None,
+                 rss_kb: None,
++                started_ago_ms: None,
++                wake_on_exit: None,
+             }],
+             next_cursor: None,
+         };
+diff --git a/codex-rs/app-server-protocol/src/protocol/v2/thread.rs b/codex-rs/app-server-protocol/src/protocol/v2/thread.rs
+index e843cfe..d65eb9a 100644
+--- a/codex-rs/app-server-protocol/src/protocol/v2/thread.rs
++++ b/codex-rs/app-server-protocol/src/protocol/v2/thread.rs
+@@ -1376,6 +1376,12 @@ pub struct ThreadBackgroundTerminal {
+     pub os_pid: Option<u32>,
+     pub cpu_percent: Option<f64>,
+     pub rss_kb: Option<u64>,
++    #[serde(default, skip_serializing_if = "Option::is_none")]
++    #[ts(optional)]
++    pub started_ago_ms: Option<u64>,
++    #[serde(default, skip_serializing_if = "Option::is_none")]
++    #[ts(optional)]
++    pub wake_on_exit: Option<bool>,
+ }
+ 
+ #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, JsonSchema, TS)]
+diff --git a/codex-rs/app-server/src/request_processors/thread_processor.rs b/codex-rs/app-server/src/request_processors/thread_processor.rs
+index e2f132c..d9c2b17 100644
+--- a/codex-rs/app-server/src/request_processors/thread_processor.rs
++++ b/codex-rs/app-server/src/request_processors/thread_processor.rs
+@@ -2797,6 +2797,8 @@ impl ThreadRequestProcessor {
+                 os_pid: None,
+                 cpu_percent: None,
+                 rss_kb: None,
++                started_ago_ms: Some(terminal.started_ago_ms),
++                wake_on_exit: Some(terminal.wake_on_exit),
+             })
+             .collect::<Vec<_>>();
+ 
+diff --git a/codex-rs/app-server/src/request_processors/thread_processor_tests.rs b/codex-rs/app-server/src/request_processors/thread_processor_tests.rs
+index 8ebdbf1..6eaf96e 100644
+--- a/codex-rs/app-server/src/request_processors/thread_processor_tests.rs
++++ b/codex-rs/app-server/src/request_processors/thread_processor_tests.rs
+@@ -141,6 +141,8 @@ mod background_terminal_pagination_tests {
+             os_pid: None,
+             cpu_percent: None,
+             rss_kb: None,
++            started_ago_ms: None,
++            wake_on_exit: None,
+         }
+     }
+ 
+diff --git a/codex-rs/core/src/codex_thread.rs b/codex-rs/core/src/codex_thread.rs
+index 711a8e9..f9dc999 100644
+--- a/codex-rs/core/src/codex_thread.rs
++++ b/codex-rs/core/src/codex_thread.rs
+@@ -286,6 +286,8 @@ pub struct BackgroundTerminalInfo {
+     pub process_id: String,
+     pub command: String,
+     pub cwd: PathUri,
++    pub started_ago_ms: u64,
++    pub wake_on_exit: bool,
+ }
+ 
+ /// Captures client attachment paths before an ordered request enters the session.
+diff --git a/codex-rs/core/src/unified_exec/mod_tests.rs b/codex-rs/core/src/unified_exec/mod_tests.rs
+index b06165c..6f1291b 100644
+--- a/codex-rs/core/src/unified_exec/mod_tests.rs
++++ b/codex-rs/core/src/unified_exec/mod_tests.rs
+@@ -1,6 +1,5 @@
+ use super::process::OutputDrainPolicy;
+ use super::*;
+-use crate::codex_thread::BackgroundTerminalInfo;
+ use crate::exec::ExecCapturePolicy;
+ use crate::exec::ExecExpiration;
+ use crate::sandboxing::ExecRequest;
+@@ -347,15 +346,14 @@ async fn unified_exec_persists_across_requests() -> anyhow::Result<()> {
+     )
+     .await?;
+     let process_id = open_shell.process_id.expect("expected process_id");
+-    assert_eq!(
+-        session.list_background_terminals().await,
+-        vec![BackgroundTerminalInfo {
+-            item_id: "call".to_string(),
+-            process_id: process_id.to_string(),
+-            command: "bash -i".to_string(),
+-            cwd: cwd.into(),
+-        }]
+-    );
++    let terminals = session.list_background_terminals().await;
++    assert_eq!(terminals.len(), 1);
++    let terminal = &terminals[0];
++    assert_eq!(terminal.item_id, "call");
++    assert_eq!(terminal.process_id, process_id.to_string());
++    assert_eq!(terminal.command, "bash -i");
++    assert_eq!(terminal.cwd, codex_utils_path_uri::PathUri::from(cwd));
++    assert!(!terminal.wake_on_exit);
+ 
+     write_stdin(
+         &session,
+diff --git a/codex-rs/core/src/unified_exec/process_manager.rs b/codex-rs/core/src/unified_exec/process_manager.rs
+index 9207600..19c813f 100644
+--- a/codex-rs/core/src/unified_exec/process_manager.rs
++++ b/codex-rs/core/src/unified_exec/process_manager.rs
+@@ -2008,6 +2008,9 @@ impl UnifiedExecProcessManager {
+                 process_id: entry.process_id.to_string(),
+                 command: entry.hook_command.clone(),
+                 cwd: entry.cwd.clone(),
++                started_ago_ms: u64::try_from(entry.started_at.elapsed().as_millis())
++                    .unwrap_or(u64::MAX),
++                wake_on_exit: entry.process.wake_on_exit.load(Ordering::Acquire),
+             })
+             .collect()
+     }
+diff --git a/codex-rs/tui/src/app.rs b/codex-rs/tui/src/app.rs
+index 5b9b4ae..40c429a 100644
+--- a/codex-rs/tui/src/app.rs
++++ b/codex-rs/tui/src/app.rs
+@@ -974,12 +974,15 @@ impl App {
+             && self.overlay.is_none()
+             && self.chat_widget.no_modal_or_popup_active()
+             && !self.chat_widget.is_external_writer_view()
+-            && self
++            && let Some(action) = self
+                 .chat_widget
+                 .status_line_action_at((mouse.column, mouse.row).into())
+-                == Some("toggle_tasks")
+         {
+-            self.chat_widget.toggle_tasks();
++            match action {
++                "toggle_tasks" => self.chat_widget.toggle_tasks(),
++                "toggle_background_panel" => self.chat_widget.toggle_background_panel(),
++                _ => return Ok(AppRunControl::Continue),
++            }
+             return Ok(AppRunControl::Continue);
+         }
+         if self.guard_pending_paste_submission(tui, &event) {
+@@ -1161,6 +1164,9 @@ impl App {
+                 return Ok(AppRunControl::Continue);
+             }
+         }
++        if matches!(event, TuiEvent::Draw) {
++            self.chat_widget.refresh_background_panel_if_due();
++        }
+         let screen_size = tui.screen_size_for_event(&event)?;
+         let draws_history = matches!(
+             event,
+diff --git a/codex-rs/tui/src/app/link_hover.rs b/codex-rs/tui/src/app/link_hover.rs
+index dd0f4c3..ad9c606 100644
+--- a/codex-rs/tui/src/app/link_hover.rs
++++ b/codex-rs/tui/src/app/link_hover.rs
+@@ -95,6 +95,14 @@ impl App {
+             return None;
+         }
+         let status_line = self.chat_widget.status_line_area();
++        if mouse.modifiers.is_empty()
++            && !self.chat_widget.is_external_writer_view()
++            && self.chat_widget.status_line_action_at(point) == Some("toggle_background_panel")
++        {
++            return status_line_action_area(buf.area, point, |position| {
++                self.chat_widget.status_line_action_at(position)
++            });
++        }
+         if status_line.contains(point) {
+             if mouse.modifiers.is_empty()
+                 && !self.chat_widget.is_external_writer_view()
+diff --git a/codex-rs/tui/src/app/owned_transcript.rs b/codex-rs/tui/src/app/owned_transcript.rs
+index 090c331..4056592 100644
+--- a/codex-rs/tui/src/app/owned_transcript.rs
++++ b/codex-rs/tui/src/app/owned_transcript.rs
+@@ -1400,7 +1400,8 @@ impl App {
+         if let TuiEvent::Mouse(mouse) = event {
+             if is_vertical_wheel
+                 && self.chat_widget.no_modal_or_popup_active()
+-                && self.chat_widget.scroll_tasks_mouse(*mouse)
++                && (self.chat_widget.scroll_background_panel(*mouse)
++                    || self.chat_widget.scroll_tasks_mouse(*mouse))
+             {
+                 tui.frame_requester().schedule_frame();
+                 return Ok(true);
+diff --git a/codex-rs/tui/src/bottom_pane/background_panel.rs b/codex-rs/tui/src/bottom_pane/background_panel.rs
+new file mode 100644
+index 0000000..3d67e59
+--- /dev/null
++++ b/codex-rs/tui/src/bottom_pane/background_panel.rs
+@@ -0,0 +1,167 @@
++use std::cell::Cell;
++use std::time::Duration;
++use std::time::Instant;
++
++use crossterm::event::MouseEvent;
++use ratatui::buffer::Buffer;
++use ratatui::layout::Rect;
++use ratatui::style::Stylize;
++use ratatui::text::Line;
++use ratatui::text::Span;
++use ratatui::widgets::Block;
++use ratatui::widgets::Borders;
++use ratatui::widgets::Widget;
++
++use crate::line_truncation::truncate_line_with_ellipsis;
++use crate::render::renderable::Renderable;
++
++const MAX_VISIBLE: u16 = 6;
++const REFRESH_INTERVAL: Duration = Duration::from_secs(2);
++
++#[derive(Clone, Debug)]
++pub(crate) struct BackgroundPanelEntry {
++    pub(crate) command: String,
++    pub(crate) started_at: Option<Instant>,
++    pub(crate) wake_on_exit: Option<bool>,
++}
++
++#[derive(Default)]
++pub(super) struct BackgroundPanel {
++    entries: Vec<BackgroundPanelEntry>,
++    open: bool,
++    area: Cell<Rect>,
++    offset: Cell<u16>,
++    next_refresh: Option<Instant>,
++}
++
++impl BackgroundPanel {
++    pub(super) fn set_entries(&mut self, entries: Vec<BackgroundPanelEntry>) {
++        self.entries = entries;
++        if self.entries.is_empty() {
++            self.close();
++        }
++    }
++
++    pub(super) fn toggle(&mut self) {
++        if self.open {
++            self.close();
++        } else if !self.entries.is_empty() {
++            self.open = true;
++        }
++    }
++
++    fn close(&mut self) {
++        self.open = false;
++        self.area.set(Rect::default());
++        self.offset.set(0);
++        self.next_refresh = None;
++    }
++
++    pub(super) fn is_open(&self) -> bool {
++        self.open
++    }
++
++    pub(super) fn needs_refresh(&mut self, now: Instant) -> bool {
++        if !self.open || self.next_refresh.is_some_and(|next| now < next) {
++            return false;
++        }
++        self.next_refresh = Some(now + REFRESH_INTERVAL);
++        true
++    }
++
++    pub(super) fn scroll(&self, event: MouseEvent) -> bool {
++        if !self.open {
++            return false;
++        }
++        let area = self.area.get();
++        let Some(rows) = super::wheel_rows_in(event, area) else {
++            return false;
++        };
++        self.offset.set(
++            self.offset
++                .get()
++                .saturating_add_signed(rows)
++                .min(self.max_offset(area)),
++        );
++        true
++    }
++
++    fn max_offset(&self, area: Rect) -> u16 {
++        (self.entries.len() as u16).saturating_sub(area.height.saturating_sub(2))
++    }
++}
++
++impl Renderable for BackgroundPanel {
++    fn render(&self, area: Rect, buf: &mut Buffer) {
++        self.area.set(area);
++        if area.height < 3 || area.width < 5 {
++            return;
++        }
++        let offset = self.offset.get().min(self.max_offset(area));
++        self.offset.set(offset);
++        let mut title = format!(" Background {} ", self.entries.len());
++        if self.max_offset(area) > 0 {
++            let last = (offset + area.height - 2).min(self.entries.len() as u16);
++            title = format!(" Background {}  {}–{last} ", self.entries.len(), offset + 1);
++        }
++        let block = Block::default()
++            .borders(Borders::ALL)
++            .title(Span::raw(title).light_cyan().bold());
++        let inner = block.inner(area);
++        block.render(area, buf);
++        let now = Instant::now();
++        for (row, entry) in inner
++            .rows()
++            .zip(self.entries.iter().skip(usize::from(offset)))
++        {
++            render_entry(entry, now, row, buf);
++        }
++    }
++
++    fn desired_height(&self, width: u16) -> u16 {
++        if width < 5 {
++            0
++        } else {
++            (self.entries.len() as u16).min(MAX_VISIBLE) + 2
++        }
++    }
++}
++
++fn render_entry(entry: &BackgroundPanelEntry, now: Instant, row: Rect, buf: &mut Buffer) {
++    let elapsed = entry.started_at.map_or("—".to_string(), |start| {
++        let seconds = now.saturating_duration_since(start).as_secs();
++        if seconds < 60 {
++            format!("{seconds}s")
++        } else if seconds < 3600 {
++            format!("{}m {}s", seconds / 60, seconds % 60)
++        } else {
++            format!("{}h {}m", seconds / 3600, seconds / 60 % 60)
++        }
++    });
++    let wake = match entry.wake_on_exit {
++        Some(true) => "Follow-up on exit".light_green(),
++        Some(false) => "No follow-up".gray(),
++        None => "Follow-up unknown".gray(),
++    };
++    let mut command = crate::exec_cell::plain_output_text(entry.command.clone());
++    command.retain(|character| !character.is_control());
++    let details = Line::from(vec![Span::raw(elapsed.clone()), Span::raw("  "), wake]);
++    let width = usize::from(row.width);
++    if details.width() + 6 < width {
++        let command = truncate_line_with_ellipsis(Line::from(command), width - details.width() - 3);
++        let padding = width - command.width() - details.width() - 3;
++        let mut line = Line::from(" ");
++        line.extend(command.spans);
++        line.push_span(" ".repeat(padding + 2));
++        line.extend(details.spans);
++        line.render(row, buf);
++    } else {
++        let wake = match entry.wake_on_exit {
++            Some(true) => "on",
++            Some(false) => "off",
++            None => "?",
++        };
++        let compact = format!("{elapsed}  Wake {wake}  {command}");
++        truncate_line_with_ellipsis(Line::from(compact), width).render(row, buf);
++    }
++}
+diff --git a/codex-rs/tui/src/bottom_pane/chat_composer.rs b/codex-rs/tui/src/bottom_pane/chat_composer.rs
+index 818d7b4..27d0133 100644
+--- a/codex-rs/tui/src/bottom_pane/chat_composer.rs
++++ b/codex-rs/tui/src/bottom_pane/chat_composer.rs
+@@ -839,6 +839,8 @@ impl ChatComposer {
+                 status_line_area: std::cell::Cell::default(),
+                 status_action_feedback_expires_at: None,
+                 tasks_panel_area: std::cell::Cell::default(),
++                background_counter_area: std::cell::Cell::default(),
++                background_count: 0,
+                 tasks_selection_area: std::cell::Cell::default(),
+                 tasks_selection_revision: std::cell::Cell::default(),
+                 tasks_scroll_offset: std::cell::Cell::default(),
+@@ -4798,6 +4800,7 @@ impl ChatComposer {
+         mask_char: Option<char>,
+         options: ComposerRenderOptions<'_>,
+     ) {
++        self.footer.background_counter_area.set(Rect::default());
+         self.footer.tasks_panel_area.set(Rect::default());
+         self.footer.tasks_selection_area.set(Rect::default());
+         self.footer.tasks_scroll_max.set(0);
+@@ -4888,6 +4891,7 @@ impl ChatComposer {
+                 .tasks_scroll_offset
+                 .set(self.footer.tasks_scroll_offset.get().min(max_scroll));
+         }
++        let footer_rect = self.render_background_counter(status, footer_rect, buf, options);
+         let transcript_hint_area = inset_footer_hint_area(footer_rect);
+         let passive = self.passive_hints(options);
+         let warning_notice = if !options.unfocused && passive.is_none() {
+diff --git a/codex-rs/tui/src/bottom_pane/chat_composer/footer_state.rs b/codex-rs/tui/src/bottom_pane/chat_composer/footer_state.rs
+index 5f60486..3818403 100644
+--- a/codex-rs/tui/src/bottom_pane/chat_composer/footer_state.rs
++++ b/codex-rs/tui/src/bottom_pane/chat_composer/footer_state.rs
+@@ -418,6 +418,8 @@ pub(super) struct FooterState {
+     pub(super) status_line_value: Option<StatusLine>,
+     pub(super) labeled_status_line: std::cell::RefCell<Option<StatusLine>>,
+     pub(super) status_line_area: std::cell::Cell<Rect>,
++    pub(super) background_counter_area: std::cell::Cell<Rect>,
++    pub(super) background_count: usize,
+     pub(super) status_action_feedback_expires_at: Option<Instant>,
+     pub(super) tasks_panel_area: std::cell::Cell<Rect>,
+     pub(super) tasks_selection_area: std::cell::Cell<Rect>,
+diff --git a/codex-rs/tui/src/bottom_pane/chat_composer/status_surface.rs b/codex-rs/tui/src/bottom_pane/chat_composer/status_surface.rs
+index 6219341..8eaa4ef 100644
+--- a/codex-rs/tui/src/bottom_pane/chat_composer/status_surface.rs
++++ b/codex-rs/tui/src/bottom_pane/chat_composer/status_surface.rs
+@@ -15,10 +15,77 @@ impl ChatComposer {
+         self.footer.status_line_value.as_ref()
+     }
+ 
++    pub(crate) fn set_background_count(&mut self, count: usize) {
++        self.footer.background_count = count;
++        if count == 0 {
++            self.footer.background_counter_area.set(Rect::default());
++        }
++    }
++
++    pub(super) fn render_background_counter(
++        &self,
++        status_area: Rect,
++        mut footer_area: Rect,
++        buf: &mut Buffer,
++        options: ComposerRenderOptions<'_>,
++    ) -> Rect {
++        let count = self.footer.background_count;
++        if count == 0 || options.unfocused || options.is_dialog_backdrop || self.popup_active() {
++            return footer_area;
++        }
++        let status_area = status_area.intersection(buf.area);
++        let hint_area = inset_footer_hint_area(footer_area).intersection(buf.area);
++        let label = if status_area.width.max(hint_area.width) < 70 {
++            format!("BG {count}")
++        } else {
++            format!("Background {count}")
++        };
++        let width = label.len() as u16;
++        let next_to_tasks = self
++            .footer
++            .status_line_value
++            .as_ref()
++            .and_then(|line| line.action_start(status_area, "toggle_tasks"))
++            .and_then(|point| {
++                let x = point.x.checked_sub(width + 2)?;
++                if x < status_area.x {
++                    return None;
++                }
++                (x..point.x)
++                    .all(|col| {
++                        buf.cell((col, point.y)).is_some_and(|cell| {
++                            cell.symbol() == " "
++                                && cell.diff_option != ratatui::buffer::CellDiffOption::Skip
++                        })
++                    })
++                    .then_some(Rect::new(x, point.y, width, 1))
++            });
++        let area = if let Some(area) = next_to_tasks {
++            area
++        } else if hint_area.height > 0
++            && hint_area.width >= width
++            && options.footer.is_none_or(|footer| !footer.is_interactive)
++        {
++            // Reserve room in the existing hints row when the status line has no gap.
++            let reserve = (width + 2).min(footer_area.width);
++            footer_area.x += reserve;
++            footer_area.width -= reserve;
++            Rect::new(hint_area.x, hint_area.y, width, 1)
++        } else {
++            return footer_area;
++        };
++        Line::from(label.light_cyan().bold()).render(area, buf);
++        self.footer.background_counter_area.set(area);
++        footer_area
++    }
++
+     pub(crate) fn status_line_action_at(
+         &self,
+         point: ratatui::layout::Position,
+     ) -> Option<&'static str> {
++        if self.footer.background_counter_area.get().contains(point) {
++            return Some("toggle_background_panel");
++        }
+         let area = self.footer.status_line_area.get();
+         self.footer
+             .status_line_value
+diff --git a/codex-rs/tui/src/bottom_pane/chat_composer/status_surface_tests.rs b/codex-rs/tui/src/bottom_pane/chat_composer/status_surface_tests.rs
+index 05fcd78..b532ea7 100644
+--- a/codex-rs/tui/src/bottom_pane/chat_composer/status_surface_tests.rs
++++ b/codex-rs/tui/src/bottom_pane/chat_composer/status_surface_tests.rs
+@@ -1269,3 +1269,35 @@ fn activity_shortcut_help_follows_runtime_binding() {
+     }
+     insta::assert_snapshot!(snapshots.join("\n---\n"));
+ }
++
++#[test]
++fn background_counter_keeps_its_hit_target_when_the_native_footer_has_no_gap() {
++    let mut composer = composer();
++    for (width, label) in [(52, "BG 2"), (100, "Background 2")] {
++        composer.set_background_count(2);
++        let options = composer.resolve_render_options(ComposerRenderOptions::default());
++        let area = Rect::new(
++            0,
++            0,
++            width,
++            composer.desired_height_with_options(width, options),
++        );
++        let mut buffer = Buffer::empty(area);
++        composer.render_with_options(area, &mut buffer, None, options);
++
++        let target = composer.footer.background_counter_area.get();
++        let painted: String = (target.left()..target.right())
++            .map(|column| buffer[(column, target.y)].symbol())
++            .collect();
++        assert_eq!(painted, label);
++        assert_eq!(
++            composer.status_line_action_at((target.x, target.y).into()),
++            Some("toggle_background_panel"),
++        );
++        composer.set_background_count(0);
++        assert_eq!(
++            composer.status_line_action_at((target.x, target.y).into()),
++            None
++        );
++    }
++}
+diff --git a/codex-rs/tui/src/bottom_pane/mod.rs b/codex-rs/tui/src/bottom_pane/mod.rs
+index d445ded..3a229d4 100644
+--- a/codex-rs/tui/src/bottom_pane/mod.rs
++++ b/codex-rs/tui/src/bottom_pane/mod.rs
+@@ -242,6 +242,7 @@ mod startup;
+ mod textarea;
+ pub(crate) use textarea::TextArea;
+ pub(crate) use textarea::TextAreaState;
++pub(crate) mod background_panel;
+ mod unified_exec_footer;
+ pub(crate) use feedback_note_view::FeedbackNoteView;
+ pub(crate) use hooks_browser_view::HooksBrowserView;
+@@ -356,6 +357,7 @@ pub(crate) struct BottomPane {
+     /// When a status row exists, this summary is mirrored inline in that row;
+     /// when no status row exists, it renders as its own footer row.
+     unified_exec_footer: UnifiedExecFooter,
++    background_panel: background_panel::BackgroundPanel,
+     /// Preview of pending steers and queued drafts shown above the composer.
+     pending_input_preview: PendingInputPreview,
+     /// Inactive threads with pending approval requests.
+@@ -450,6 +452,7 @@ impl BottomPane {
+             inline_banner: None,
+             status_timer: crate::status_indicator_widget::StatusTimer::default(),
+             unified_exec_footer: UnifiedExecFooter::new(),
++            background_panel: background_panel::BackgroundPanel::default(),
+             pending_input_preview: PendingInputPreview::new(),
+             pending_thread_approvals: PendingThreadApprovals::new(),
+             esc_backtrack_hint: false,
+@@ -1945,6 +1948,31 @@ impl BottomPane {
+         }
+     }
+ 
++    pub(crate) fn set_background_panel_entries(
++        &mut self,
++        entries: Vec<background_panel::BackgroundPanelEntry>,
++    ) {
++        self.composer.set_background_count(entries.len());
++        self.background_panel.set_entries(entries);
++        self.request_redraw();
++    }
++
++    pub(crate) fn toggle_background_panel(&mut self) {
++        self.background_panel.toggle();
++        self.request_redraw();
++    }
++
++    pub(crate) fn refresh_background_panel_if_due(&mut self) -> bool {
++        if self.background_panel.is_open() {
++            self.request_redraw_in(Duration::from_secs(1));
++        }
++        self.background_panel.needs_refresh(Instant::now())
++    }
++
++    pub(crate) fn scroll_background_panel(&self, event: crossterm::event::MouseEvent) -> bool {
++        self.background_panel.scroll(event)
++    }
++
+     /// Update hook activity after the lifecycle reveal delay, even outside a turn.
+     pub(crate) fn set_hook_status_message(&mut self, message: Option<String>) {
+         if self.hook_status_message == message {
+@@ -2823,6 +2851,12 @@ impl BottomPane {
+                     RenderableItem::Owned(Box::new(Paragraph::new(summary))),
+                 );
+             }
++            if self.background_panel.is_open() {
++                flex.push(
++                    /*flex*/ 0,
++                    RenderableItem::Borrowed(&self.background_panel),
++                );
++            }
+             let mut flex2 = FlexRenderable::new();
+             // Clip spacing and hints before activity and previews when the composer is tall.
+             let above_composer = if let Some(gap) = options.composer_gap {
+diff --git a/codex-rs/tui/src/bottom_pane/status_line.rs b/codex-rs/tui/src/bottom_pane/status_line.rs
+index 07cd800..652ad1f 100644
+--- a/codex-rs/tui/src/bottom_pane/status_line.rs
++++ b/codex-rs/tui/src/bottom_pane/status_line.rs
+@@ -109,6 +109,30 @@ impl From<&'static str> for StatusLine {
+ }
+ 
+ impl StatusLine {
++    pub(crate) fn action_start(
++        &self,
++        area: Rect,
++        id: &'static str,
++    ) -> Option<ratatui::layout::Position> {
++        if area.is_empty() {
++            return None;
++        }
++        match &self.0 {
++            StatusContent::Native(native) => {
++                let col = native
++                    .content
++                    .actions
++                    .iter()
++                    .find(|action| action.id == id)?
++                    .columns
++                    .start;
++                let point = (area.x.checked_add(u16::try_from(col).ok()?)?, area.y).into();
++                (self.action_at(area, point) == Some(id)).then_some(point)
++            }
++            StatusContent::Extension(extension) => extension.content.action_start(area, id),
++        }
++    }
++
+     pub(crate) fn action_at(
+         &self,
+         area: Rect,
+diff --git a/codex-rs/tui/src/chatwidget/command_lifecycle.rs b/codex-rs/tui/src/chatwidget/command_lifecycle.rs
+index 06e73a0..2123fba 100644
+--- a/codex-rs/tui/src/chatwidget/command_lifecycle.rs
++++ b/codex-rs/tui/src/chatwidget/command_lifecycle.rs
+@@ -192,11 +192,15 @@ impl ChatWidget {
+             existing.command_display = command_display;
+             existing.recent_chunks.clear();
+             existing.pending = Default::default();
++            existing.started_at = Some(std::time::Instant::now());
++            existing.wake_on_exit = None;
+         } else {
+             self.unified_exec_processes.push(UnifiedExecProcessSummary {
+                 key,
+                 call_id: call_id.to_string(),
+                 command_display,
++                started_at: Some(std::time::Instant::now()),
++                wake_on_exit: None,
+                 recent_chunks: Vec::new(),
+                 pending: Default::default(),
+             });
+@@ -227,17 +231,26 @@ impl ChatWidget {
+         else {
+             return;
+         };
++        let now = std::time::Instant::now();
+         for terminal in terminals {
+-            if !exited.contains(&terminal.item_id)
+-                && !self
+-                    .unified_exec_processes
+-                    .iter()
+-                    .any(|process| process.key == terminal.process_id)
+-            {
++            if exited.contains(&terminal.item_id) {
++                continue;
++            }
++            let started_at = terminal
++                .started_ago_ms
++                .and_then(|ms| now.checked_sub(std::time::Duration::from_millis(ms)));
++            if let Some(process) = self.unified_exec_processes.iter_mut().find(|process| {
++                process.key == terminal.process_id && process.call_id == terminal.item_id
++            }) {
++                process.started_at = started_at.or(process.started_at);
++                process.wake_on_exit = terminal.wake_on_exit;
++            } else {
+                 self.unified_exec_processes.push(UnifiedExecProcessSummary {
+                     key: terminal.process_id,
+                     call_id: terminal.item_id,
+                     command_display: terminal.command,
++                    started_at,
++                    wake_on_exit: terminal.wake_on_exit,
+                     recent_chunks: Vec::new(),
+                     pending: Default::default(),
+                 });
+@@ -270,6 +283,39 @@ impl ChatWidget {
+             .map(|process| process.command_display.clone())
+             .collect();
+         self.bottom_pane.set_unified_exec_processes(processes);
++        self.bottom_pane.set_background_panel_entries(
++            self.unified_exec_processes
++                .iter()
++                .map(
++                    |process| crate::bottom_pane::background_panel::BackgroundPanelEntry {
++                        command: process.command_display.clone(),
++                        started_at: process.started_at,
++                        wake_on_exit: process.wake_on_exit,
++                    },
++                )
++                .collect(),
++        );
++    }
++
++    pub(crate) fn toggle_background_panel(&mut self) {
++        self.bottom_pane.toggle_background_panel();
++        self.refresh_background_panel_if_due();
++    }
++
++    pub(crate) fn refresh_background_panel_if_due(&mut self) {
++        if self.pending_terminal_restore.is_none()
++            && let Some(thread_id) = self.thread_id()
++            && self.bottom_pane.refresh_background_panel_if_due()
++        {
++            self.app_event_tx
++                .send(crate::app_event::AppEvent::RestoreBackgroundTerminals(
++                    thread_id,
++                ));
++        }
++    }
++
++    pub(crate) fn scroll_background_panel(&self, event: crossterm::event::MouseEvent) -> bool {
++        self.bottom_pane.scroll_background_panel(event)
+     }
+ 
+     /// Record recent stdout/stderr lines for the unified exec footer.
+diff --git a/codex-rs/tui/src/chatwidget/exec_state.rs b/codex-rs/tui/src/chatwidget/exec_state.rs
+index 11f813c..985492f 100644
+--- a/codex-rs/tui/src/chatwidget/exec_state.rs
++++ b/codex-rs/tui/src/chatwidget/exec_state.rs
+@@ -19,6 +19,8 @@ pub(super) struct UnifiedExecProcessSummary {
+     pub(super) call_id: String,
+     pub(super) command_display: String,
+     pub(super) recent_chunks: Vec<String>,
++    pub(super) started_at: Option<std::time::Instant>,
++    pub(super) wake_on_exit: Option<bool>,
+     pub(super) pending: PendingLine,
+ }
+ 
+diff --git a/codex-rs/tui/src/chatwidget/tests/exec_flow.rs b/codex-rs/tui/src/chatwidget/tests/exec_flow.rs
+index 83471d0..f91baef 100644
+--- a/codex-rs/tui/src/chatwidget/tests/exec_flow.rs
++++ b/codex-rs/tui/src/chatwidget/tests/exec_flow.rs
+@@ -69,6 +69,8 @@ async fn replayed_background_terminals_belong_to_the_displayed_thread() {
+         os_pid: None,
+         cpu_percent: None,
+         rss_kb: None,
++        started_ago_ms: None,
++        wake_on_exit: None,
+     };
+     let exited = codex_app_server_protocol::ThreadBackgroundTerminal {
+         item_id: "exited-call".into(),
+@@ -986,6 +988,8 @@ async fn unified_exec_wait_status_header_updates_on_late_command_display() {
+     let (mut chat, _rx, _op_rx) = make_chatwidget_manual(/*model_override*/ None).await;
+     chat.on_task_started();
+     chat.unified_exec_processes.push(UnifiedExecProcessSummary {
++        started_at: None,
++        wake_on_exit: None,
+         key: "proc-1".to_string(),
+         call_id: "call-1".to_string(),
+         command_display: "sleep 5".to_string(),
+diff --git a/codex-rs/tui/src/ui_tree/render.rs b/codex-rs/tui/src/ui_tree/render.rs
+index e914439..70cc603 100644
+--- a/codex-rs/tui/src/ui_tree/render.rs
++++ b/codex-rs/tui/src/ui_tree/render.rs
+@@ -41,6 +41,24 @@ impl UiTree {
+ }
+ 
+ impl PreparedUiTree {
++    pub(crate) fn action_start(
++        &self,
++        area: Rect,
++        id: &'static str,
++    ) -> Option<ratatui::layout::Position> {
++        let mut start = None;
++        layout(
++            self.0.as_ref(),
++            area.as_size(),
++            Some(&mut |row, col, _text, cells, paint| {
++                if start.is_none() && cells > 0 && paint.action == Some(id) {
++                    start = Some((area.x + col as u16, area.y + row as u16).into());
++                }
++            }),
++        );
++        start
++    }
++
+     pub(crate) fn measure(&self, bounds: Size) -> Size {
+         layout(self.0.as_ref(), bounds, /*draw*/ None)
+     }

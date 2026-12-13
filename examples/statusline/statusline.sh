@@ -358,6 +358,17 @@ def tasks_part(progress):
     return None
 
 
+def overload_part(retry):
+    if not isinstance(retry, dict):
+        return None
+    attempt = retry.get("attempt")
+    if type(attempt) is not int or attempt < 1:
+        return None
+    maximum = retry.get("max_attempts")
+    count = f"{attempt}/{maximum}" if type(maximum) is int and maximum >= attempt else str(attempt)
+    return bold(text(f"Overloaded {count}", "red"))
+
+
 def reset_weekday(timestamp):
     languages = os.environ.get("LANGUAGE", "").split(":")
     candidates = [os.environ.get("LC_ALL"), os.environ.get("LC_TIME"),
@@ -580,7 +591,8 @@ def resources_lines(fields, width, compact, short_weekly, *, allow_extra_row):
     model = fields.get("model-with-reasoning")
     version = fields.get("codex-version") if not compact else None
     last_cell = width - 1
-    right = joined_line([tasks, model, version], last_cell, separator=" ")
+    overload = fields.get("overload")
+    right = joined_line([overload, tasks, model, version], last_cell, separator=" ")
     left_width = last_cell - line_width(right) - 1 if right else width
 
     def usage_with(quota):
@@ -610,7 +622,7 @@ def resources_lines(fields, width, compact, short_weekly, *, allow_extra_row):
                     break
 
     if version and usage_width(usage) > left_width:
-        right = joined_line([tasks, model], last_cell, separator=" ")
+        right = joined_line([overload, tasks, model], last_cell, separator=" ")
         left_width = last_cell - line_width(right) - 1 if right else width
     if not extra and short_weekly and weekly:
         short_usage = usage_with(short_weekly)
@@ -716,6 +728,7 @@ def render(state, *, now=None):
         if "weekly-limit" in items:
             short_weekly = limit_part(windows.get(10080), 10080, now, compact=compact, show_reset=False)
         selected = {item: fields.get(item) for item in items}
+        selected["overload"] = overload_part(thread.get("overload_retry"))
         if "weekly-limit" in items and "reset_credit_summary" in state.get("account", {}):
             selected["reset-credit"] = reset_credit_part(state["account"]["reset_credit_summary"], now)
         return multiline(selected, width, thread, compact, short_weekly)

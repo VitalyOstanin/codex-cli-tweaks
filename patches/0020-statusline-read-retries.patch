@@ -1,0 +1,122 @@
+diff --git a/codex-rs/tui/src/chatwidget/statusline_reader.rs b/codex-rs/tui/src/chatwidget/statusline_reader.rs
+index b73c01785b99ed19877e121a59f4372497ecaf7c..d7c255c098a084052492f39e57ecbf11a64b7d7c 100644
+--- a/codex-rs/tui/src/chatwidget/statusline_reader.rs
++++ b/codex-rs/tui/src/chatwidget/statusline_reader.rs
+@@ -58,6 +58,7 @@ pub(super) struct ActiveStatuslineRead {
+     startup: watch::Sender<()>,
+     snapshots: watch::Sender<Option<Snapshot>>,
+     cancel: CancellationToken,
++    use_builtin_fallback: bool,
+ }
+
+ impl Drop for ActiveStatuslineRead {
+@@ -127,12 +128,8 @@ impl ChatWidget {
+                 && self.custom_statusline_enabled()
+                 && self.configured_statusline_provider().is_some();
+         };
+-        if self
+-            .statusline_read
+-            .as_ref()
+-            .is_some_and(|read| read.is_current(self))
+-        {
+-            return true;
++        if let Some(read) = self.statusline_read.as_ref().filter(|read| read.is_current(self)) {
++            return !read.use_builtin_fallback;
+         }
+         let selection = ProviderId::from(selection);
+         // An explicit choice may precede the first thread ID for this widget.
+@@ -162,6 +159,7 @@ impl ChatWidget {
+             startup,
+             snapshots: watch::channel(None).0,
+             cancel: CancellationToken::new(),
++            use_builtin_fallback: false,
+         });
+         self.bottom_pane.set_status_line_enabled(/*enabled*/ true);
+         self.set_status_line(Some(
+@@ -244,11 +242,16 @@ impl ChatWidget {
+                         footer.cancel.cancel();
+                         tracing::warn!(?failure, "Status line provider stopped");
+                         let message = match failure {
+-                            Failure::LookupTimedOut | Failure::Read(ReadIssue::TimedOut) => {
+-                                "Status line timed out"
++                            Failure::Read(_) => {
++                                if let Some(reader) = self.statusline_read.as_mut() {
++                                    reader.use_builtin_fallback = true;
++                                }
++                                self.refresh_status_line();
++                                return;
+                             }
++                            Failure::LookupTimedOut => "Status line timed out",
+                             Failure::LookupUnavailable => "Status line unavailable",
+-                            Failure::Snapshot | Failure::Read(_) => "Status line failed",
++                            Failure::Snapshot => "Status line failed",
+                         };
+                         UiTree(Some(UiNode::String(format!("{message} · /statusline"))))
+                     }
+diff --git a/codex-rs/tui/src/chatwidget/statusline_reader_tests.rs b/codex-rs/tui/src/chatwidget/statusline_reader_tests.rs
+index cd7a678d0308971210e828a525b13231f3c2f6da..a90534d72e04e52b505885d2d73008d6158bfb31 100644
+--- a/codex-rs/tui/src/chatwidget/statusline_reader_tests.rs
++++ b/codex-rs/tui/src/chatwidget/statusline_reader_tests.rs
+@@ -249,6 +249,8 @@ impl Reader {
+             ThreadParamsMode::Cloud,
+         );
+         chat.thread_id = Some(ThreadId::new());
++        chat.local_settings.tui.status_line = Some(vec!["model".into()]);
++        chat.set_model("fallback-model");
+         chat.statusline_feature_enabled = true;
+         chat.local_settings.tui.status_line_provider =
+             Some(Box::new(StatusLineSelection::Mcp(StatusLineProviderId {
+@@ -421,7 +423,7 @@ async fn statusline_invalid_content_stops_immediately() {
+     respond(invalid, "{");
+     reader.dispatch().await;
+     assert_eq!(failed.elapsed(), Duration::ZERO);
+-    insta::assert_snapshot!(footer(&reader.chat).unwrap(), @"Status line failed · /statusline");
++    insta::assert_snapshot!(footer(&reader.chat).unwrap(), @"fallback-model");
+     assert!(!reader.chat.provider_needs_snapshot());
+     reader.chat.refresh_status_line();
+     advance(/*millis*/ 60_000).await;
+@@ -449,7 +451,7 @@ async fn statusline_transport_error_stops_immediately() {
+     assert_eq!(failed.elapsed(), Duration::ZERO);
+     assert_eq!(
+         footer(&reader.chat).as_deref(),
+-        Some("Status line failed · /statusline")
++        Some("fallback-model")
+     );
+     advance(/*millis*/ 60_000).await;
+     reader.assert_idle();
+@@ -558,7 +560,7 @@ async fn statusline_hung_read_is_not_retried_while_outstanding() {
+     assert!(held.is_closed());
+     assert_eq!(
+         footer(&reader.chat).as_deref(),
+-        Some("Status line timed out · /statusline")
++        Some("fallback-model")
+     );
+     advance(/*millis*/ 60_000).await;
+     reader.assert_idle();
+@@ -590,7 +592,7 @@ async fn statusline_timeouts_retry_after_late_replies_during_backoff() {
+     assert_eq!(first.elapsed(), Duration::from_secs(18));
+     assert_eq!(
+         footer(&reader.chat).as_deref(),
+-        Some("Status line timed out · /statusline")
++        Some("fallback-model")
+     );
+     assert!(held.is_closed());
+     reader.chat.local_settings.tui.status_line_provider = None;
+@@ -617,7 +619,7 @@ async fn statusline_startup_timeout_stops_before_the_first_read() {
+     assert_eq!(started.elapsed(), Duration::from_secs(5));
+     assert_eq!(
+         footer(&reader.chat).as_deref(),
+-        Some("Status line timed out · /statusline")
++        Some("fallback-model")
+     );
+     assert!(held.is_closed());
+     reader.chat.refresh_status_line();
+@@ -724,7 +726,7 @@ async fn statusline_explicit_reselection_restarts_a_failed_reader() {
+     reader.assert_idle();
+     assert_eq!(
+         footer(&reader.chat).as_deref(),
+-        Some("Status line failed · /statusline")
++        Some("fallback-model")
+     );
+
+     // An explicit choice can arrive while the displayed thread is starting.

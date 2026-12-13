@@ -1,27 +1,8 @@
-diff --git a/codex-rs/app-server/src/bespoke_event_handling.rs b/codex-rs/app-server/src/bespoke_event_handling.rs
-index 3e34d44..64211f0 100644
---- a/codex-rs/app-server/src/bespoke_event_handling.rs
-+++ b/codex-rs/app-server/src/bespoke_event_handling.rs
-@@ -3643,10 +3643,14 @@ mod tests {
-                 PlanItemArg {
-                     step: "first".to_string(),
-                     status: StepStatus::Pending,
-+
-+                    progress: None,
-                 },
-                 PlanItemArg {
-                     step: "second".to_string(),
-                     status: StepStatus::Completed,
-+
-+                    progress: None,
-                 },
-             ],
-         };
 diff --git a/codex-rs/app-server-protocol/schema/json/ServerNotification.json b/codex-rs/app-server-protocol/schema/json/ServerNotification.json
-index 2c5639e..b58f9ee 100644
+index ab762dff5d1467b6ff8d1727ee54e61fcf0d1441..7e9ea10d6a8ee1bd13051ed06bc1bdc0e84a667c 100644
 --- a/codex-rs/app-server-protocol/schema/json/ServerNotification.json
 +++ b/codex-rs/app-server-protocol/schema/json/ServerNotification.json
-@@ -7301,6 +7301,16 @@
+@@ -7350,6 +7350,16 @@
          },
          "step": {
            "type": "string"
@@ -38,7 +19,7 @@ index 2c5639e..b58f9ee 100644
          }
        },
        "required": [
-@@ -7766,6 +7776,68 @@
+@@ -7815,6 +7825,68 @@
          "samplePaths"
        ],
        "type": "object"
@@ -107,7 +88,7 @@ index 2c5639e..b58f9ee 100644
      }
    },
    "description": "Notification sent from the server to the client.",
-@@ -9527,4 +9599,4 @@
+@@ -9596,4 +9668,4 @@
      }
    },
    "title": "ServerNotification"
@@ -115,10 +96,10 @@ index 2c5639e..b58f9ee 100644
 \ No newline at end of file
 +}
 diff --git a/codex-rs/app-server-protocol/schema/json/codex_app_server_protocol.v2.schemas.json b/codex-rs/app-server-protocol/schema/json/codex_app_server_protocol.v2.schemas.json
-index 8aec108..f85d6e9 100644
+index fc33e8ffa2f19775216a96c753f55298a121c16a..1d92994a5973416da365aaeefeeb7bfd60532a92 100644
 --- a/codex-rs/app-server-protocol/schema/json/codex_app_server_protocol.v2.schemas.json
 +++ b/codex-rs/app-server-protocol/schema/json/codex_app_server_protocol.v2.schemas.json
-@@ -14015,22 +14015,6 @@
+@@ -14086,22 +14086,6 @@
        "title": "PlanDeltaNotification",
        "type": "object"
      },
@@ -141,7 +122,7 @@ index 8aec108..f85d6e9 100644
      "PlanType": {
        "enum": [
          "free",
-@@ -20477,14 +20461,6 @@
+@@ -20589,14 +20573,6 @@
        "title": "StartupGatewayOAuthChangedNotification",
        "type": "object"
      },
@@ -156,7 +137,7 @@ index 8aec108..f85d6e9 100644
      "StrictReviewRequiredNotification": {
        "$schema": "http://json-schema.org/draft-07/schema#",
        "properties": {
-@@ -26135,6 +26111,16 @@
+@@ -26557,6 +26533,16 @@
          },
          "step": {
            "type": "string"
@@ -173,7 +154,7 @@ index 8aec108..f85d6e9 100644
          }
        },
        "required": [
-@@ -26479,27 +26465,6 @@
+@@ -26901,27 +26887,6 @@
        ],
        "type": "object"
      },
@@ -201,7 +182,7 @@ index 8aec108..f85d6e9 100644
      "UserInput": {
        "oneOf": [
          {
-@@ -27128,6 +27093,194 @@
+@@ -27550,6 +27515,194 @@
          "okOverridden"
        ],
        "type": "string"
@@ -397,7 +378,7 @@ index 8aec108..f85d6e9 100644
    },
    "title": "CodexAppServerProtocolV2",
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/ThreadReadResponse.json b/codex-rs/app-server-protocol/schema/json/v2/ThreadReadResponse.json
-index edd73dc..6620996 100644
+index 951ebd54e195b3d43f368ea164d742f49b3e90bc..36cca8b88f1fe80c47c15878e488f1177d593fb4 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/ThreadReadResponse.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/ThreadReadResponse.json
 @@ -1242,22 +1242,6 @@
@@ -438,7 +419,7 @@ index edd73dc..6620996 100644
      "SubAgentActivityKind": {
        "enum": [
          "started",
-@@ -3013,27 +2989,6 @@
+@@ -3020,27 +2996,6 @@
        ],
        "type": "string"
      },
@@ -466,7 +447,7 @@ index edd73dc..6620996 100644
      "UserInput": {
        "oneOf": [
          {
-@@ -3360,6 +3315,132 @@
+@@ -3367,6 +3322,132 @@
            "type": "object"
          }
        ]
@@ -600,7 +581,7 @@ index edd73dc..6620996 100644
    },
    "properties": {
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/ThreadResumeResponse.json b/codex-rs/app-server-protocol/schema/json/v2/ThreadResumeResponse.json
-index 23a9d77..86e5081 100644
+index a86fa6ca8e9bcf993847ae490589c30c611b8b28..0d483af4423d014ef8f1453a8686135e98a68999 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/ThreadResumeResponse.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/ThreadResumeResponse.json
 @@ -1376,22 +1376,6 @@
@@ -641,7 +622,7 @@ index 23a9d77..86e5081 100644
      "SubAgentActivityKind": {
        "enum": [
          "started",
-@@ -3236,27 +3212,6 @@
+@@ -3243,27 +3219,6 @@
        ],
        "type": "object"
      },
@@ -669,7 +650,7 @@ index 23a9d77..86e5081 100644
      "UserInput": {
        "oneOf": [
          {
-@@ -3583,6 +3538,132 @@
+@@ -3590,6 +3545,132 @@
            "type": "object"
          }
        ]
@@ -803,7 +784,7 @@ index 23a9d77..86e5081 100644
    },
    "properties": {
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/TurnPlanUpdatedNotification.json b/codex-rs/app-server-protocol/schema/json/v2/TurnPlanUpdatedNotification.json
-index 5a28ffb..45c2f35 100644
+index 5a28ffbf17d185238a2c7a9187e5a5ccafd89968..45c2f3533ec7e0d9cb230e48cf43bad3150450a5 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/TurnPlanUpdatedNotification.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/TurnPlanUpdatedNotification.json
 @@ -8,6 +8,16 @@
@@ -900,21 +881,21 @@ index 5a28ffb..45c2f35 100644
 \ No newline at end of file
 +}
 diff --git a/codex-rs/app-server-protocol/schema/typescript/v2/PlanItemArg.ts b/codex-rs/app-server-protocol/schema/typescript/v2/PlanItemArg.ts
-index a9c8acf..676371f 100644
+index a9c8acfa75e40ad0edc068de0688b164b42b3ecb..676371fdbf9f56a45ae022cdf231bdfdaeca99a2 100644
 --- a/codex-rs/app-server-protocol/schema/typescript/v2/PlanItemArg.ts
 +++ b/codex-rs/app-server-protocol/schema/typescript/v2/PlanItemArg.ts
 @@ -1,6 +1,7 @@
  // GENERATED CODE! DO NOT MODIFY BY HAND!
- 
+
  // This file was generated by [ts-rs](https://github.com/Aleph-Alpha/ts-rs). Do not edit this file manually.
 +import type { PlanProgress } from "./PlanProgress";
  import type { StepStatus } from "./StepStatus";
- 
+
 -export type PlanItemArg = { step: string, status: StepStatus, };
 +export type PlanItemArg = { step: string, status: StepStatus, progress?: PlanProgress, };
 diff --git a/codex-rs/app-server-protocol/schema/typescript/v2/PlanProgress.ts b/codex-rs/app-server-protocol/schema/typescript/v2/PlanProgress.ts
 new file mode 100644
-index 0000000..3645d88
+index 0000000000000000000000000000000000000000..3645d88c90017387a2addfbf5a8a0107b6689bcf
 --- /dev/null
 +++ b/codex-rs/app-server-protocol/schema/typescript/v2/PlanProgress.ts
 @@ -0,0 +1,5 @@
@@ -925,7 +906,7 @@ index 0000000..3645d88
 +export type PlanProgress = { id: string, current?: string, remaining?: string, remaining_seconds?: number, percent_complete?: number, estimated?: boolean, started_at_ms?: number, completed_at_ms?: number, deadline_at_ms?: number, };
 diff --git a/codex-rs/app-server-protocol/schema/typescript/v2/TurnPlanProgress.ts b/codex-rs/app-server-protocol/schema/typescript/v2/TurnPlanProgress.ts
 new file mode 100644
-index 0000000..198748d
+index 0000000000000000000000000000000000000000..198748d3aa7fc10221f3e566f39a98b81a487aa9
 --- /dev/null
 +++ b/codex-rs/app-server-protocol/schema/typescript/v2/TurnPlanProgress.ts
 @@ -0,0 +1,5 @@
@@ -935,23 +916,23 @@ index 0000000..198748d
 +
 +export type TurnPlanProgress = { id: string, current?: string, remaining?: string, remainingSeconds?: number, percentComplete?: number, estimated?: boolean, startedAtMs?: number, completedAtMs?: number, deadlineAtMs?: number, };
 diff --git a/codex-rs/app-server-protocol/schema/typescript/v2/TurnPlanStep.ts b/codex-rs/app-server-protocol/schema/typescript/v2/TurnPlanStep.ts
-index 22d1fbb..4eb189d 100644
+index 22d1fbb6b3f6036cbfecb56fd32c286696f9c912..4eb189dd16ba9f1132ab739ed1ddd4b7f305e983 100644
 --- a/codex-rs/app-server-protocol/schema/typescript/v2/TurnPlanStep.ts
 +++ b/codex-rs/app-server-protocol/schema/typescript/v2/TurnPlanStep.ts
 @@ -1,6 +1,7 @@
  // GENERATED CODE! DO NOT MODIFY BY HAND!
- 
+
  // This file was generated by [ts-rs](https://github.com/Aleph-Alpha/ts-rs). Do not edit this file manually.
 +import type { TurnPlanProgress } from "./TurnPlanProgress";
  import type { TurnPlanStepStatus } from "./TurnPlanStepStatus";
- 
+
 -export type TurnPlanStep = { step: string, status: TurnPlanStepStatus, };
 +export type TurnPlanStep = { step: string, status: TurnPlanStepStatus, progress?: TurnPlanProgress, };
 diff --git a/codex-rs/app-server-protocol/schema/typescript/v2/index.ts b/codex-rs/app-server-protocol/schema/typescript/v2/index.ts
-index 20eec47..fc9337e 100644
+index 21b03ccf83a56f94a2bfe3e6ff5281b545c3a572..367733018cb2bd5cd753a8bdc327bad1c055a56a 100644
 --- a/codex-rs/app-server-protocol/schema/typescript/v2/index.ts
 +++ b/codex-rs/app-server-protocol/schema/typescript/v2/index.ts
-@@ -396,6 +396,7 @@ export type { PermissionsRequestApprovalParams } from "./PermissionsRequestAppro
+@@ -397,6 +397,7 @@ export type { PermissionsRequestApprovalParams } from "./PermissionsRequestAppro
  export type { PermissionsRequestApprovalResponse } from "./PermissionsRequestApprovalResponse";
  export type { PlanDeltaNotification } from "./PlanDeltaNotification";
  export type { PlanItemArg } from "./PlanItemArg";
@@ -959,7 +940,7 @@ index 20eec47..fc9337e 100644
  export type { PluginAuthPolicy } from "./PluginAuthPolicy";
  export type { PluginAvailability } from "./PluginAvailability";
  export type { PluginDetail } from "./PluginDetail";
-@@ -685,6 +686,7 @@ export type { TurnInterruptParams } from "./TurnInterruptParams";
+@@ -696,6 +697,7 @@ export type { TurnInterruptParams } from "./TurnInterruptParams";
  export type { TurnInterruptResponse } from "./TurnInterruptResponse";
  export type { TurnItemsView } from "./TurnItemsView";
  export type { TurnModerationMetadataNotification } from "./TurnModerationMetadataNotification";
@@ -968,7 +949,7 @@ index 20eec47..fc9337e 100644
  export type { TurnPlanStepStatus } from "./TurnPlanStepStatus";
  export type { TurnPlanUpdatedNotification } from "./TurnPlanUpdatedNotification";
 diff --git a/codex-rs/app-server-protocol/src/protocol/v2/tests.rs b/codex-rs/app-server-protocol/src/protocol/v2/tests.rs
-index a9829d9..7e6c82b 100644
+index 94a9cfc91f011a37c1ed6a17e7904d7638d359a9..0bc83f4148e39939ab77f2c47e31972bd5a03f6f 100644
 --- a/codex-rs/app-server-protocol/src/protocol/v2/tests.rs
 +++ b/codex-rs/app-server-protocol/src/protocol/v2/tests.rs
 @@ -296,6 +296,17 @@ fn thread_resume_response_round_trips_initial_turns_page() {
@@ -1007,7 +988,7 @@ index a9829d9..7e6c82b 100644
          })
      );
 diff --git a/codex-rs/app-server-protocol/src/protocol/v2/turn.rs b/codex-rs/app-server-protocol/src/protocol/v2/turn.rs
-index 2db19fb..470a114 100644
+index 628231fb21ba194e7b6893eabd0e24444aa34f61..e8f6c6cfc0a0b5ce77b7bf4a2d093187353a765c 100644
 --- a/codex-rs/app-server-protocol/src/protocol/v2/turn.rs
 +++ b/codex-rs/app-server-protocol/src/protocol/v2/turn.rs
 @@ -15,6 +15,7 @@ use codex_protocol::models::ImageDetail;
@@ -1018,7 +999,7 @@ index 2db19fb..470a114 100644
  use codex_protocol::plan_tool::StepStatus as CorePlanStepStatus;
  use codex_protocol::turn_input::CyberAccessProgram as CoreCyberAccessProgram;
  use codex_protocol::user_input::ByteRange as CoreByteRange;
-@@ -653,6 +654,44 @@ pub struct TurnPlanUpdatedNotification {
+@@ -652,6 +653,44 @@ pub struct TurnPlanUpdatedNotification {
  pub struct TurnPlanStep {
      pub step: String,
      pub status: TurnPlanStepStatus,
@@ -1061,9 +1042,9 @@ index 2db19fb..470a114 100644
 +    #[ts(optional, type = "number")]
 +    pub deadline_at_ms: Option<u64>,
  }
- 
+
  #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq, JsonSchema, TS)]
-@@ -669,6 +708,39 @@ impl From<CorePlanItemArg> for TurnPlanStep {
+@@ -668,6 +707,39 @@ impl From<CorePlanItemArg> for TurnPlanStep {
          Self {
              step: value.step,
              status: value.status.into(),
@@ -1103,8 +1084,27 @@ index 2db19fb..470a114 100644
          }
      }
  }
+diff --git a/codex-rs/app-server/src/bespoke_event_handling.rs b/codex-rs/app-server/src/bespoke_event_handling.rs
+index 5aed2c695176576c81a103fbee8e57ba7358902d..cd42645b6141ea604bf742a195852752540cac93 100644
+--- a/codex-rs/app-server/src/bespoke_event_handling.rs
++++ b/codex-rs/app-server/src/bespoke_event_handling.rs
+@@ -3638,10 +3638,14 @@ mod tests {
+                 PlanItemArg {
+                     step: "first".to_string(),
+                     status: StepStatus::Pending,
++
++                    progress: None,
+                 },
+                 PlanItemArg {
+                     step: "second".to_string(),
+                     status: StepStatus::Completed,
++
++                    progress: None,
+                 },
+             ],
+         };
 diff --git a/codex-rs/core/src/session/mod.rs b/codex-rs/core/src/session/mod.rs
-index 0d4be50..eb9a475 100644
+index cb66dd82d8056b1e1c945b460926f0154eff3d84..85a565a5b53148472261664dc702db572608c2f8 100644
 --- a/codex-rs/core/src/session/mod.rs
 +++ b/codex-rs/core/src/session/mod.rs
 @@ -149,6 +149,8 @@ use codex_protocol::openai_models::ModelPreset;
@@ -1116,15 +1116,15 @@ index 0d4be50..eb9a475 100644
  use codex_protocol::protocol::FileChange;
  use codex_protocol::protocol::HasLegacyEvent;
  use codex_protocol::protocol::HistoryPosition;
-@@ -352,6 +354,7 @@ use crate::state::AutoCompactWindowIds;
+@@ -363,6 +365,7 @@ use crate::shell;
+ use crate::state::AutoCompactWindowIds;
  use crate::state::AutoCompactWindowSnapshot;
  use crate::state::PendingApproval;
- use crate::state::PendingRequestPermissions;
 +use crate::state::PlanProgressTimes;
  use crate::state::ReasoningEffortPin;
  use crate::state::SessionServices;
  use crate::state::SessionState;
-@@ -1874,6 +1877,8 @@ impl Session {
+@@ -1943,6 +1946,8 @@ impl Session {
              InitialHistory::Resumed(resumed_history) => {
                  let turn_context = self.new_default_turn().await;
                  let rollout_items = resumed_history.history;
@@ -1133,7 +1133,7 @@ index 0d4be50..eb9a475 100644
                  if matches!(
                      rollout_items
                          .iter()
-@@ -1945,6 +1950,26 @@ impl Session {
+@@ -2014,6 +2019,26 @@ impl Session {
              }
              InitialHistory::Forked(mut rollout_items) => {
                  let turn_context = self.new_default_turn().await;
@@ -1160,7 +1160,7 @@ index 0d4be50..eb9a475 100644
                  for record in &mut rollout_items {
                      if let RolloutItem::ResponseItem(envelope) = record {
                          self.assign_missing_response_item_id(&mut envelope.item);
-@@ -1989,6 +2014,12 @@ impl Session {
+@@ -2062,6 +2087,12 @@ impl Session {
                      }
                  }
                  self.persist_rollout_items(&rollout_items).await;
@@ -1173,10 +1173,10 @@ index 0d4be50..eb9a475 100644
                  if self.preserve_parent_tool_declarations() {
                      let notice = DeveloperInstructions::new(
                          "<mcp_tools>\nMCP tools are unavailable for this request.\n</mcp_tools>",
-@@ -2819,6 +2850,109 @@ impl Session {
+@@ -2893,6 +2924,109 @@ impl Session {
              .await;
      }
- 
+
 +    /// Normalize model-reported progress with thread-scoped server timestamps, then persist and
 +    /// publish the same snapshot while holding only the dedicated plan lock.
 +    pub(crate) async fn send_plan_update(
@@ -1284,7 +1284,7 @@ index 0d4be50..eb9a475 100644
      pub(crate) async fn send_event(&self, turn_context: &TurnContext, msg: EventMsg) {
          crate::agent::turn_metrics::record_terminal_event(turn_context, &msg);
 diff --git a/codex-rs/core/src/state/mod.rs b/codex-rs/core/src/state/mod.rs
-index 36e95df..125a603 100644
+index cd16898af82f72fcaa14eb086d9ffb7f0bf9ec79..cec9fe5a021bbdebae8cad7d7e78501ddc16b482 100644
 --- a/codex-rs/core/src/state/mod.rs
 +++ b/codex-rs/core/src/state/mod.rs
 @@ -8,6 +8,7 @@ pub(crate) use crate::tools::ExecutedToolCalls;
@@ -1296,7 +1296,7 @@ index 36e95df..125a603 100644
  pub(crate) use session::SessionState;
  pub(crate) use turn::ActiveTurn;
 diff --git a/codex-rs/core/src/state/session.rs b/codex-rs/core/src/state/session.rs
-index c10587f..617505a 100644
+index faa2bb41d228bece912571ccc3a31e98340f2b41..db28971ee10148dd0f29e7cd86dc37db14f20888 100644
 --- a/codex-rs/core/src/state/session.rs
 +++ b/codex-rs/core/src/state/session.rs
 @@ -6,6 +6,7 @@ use codex_protocol::models::BaseInstructionsProvenance;
@@ -1314,7 +1314,7 @@ index c10587f..617505a 100644
 +use tokio::sync::Mutex;
  use tokio_util::sync::CancellationToken;
  use tokio_util::task::AbortOnDropHandle;
- 
+
 @@ -96,6 +98,8 @@ pub(crate) struct SessionState {
      pub(crate) history_reset: CancellationToken,
      pub(crate) latest_rate_limits: Option<RateLimitSnapshot>,
@@ -1327,7 +1327,7 @@ index c10587f..617505a 100644
 @@ -127,6 +131,12 @@ pub(crate) struct SessionState {
      initial_settings_pending: bool,
  }
- 
+
 +#[derive(Clone, Copy)]
 +pub(crate) struct PlanProgressTimes {
 +    pub(crate) started_at_ms: Option<u64>,
@@ -1346,7 +1346,7 @@ index c10587f..617505a 100644
              mcp_dependency_prompted: HashSet::new(),
              previous_turn_settings: None,
 diff --git a/codex-rs/core/src/tools/handlers/plan.rs b/codex-rs/core/src/tools/handlers/plan.rs
-index 92db3e7..29704a2 100644
+index 92db3e72d074c16a6ed8d83306fea84fda84dfcb..29704a2d36de44388e8afeedc3e0073e1fe94369 100644
 --- a/codex-rs/core/src/tools/handlers/plan.rs
 +++ b/codex-rs/core/src/tools/handlers/plan.rs
 @@ -11,10 +11,10 @@ use codex_protocol::config_types::ModeKind;
@@ -1358,19 +1358,19 @@ index 92db3e7..29704a2 100644
  use codex_tools::ToolSpec;
  use serde_json::Value as JsonValue;
 +use std::collections::HashSet;
- 
+
  pub struct PlanHandler;
- 
+
 @@ -89,9 +89,8 @@ impl PlanHandler {
          }
- 
+
          let args = parse_update_plan_arguments(&arguments)?;
 -        session
 -            .send_event(turn.as_ref(), EventMsg::PlanUpdate(args))
 -            .await;
 +        validate_plan_progress(&args)?;
 +        session.send_plan_update(turn.as_ref(), args).await;
- 
+
          Ok(boxed_tool_output(PlanToolOutput))
      }
 @@ -108,3 +107,34 @@ fn parse_update_plan_arguments(arguments: &str) -> Result<UpdatePlanArgs, Functi
@@ -1409,12 +1409,12 @@ index 92db3e7..29704a2 100644
 +    Ok(())
 +}
 diff --git a/codex-rs/core/src/tools/handlers/plan_spec.rs b/codex-rs/core/src/tools/handlers/plan_spec.rs
-index d8ce957..d752570 100644
+index d8ce95767b0e99657b72915d07677d6322313601..d75257060ffc31e978a24208d9c18b7d5b453da1 100644
 --- a/codex-rs/core/src/tools/handlers/plan_spec.rs
 +++ b/codex-rs/core/src/tools/handlers/plan_spec.rs
 @@ -5,6 +5,47 @@ use serde_json::json;
  use std::collections::BTreeMap;
- 
+
  pub fn create_update_plan_tool() -> ToolSpec {
 +    let progress_properties = BTreeMap::from([
 +        (
@@ -1466,7 +1466,7 @@ index d8ce957..d752570 100644
          ),
 +        ("progress".to_string(), progress),
      ]);
- 
+
      let properties = BTreeMap::from([
 @@ -43,7 +85,7 @@ pub fn create_update_plan_tool() -> ToolSpec {
          name: "update_plan".to_string(),
@@ -1478,12 +1478,12 @@ index d8ce957..d752570 100644
          .to_string(),
          strict: false,
 diff --git a/codex-rs/protocol/src/plan_tool.rs b/codex-rs/protocol/src/plan_tool.rs
-index affb4c1..30ed665 100644
+index affb4c1896b604356984fa0e1202178e961c8bbb..30ed6651cccc9c1ce775c34f039600158af9c2d2 100644
 --- a/codex-rs/protocol/src/plan_tool.rs
 +++ b/codex-rs/protocol/src/plan_tool.rs
 @@ -4,7 +4,7 @@ use serde::Serialize;
  use ts_rs::TS;
- 
+
  // Types for the TODO tool arguments matching codex-vscode/todo-mcp/src/main.rs
 -#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, TS)]
 +#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, TS)]
@@ -1493,7 +1493,7 @@ index affb4c1..30ed665 100644
 @@ -12,14 +12,59 @@ pub enum StepStatus {
      Completed,
  }
- 
+
 -#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, TS)]
 +#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, TS)]
  #[serde(deny_unknown_fields)]
@@ -1505,7 +1505,7 @@ index affb4c1..30ed665 100644
 +    #[ts(optional)]
 +    pub progress: Option<PlanProgress>,
  }
- 
+
 -#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, TS)]
 +/// Progress details supplied for one stable task ID within a thread.
 +#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, TS)]
@@ -1602,10 +1602,10 @@ index affb4c1..30ed665 100644
 +    }
 +}
 diff --git a/codex-rs/tui/Cargo.toml b/codex-rs/tui/Cargo.toml
-index c2db247..90fc6eb 100644
+index b31c75713577b7168930147374968441afe8a501..aeed93d84090f1a0eda3e07954fedc67232ae735 100644
 --- a/codex-rs/tui/Cargo.toml
 +++ b/codex-rs/tui/Cargo.toml
-@@ -119,7 +119,9 @@ textwrap = { workspace = true }
+@@ -123,7 +123,9 @@ textwrap = { workspace = true }
  thiserror = { workspace = true }
  tokio = { workspace = true, features = [
      "io-std",
@@ -1616,10 +1616,10 @@ index c2db247..90fc6eb 100644
      "rt-multi-thread",
      "signal",
 diff --git a/codex-rs/tui/src/chatwidget/protocol.rs b/codex-rs/tui/src/chatwidget/protocol.rs
-index d08b5ee..94e02c7 100644
+index 075e0f671ca50b465ebf9e57f47623f0f9779098..3a5f4450fce829bd11d3ff50e8c08e5b622cc14c 100644
 --- a/codex-rs/tui/src/chatwidget/protocol.rs
 +++ b/codex-rs/tui/src/chatwidget/protocol.rs
-@@ -245,6 +245,7 @@ impl ChatWidget {
+@@ -279,6 +279,7 @@ impl ChatWidget {
                                  TurnPlanStepStatus::InProgress => UpdatePlanItemStatus::InProgress,
                                  TurnPlanStepStatus::Completed => UpdatePlanItemStatus::Completed,
                              },
@@ -1628,10 +1628,10 @@ index d08b5ee..94e02c7 100644
                          .collect(),
                  })
 diff --git a/codex-rs/tui/src/chatwidget/tests/plan_mode.rs b/codex-rs/tui/src/chatwidget/tests/plan_mode.rs
-index 0f99fae..9b2999b 100644
+index 570c24acc0b260e5fbee39cd53b38fab46091b85..a2fd67e89558ee782f05e9fdea75af17d3e7dfbe 100644
 --- a/codex-rs/tui/src/chatwidget/tests/plan_mode.rs
 +++ b/codex-rs/tui/src/chatwidget/tests/plan_mode.rs
-@@ -949,6 +949,8 @@ async fn plan_implementation_popup_skips_without_proposed_plan() {
+@@ -947,6 +947,8 @@ async fn plan_implementation_popup_skips_without_proposed_plan() {
          plan: vec![PlanItemArg {
              step: "First".to_string(),
              status: StepStatus::Pending,
@@ -1640,7 +1640,7 @@ index 0f99fae..9b2999b 100644
          }],
      });
      chat.on_task_complete(
-@@ -1089,6 +1091,8 @@ async fn plan_implementation_popup_skips_when_rate_limit_prompt_pending() {
+@@ -1087,6 +1089,8 @@ async fn plan_implementation_popup_skips_when_rate_limit_prompt_pending() {
          plan: vec![PlanItemArg {
              step: "First".to_string(),
              status: StepStatus::Pending,
@@ -1671,7 +1671,7 @@ index 0f99fae..9b2999b 100644
          ],
      };
 diff --git a/codex-rs/tui/src/history_cell/plans.rs b/codex-rs/tui/src/history_cell/plans.rs
-index 830fb5d..d279bf9 100644
+index 830fb5d991c83d7dc655e7b097656dfed12a77f5..d279bf961104dd94f385e6084fb8a47ed0b4cc80 100644
 --- a/codex-rs/tui/src/history_cell/plans.rs
 +++ b/codex-rs/tui/src/history_cell/plans.rs
 @@ -360,7 +360,7 @@ impl HistoryCell for PlanUpdateCell {
@@ -1693,10 +1693,10 @@ index 830fb5d..d279bf9 100644
              }
          }
 diff --git a/codex-rs/tui/src/history_cell/tests.rs b/codex-rs/tui/src/history_cell/tests.rs
-index 2d603fb..fae8adb 100644
+index 9f29dd094ea6d09f33673e633771e892c5d26802..b5d29e771696a97a02bbcd6b482a0a6b5af1eb87 100644
 --- a/codex-rs/tui/src/history_cell/tests.rs
 +++ b/codex-rs/tui/src/history_cell/tests.rs
-@@ -2487,18 +2487,22 @@ fn plan_update_with_note_and_wrapping_snapshot() {
+@@ -2489,18 +2489,22 @@ fn plan_update_with_note_and_wrapping_snapshot() {
                  PlanItemArg {
                      step: "Investigate existing error paths and logging around HTTP timeouts".into(),
                      status: StepStatus::Completed,
@@ -1719,30 +1719,30 @@ index 2d603fb..fae8adb 100644
                  },
              ],
          };
-@@ -2524,11 +2528,13 @@ fn plan_update_without_note_snapshot() {
+@@ -2526,11 +2530,13 @@ fn plan_update_without_note_snapshot() {
                  step: "Define error taxonomy".into(),
                  status: StepStatus::InProgress,
- 
+
 +                progress: None,
              },
              PlanItemArg {
                  step: "Implement mapping to user messages".into(),
                  status: StepStatus::Pending,
- 
+
 +                progress: None,
              },
          ],
      };
-@@ -2551,6 +2557,7 @@ fn plan_update_does_not_split_url_like_tokens_in_note_or_step() {
+@@ -2553,6 +2559,7 @@ fn plan_update_does_not_split_url_like_tokens_in_note_or_step() {
              step: format!("Validate callbacks under {step_url} before rollout."),
              status: StepStatus::InProgress,
- 
+
 +            progress: None,
          }],
      };
- 
+
 diff --git a/codex-rs/tui/src/transcript_view/source_cell_tests.rs b/codex-rs/tui/src/transcript_view/source_cell_tests.rs
-index 9a28857..e95bc74 100644
+index 9a2885738aae090ae88b9e7c46a9cdeec16d4613..e95bc74b38a141fec12b5b73afe86bb905f22640 100644
 --- a/codex-rs/tui/src/transcript_view/source_cell_tests.rs
 +++ b/codex-rs/tui/src/transcript_view/source_cell_tests.rs
 @@ -44,6 +44,8 @@ fn plan_copy_retains_checkboxes_but_omits_wrapping_gutters() {

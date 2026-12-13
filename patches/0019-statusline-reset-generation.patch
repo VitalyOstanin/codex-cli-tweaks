@@ -1,6 +1,8 @@
+diff --git a/codex-rs/app-server/src/request_processors/account_processor/rate_limit_resets.rs b/codex-rs/app-server/src/request_processors/account_processor/rate_limit_resets.rs
+index 5a1ee4c0e660ea77145d8e9c2f440908d18cb4d8..a1533c26b2a09010e1143a4b801090a05e2f43e0 100644
 --- a/codex-rs/app-server/src/request_processors/account_processor/rate_limit_resets.rs
 +++ b/codex-rs/app-server/src/request_processors/account_processor/rate_limit_resets.rs
-@@ -78,6 +78,11 @@
+@@ -78,6 +78,11 @@ impl AccountRequestProcessor {
          .await
          .map_err(|_| internal_error("rate limit reset consume timed out"))?
          .map_err(|err| internal_error(format!("failed to consume rate limit reset: {err}")))?;
@@ -12,10 +14,10 @@
          let outcome = match response.code {
              BackendConsumeRateLimitResetCreditCode::Reset => {
                  ConsumeAccountRateLimitResetCreditOutcome::Reset
-@@ -115,6 +120,62 @@
+@@ -115,6 +120,62 @@ impl AccountRequestProcessor {
      }
  }
- 
+
 +fn publish_statusline_reset_generation(codex_home: &Path) -> std::io::Result<()> {
 +    let generation_path = codex_home.join("statusline-reset-generation");
 +    codex_core::path_utils::write_atomically(&generation_path, &uuid::Uuid::now_v7().to_string())

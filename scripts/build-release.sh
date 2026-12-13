@@ -3,7 +3,7 @@ set -euo pipefail
 
 root=$(pwd)
 target=x86_64-unknown-linux-gnu
-artifact=codex-0.174.0-x86_64-linux
+artifact=codex-0.177.3-x86_64-linux
 manifest_dir="$root/third_party/v8"
 output="$root/build-output"
 cache="$root/.build-cache/rusty-v8"
@@ -36,7 +36,7 @@ release_url="https://github.com/openai/codex/releases/download/rusty-v8-v${versi
 export RUSTY_V8_ARCHIVE="$cache/$archive"
 export RUSTY_V8_SRC_BINDING_PATH="$cache/$binding"
 export RUSTFLAGS="-C link-arg=-Wl,--threads=3"
-export STABLE_GIT_COMMIT=2d42293d1d32079068f1e4ed8aa70fdbf146ec01
+export STABLE_GIT_COMMIT=58a34cdec07973026e933ce8ee6d436df11d22b9
 
 if [[ "${1:-}" == preflight ]]; then
     exit 0

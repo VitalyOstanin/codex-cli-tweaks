@@ -1,0 +1,48 @@
+#!/usr/bin/python3
+"""Route meeting and Telegram message links to their desktop handlers."""
+
+import os
+import re
+import sys
+from urllib.parse import urlsplit
+
+
+KTALK_HOST = re.compile(r"(?:[a-z0-9-]+\.)*ktalk\.ru", re.IGNORECASE | re.ASCII)
+
+
+def destination(url):
+    try:
+        parts = urlsplit(url)
+    except ValueError:
+        return url
+    if (
+        parts.scheme != "https"
+        or not url.lower().startswith("https://")
+        or any(character.isspace() or character == "\\" for character in url)
+        or any(ord(character) < 32 or ord(character) == 127 for character in url)
+    ):
+        return url
+    if KTALK_HOST.fullmatch(parts.netloc):
+        return "ktalk://" + url[8:]
+    if parts.netloc.lower() == "t.me" and not parts.query and not parts.fragment:
+        message = re.fullmatch(r"/c/([1-9][0-9]*)/([1-9][0-9]*)", parts.path)
+        if message:
+            return f"tg://privatepost?channel={message[1]}&post={message[2]}"
+    return url
+
+
+def main():
+    if len(sys.argv) != 2:
+        sys.exit("Usage: codex-open-link URL")
+    # When used as BROWSER, prevent xdg-open from calling this script again.
+    if os.environ.get("BROWSER") == sys.argv[0]:
+        previous_browser = os.environ.pop("CODEX_PREVIOUS_BROWSER", None)
+        if previous_browser:
+            os.environ["BROWSER"] = previous_browser
+        else:
+            os.environ.pop("BROWSER", None)
+    os.execvp("xdg-open", ["xdg-open", destination(sys.argv[1])])
+
+
+if __name__ == "__main__":
+    main()

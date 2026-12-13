@@ -1,36 +1,36 @@
 diff --git a/codex-rs/skills/src/assets/samples/create-statusline/references/statusline.d.ts b/codex-rs/skills/src/assets/samples/create-statusline/references/statusline.d.ts
-index 0481f8c..2351dda 100644
+index 53ffde743b5b4fc8a184118357289f3b52da7d47..e664bca520bb248a47ac3a6fd76c1456aa2c3a74 100644
 --- a/codex-rs/skills/src/assets/samples/create-statusline/references/statusline.d.ts
 +++ b/codex-rs/skills/src/assets/samples/create-statusline/references/statusline.d.ts
 @@ -6,7 +6,7 @@ export type AccountWorkspace = { headline: string, };
- 
+
  export type Agent = { state: RunState, };
- 
+
 -export type App = { cli_version: string, display_mode: DisplayMode, };
 +export type App = { cli_version: string, display_mode: DisplayMode, width?: number, };
- 
+
  export type Approval = { policy: ApprovalPolicy, reviewer: ApprovalReviewer, };
- 
-@@ -51,6 +51,8 @@ export type Element = { "type": "text", props?: TextProps, children: Array<Eleme
- 
+
+@@ -50,6 +50,8 @@ export type Element = { "type": "text", props?: TextProps, children: Array<Eleme
+
  export type FileSystem = { "type": "restricted" } | { "type": "unrestricted" };
- 
+
 +export type Goal = { objective: string, status: "active" | "paused" | "blocked" | "usageLimited" | "budgetLimited" | "complete", };
 +
  /**
   * A six-digit sRGB color in `#RRGGBB` form.
   */
-@@ -124,7 +126,7 @@ export type TaskProgress = { completed: number, total: number, };
- 
+@@ -125,7 +127,7 @@ export type TaskProgress = { completed: number, total: number, };
+
  export type TextWeight = "normal" | "bold";
- 
+
 -export type Thread = { id: string, name: string | null, agent: Agent, model: Model, workspace: Workspace, usage: Usage, task_progress?: TaskProgress, approval?: Approval, permissions?: Permissions, };
 +export type Thread = { id: string, name: string | null, agent: Agent, model: Model, workspace: Workspace, usage: Usage, task_progress?: TaskProgress, goal?: Goal, approval?: Approval, permissions?: Permissions, };
- 
+
  export type TokenUsage = { total_input_tokens: number, cache_read_input_tokens: number, cache_write_input_tokens: number, other_input_tokens: number, output_tokens: number, };
- 
+
 diff --git a/codex-rs/tui/src/bottom_pane/status_line_style.rs b/codex-rs/tui/src/bottom_pane/status_line_style.rs
-index 59426ad..2db7368 100644
+index 59426adf576bb3c0b9db3962de690ae22ed34d18..2db736876aa756d788481a067d3e72d574a7e39b 100644
 --- a/codex-rs/tui/src/bottom_pane/status_line_style.rs
 +++ b/codex-rs/tui/src/bottom_pane/status_line_style.rs
 @@ -114,6 +114,7 @@ pub(crate) fn status_line_from_segments<I>(
@@ -94,7 +94,7 @@ index 59426ad..2db7368 100644
 @@ -252,6 +267,36 @@ mod tests {
              .collect::<String>()
      }
- 
+
 +    #[test]
 +    fn weekly_limit_color_applies_only_to_the_weekly_segment() {
 +        let segments = [
@@ -201,7 +201,7 @@ index 59426ad..2db7368 100644
          .expect("status line")
          .line;
 diff --git a/codex-rs/tui/src/bottom_pane/status_surface_preview.rs b/codex-rs/tui/src/bottom_pane/status_surface_preview.rs
-index 414db2c..5181a8f 100644
+index 414db2ce0ac194026a3d5d32ca2158b54c21c9c0..5181a8fdd58f50a70e722558a35bd38acc2775d4 100644
 --- a/codex-rs/tui/src/bottom_pane/status_surface_preview.rs
 +++ b/codex-rs/tui/src/bottom_pane/status_surface_preview.rs
 @@ -304,6 +304,7 @@ impl StatusSurfacePreviewData {
@@ -213,7 +213,7 @@ index 414db2c..5181a8f 100644
      }
  }
 diff --git a/codex-rs/tui/src/chatwidget/snapshots/codex_tui__chatwidget__tests__status_line_setup_popup_rate_limits.snap b/codex-rs/tui/src/chatwidget/snapshots/codex_tui__chatwidget__tests__status_line_setup_popup_rate_limits.snap
-index 6b6cd08..bbcc92a 100644
+index 6b6cd080bde46b25e49072ecb41c652a4ea2c21a..bbcc92a0830206d312bf5163de2801654ea535d4 100644
 --- a/codex-rs/tui/src/chatwidget/snapshots/codex_tui__chatwidget__tests__status_line_setup_popup_rate_limits.snap
 +++ b/codex-rs/tui/src/chatwidget/snapshots/codex_tui__chatwidget__tests__status_line_setup_popup_rate_limits.snap
 @@ -16,5 +16,5 @@ expression: status_line_popup_snapshot(&mut chat)
@@ -224,7 +224,7 @@ index 6b6cd08..bbcc92a 100644
 +  monthly 65% left · 7d: 50%
    space toggle · ←/→ reorder · enter save · esc cancel
 diff --git a/codex-rs/tui/src/chatwidget/snapshots/codex_tui__chatwidget__tests__status_surface_previews_rate_limits.snap b/codex-rs/tui/src/chatwidget/snapshots/codex_tui__chatwidget__tests__status_surface_previews_rate_limits.snap
-index 4ac0747..e452589 100644
+index 4ac07474864e8ba3504bce0af388db1c384f94ad..e4525894a443dfb35de30fa47208b5724ae70cfe 100644
 --- a/codex-rs/tui/src/chatwidget/snapshots/codex_tui__chatwidget__tests__status_surface_previews_rate_limits.snap
 +++ b/codex-rs/tui/src/chatwidget/snapshots/codex_tui__chatwidget__tests__status_surface_previews_rate_limits.snap
 @@ -2,5 +2,5 @@
@@ -236,7 +236,7 @@ index 4ac0747..e452589 100644
 +status line: monthly 65% left · 7d: 50%
 +terminal title: monthly 65% left | 7d: 50%
 diff --git a/codex-rs/tui/src/chatwidget/snapshots/codex_tui__chatwidget__tests__terminal_title_setup_popup_rate_limits.snap b/codex-rs/tui/src/chatwidget/snapshots/codex_tui__chatwidget__tests__terminal_title_setup_popup_rate_limits.snap
-index 3eca27b..697da8b 100644
+index 3eca27be4d10d59f3a288d19aeb24f01b6384db8..697da8b51c5d280c9fcf741caca98d1b013662a5 100644
 --- a/codex-rs/tui/src/chatwidget/snapshots/codex_tui__chatwidget__tests__terminal_title_setup_popup_rate_limits.snap
 +++ b/codex-rs/tui/src/chatwidget/snapshots/codex_tui__chatwidget__tests__terminal_title_setup_popup_rate_limits.snap
 @@ -16,5 +16,5 @@ expression: terminal_title_popup_snapshot(&mut chat)
@@ -247,13 +247,13 @@ index 3eca27b..697da8b 100644
 +  monthly 65% left | 7d: 50%
    space toggle · ←/→ reorder · enter save · esc cancel
 diff --git a/codex-rs/tui/src/chatwidget/status_controls.rs b/codex-rs/tui/src/chatwidget/status_controls.rs
-index 0f70403..517b4bf 100644
+index 6fce03a9efe419ea7745386fd8273c00e539fd5d..4a0e4ce10208799d94d66dfb37bbd54ef49a15ce 100644
 --- a/codex-rs/tui/src/chatwidget/status_controls.rs
 +++ b/codex-rs/tui/src/chatwidget/status_controls.rs
 @@ -9,6 +9,17 @@ use crate::bottom_pane::StatusLine;
  use crate::bottom_pane::terminal_title_setup;
  use crate::status::thread_cost_micros;
- 
+
 +pub(super) const WEEKLY_LIMIT_SECONDS: i64 = 604_800;
 +
 +pub(super) fn limit_reset_and_remaining(
@@ -268,7 +268,7 @@ index 0f70403..517b4bf 100644
  impl ChatWidget {
      /// Update the status indicator header and details.
      ///
-@@ -446,8 +457,28 @@ impl ChatWidget {
+@@ -450,8 +461,28 @@ impl ChatWidget {
          label: &str,
      ) -> Option<String> {
          let window = window?;
@@ -297,25 +297,25 @@ index 0f70403..517b4bf 100644
 +        }
 +        Some(display)
      }
- 
+
      pub(super) fn status_line_reasoning_effort_label(
 diff --git a/codex-rs/tui/src/chatwidget/status_surfaces.rs b/codex-rs/tui/src/chatwidget/status_surfaces.rs
-index 5844772..3f355c5 100644
+index b8fe8a42c4906ad7d3cb1e82e56241ecb7d02790..c5c9b5d5175540595c0c6237f13672c32de5ff8e 100644
 --- a/codex-rs/tui/src/chatwidget/status_surfaces.rs
 +++ b/codex-rs/tui/src/chatwidget/status_surfaces.rs
 @@ -3,6 +3,8 @@
  //! Keeping this logic in a focused submodule makes the additive title/status
  //! behavior easier to review without paging through the rest of `chatwidget.rs`.
- 
+
 +use super::status_controls::WEEKLY_LIMIT_SECONDS;
 +use super::status_controls::limit_reset_and_remaining;
  use super::*;
+ use crate::app_server_session::user_message_submission::same_cloud_speed;
  use crate::bottom_pane::status_line_from_segments;
- use crate::branch_summary;
-@@ -196,11 +198,17 @@ impl ChatWidget {
+@@ -226,11 +228,17 @@ impl ChatWidget {
              }
          }
- 
+
 +        let weekly_color = self
 +            .rate_limit_snapshots_by_limit_id
 +            .get("codex")
@@ -330,10 +330,10 @@ index 5844772..3f355c5 100644
          );
          self.set_status_line(line.map(Into::into));
      }
-@@ -1179,6 +1187,61 @@ fn weekly_status_window(
+@@ -1266,6 +1274,61 @@ fn weekly_status_window(
          .or_else(|| snapshot.secondary.as_ref().map(|window| (window, true)))
  }
- 
+
 +fn weekly_limit_color(
 +    window: &RateLimitWindowDisplay,
 +    now: chrono::DateTime<chrono::Utc>,
@@ -393,7 +393,7 @@ index 5844772..3f355c5 100644
      snapshot: &'a RateLimitSnapshotDisplay,
      label: &str,
 diff --git a/codex-rs/tui/src/chatwidget/statusline_contract_tests.rs b/codex-rs/tui/src/chatwidget/statusline_contract_tests.rs
-index 806c405..d699198 100644
+index 3fb26449c640c785a1b7b7c173b63b8f1d167326..11751c0d34de32cd67bb2ab20e5d9149ddf3b512 100644
 --- a/codex-rs/tui/src/chatwidget/statusline_contract_tests.rs
 +++ b/codex-rs/tui/src/chatwidget/statusline_contract_tests.rs
 @@ -26,6 +26,7 @@ fn statusline_typescript_contract_matches_the_bundled_reference() -> color_eyre:
@@ -404,60 +404,20 @@ index 806c405..d699198 100644
          "TaskProgress",
          "UiTree",
          "RowElement",
-diff --git a/codex-rs/tui/src/chatwidget/statusline_reader.rs b/codex-rs/tui/src/chatwidget/statusline_reader.rs
-index 313b967..94266b4 100644
---- a/codex-rs/tui/src/chatwidget/statusline_reader.rs
-+++ b/codex-rs/tui/src/chatwidget/statusline_reader.rs
-@@ -21,6 +21,7 @@ use crate::statusline_provider::ResolvedStatuslineProvider;
- use crate::statusline_provider::StatuslineProvider;
- use crate::ui_tree::UiNode;
- use crate::ui_tree::UiTree;
-+use codex_config::McpServerTransportConfig;
- use codex_config::types::StatusLineProviderId;
- use codex_config::types::StatusLineSelection;
- use codex_protocol::ThreadId;
-@@ -189,8 +190,27 @@ impl ChatWidget {
-             }
-             ReadStep::Snapshot(backend, reply) => {
-                 if backend == owner.backend_id()
--                    && let Some(state) = self.provider_statusline_state(owner).await
-+                    && let Some(mut state) = self.statusline_state()
-                 {
-+                    // The objective can contain private text. Only the opted-in local
-+                    // personal provider receives it.
-+                    if !owner.uses_remote_workspace()
-+                        && self.selected_statusline_provider().is_some_and(|id| {
-+                            id.server == "personal_statusline"
-+                                && config
-+                                    .mcp_servers
-+                                    .get()
-+                                    .get(&id.server)
-+                                    .is_some_and(|server| {
-+                                        matches!(
-+                                            &server.transport,
-+                                            McpServerTransportConfig::Stdio { .. }
-+                                        )
-+                                    })
-+                        })
-+                    {
-+                        self.include_goal_in_statusline(&mut state);
-+                    }
-                     let _ = reply.send(state);
-                 }
-             }
 diff --git a/codex-rs/tui/src/chatwidget/statusline_state.rs b/codex-rs/tui/src/chatwidget/statusline_state.rs
-index 8548313..6f7bee7 100644
+index adb2006ed24e5d48d5a66b5c0582698fe2854be6..d336372aa3b922ca3c66f6397d1148ab06c09225 100644
 --- a/codex-rs/tui/src/chatwidget/statusline_state.rs
 +++ b/codex-rs/tui/src/chatwidget/statusline_state.rs
-@@ -11,6 +11,7 @@ use crate::app_server_session::AppServerSession;
+@@ -11,6 +11,8 @@ use crate::app_server_session::AppServerSession;
  use crate::bottom_pane::StatusLineItem;
  use crate::session_state::ConfirmedPermissions;
  use crate::version::CODEX_CLI_VERSION;
 +use codex_app_server_protocol::ThreadGoalStatus;
++use codex_config::McpServerTransportConfig;
  use codex_protocol::config_types::ApprovalsReviewer as ConfigReviewer;
  use codex_protocol::config_types::SERVICE_TIER_DEFAULT_REQUEST_VALUE;
  use codex_protocol::models::ManagedFileSystemPermissions as ManagedFileSystem;
-@@ -40,6 +41,9 @@ pub(crate) struct StatuslineState {
+@@ -40,6 +42,9 @@ pub(crate) struct StatuslineState {
  struct StatuslineStateApp {
      cli_version: &'static str,
      display_mode: crate::history_cell::HistoryRenderMode,
@@ -465,9 +425,9 @@ index 8548313..6f7bee7 100644
 +    #[cfg_attr(test, ts(optional))]
 +    width: Option<u16>,
  }
- 
+
  #[derive(Serialize)]
-@@ -75,6 +79,9 @@ struct StatuslineStateThread {
+@@ -75,6 +80,9 @@ struct StatuslineStateThread {
      task_progress: Option<StatuslineTaskProgress>,
      #[serde(skip_serializing_if = "Option::is_none")]
      #[cfg_attr(test, ts(optional))]
@@ -477,10 +437,10 @@ index 8548313..6f7bee7 100644
      approval: Option<StatuslineStateApproval>,
      #[serde(skip_serializing_if = "Option::is_none")]
      #[cfg_attr(test, ts(optional))]
-@@ -92,6 +99,18 @@ struct StatuslineTaskProgress {
+@@ -92,6 +100,18 @@ struct StatuslineTaskProgress {
      total: usize,
  }
- 
+
 +#[derive(Serialize)]
 +#[cfg_attr(
 +    test,
@@ -496,20 +456,37 @@ index 8548313..6f7bee7 100644
  #[derive(Serialize)]
  #[cfg_attr(
      test,
-@@ -310,9 +329,11 @@ impl ChatWidget {
-         let id = self.thread_id?;
-         let permissions = self.confirmed_permissions.as_deref();
-         let selected_model = self.current_model();
--            let app = StatuslineStateApp {
+@@ -300,6 +320,17 @@ impl ChatWidget {
+             state.thread.permissions =
+                 Some(StatuslineStatePermissions::new(snapshot, &live.profile));
+         }
++        // Keep the objective on the opted-in local personal provider.
++        if !owner.uses_remote_workspace()
++            && self.selected_statusline_provider().is_some_and(|id| {
++                id.server == "personal_statusline"
++                    && self.config.mcp_servers.get().get(&id.server).is_some_and(|server| {
++                        matches!(&server.transport, McpServerTransportConfig::Stdio { .. })
++                    })
++            })
++        {
++            self.include_goal_in_statusline(&mut state);
++        }
+         Some(state)
+     }
+
+@@ -320,9 +351,11 @@ impl ChatWidget {
+                     None | Some(SERVICE_TIER_DEFAULT_REQUEST_VALUE)
+                 )
+                 || tier_display_name.is_some());
 +        let width = self.bottom_pane.status_line_area().width;
-+        let app = StatuslineStateApp {
+         let app = StatuslineStateApp {
              cli_version: CODEX_CLI_VERSION,
              display_mode: self.history_render_mode(),
 +            width: (width > 0).then_some(width),
          };
          let config = StatuslineStateConfig {
              statusline_items: self.status_line_items_with_invalids().0,
-@@ -383,6 +404,7 @@ impl ChatWidget {
+@@ -392,6 +425,7 @@ impl ChatWidget {
                      .transcript
                      .last_plan_progress
                      .map(|(completed, total)| StatuslineTaskProgress { completed, total }),
@@ -517,10 +494,10 @@ index 8548313..6f7bee7 100644
                  workspace: StatuslineStateWorkspace {
                      cwd: codex_utils_path_uri::LegacyAppPathString::from_path(
                          &self.status_line_workspace_cwd(),
-@@ -394,6 +416,19 @@ impl ChatWidget {
+@@ -403,6 +437,19 @@ impl ChatWidget {
          })
      }
- 
+
 +    pub(super) fn include_goal_in_statusline(&self, state: &mut StatuslineState) {
 +        state.thread.goal = self
 +            .current_goal_status
@@ -535,14 +512,14 @@ index 8548313..6f7bee7 100644
 +            });
 +    }
  }
- 
+
  #[cfg(test)]
 diff --git a/codex-rs/tui/src/chatwidget/tests/status_and_layout.rs b/codex-rs/tui/src/chatwidget/tests/status_and_layout.rs
-index 96579bb..873db62 100644
+index 1011692ce6240fd21cb223a22d27f9dda31acf2c..dd737e004084f29026c9b46ca769ed89b7e589f8 100644
 --- a/codex-rs/tui/src/chatwidget/tests/status_and_layout.rs
 +++ b/codex-rs/tui/src/chatwidget/tests/status_and_layout.rs
-@@ -1008,11 +1008,11 @@ async fn status_line_legacy_limit_items_prefer_matching_windows() {
- 
+@@ -1095,11 +1095,11 @@ async fn status_line_legacy_limit_items_prefer_matching_windows() {
+
      assert_eq!(
          chat.status_line_value_for_item(crate::bottom_pane::StatusLineItem::FiveHourLimit),
 -        Some("5h 60% left".to_string())
@@ -554,8 +531,8 @@ index 96579bb..873db62 100644
 +        Some("7d: 94%".to_string())
      );
  }
- 
-@@ -1047,7 +1047,7 @@ async fn status_line_shows_secondary_non_weekly_when_primary_is_weekly() {
+
+@@ -1134,7 +1134,7 @@ async fn status_line_shows_secondary_non_weekly_when_primary_is_weekly() {
      );
      assert_eq!(
          chat.status_line_value_for_item(crate::bottom_pane::StatusLineItem::WeeklyLimit),
@@ -563,8 +540,8 @@ index 96579bb..873db62 100644
 +        Some("7d: 94%".to_string())
      );
  }
- 
-@@ -1078,7 +1078,7 @@ async fn status_line_five_hour_item_omits_weekly_only_limit() {
+
+@@ -1165,7 +1165,7 @@ async fn status_line_five_hour_item_omits_weekly_only_limit() {
      );
      assert_eq!(
          chat.status_line_value_for_item(crate::bottom_pane::StatusLineItem::WeeklyLimit),
@@ -572,9 +549,9 @@ index 96579bb..873db62 100644
 +        Some("7d: 9%".to_string())
      );
  }
- 
+
 diff --git a/codex-rs/tui/src/chatwidget/tests/status_surface_previews.rs b/codex-rs/tui/src/chatwidget/tests/status_surface_previews.rs
-index 0d976f6..510481f 100644
+index 0d976f6473094b241a85758f792083a94a358881..510481f140e82566fcc9707dcf097b60a477a542 100644
 --- a/codex-rs/tui/src/chatwidget/tests/status_surface_previews.rs
 +++ b/codex-rs/tui/src/chatwidget/tests/status_surface_previews.rs
 @@ -31,6 +31,7 @@ async fn thread_color_preview_matches_footer() {
@@ -602,15 +579,15 @@ index 0d976f6..510481f 100644
 +        "7d: 9%"
      );
  }
- 
+
 diff --git a/codex-rs/tui/src/chatwidget/tests/statusline_state_tests.rs b/codex-rs/tui/src/chatwidget/tests/statusline_state_tests.rs
-index 3c5fc05..ee7be27 100644
+index 3c5fc053bf6ade0f48716c8a3935e19ca5fef24b..ee7be27b909beddc92d5840d2fbda7a74a79fcbc 100644
 --- a/codex-rs/tui/src/chatwidget/tests/statusline_state_tests.rs
 +++ b/codex-rs/tui/src/chatwidget/tests/statusline_state_tests.rs
 @@ -94,6 +94,50 @@ async fn statusline_state_reports_only_the_current_plan_counts() {
      assert!(snapshot(&chat)["thread"].get("task_progress").is_none());
  }
- 
+
 +#[tokio::test]
 +async fn statusline_goal_is_opt_in_and_matches_the_displayed_thread() {
 +    use codex_app_server_protocol::ThreadGoal;

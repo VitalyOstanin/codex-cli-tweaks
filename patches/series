@@ -17,3 +17,11 @@
 0017-restore-compacted-plan.patch
 0018-compact-and-continue.patch
 0019-statusline-reset-generation.patch
+0020-statusline-read-retries.patch
+0021-statusline-overloaded-footer.patch
+0022-open-local-word-documents.patch
+0023-task-panel-selection.patch
+0024-background-command-follow-up.patch
+0025-manage-background-commands.patch
+0026-background-commands-panel.patch
+0027-external-link-handler.patch

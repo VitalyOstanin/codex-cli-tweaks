@@ -1,6 +1,6 @@
 # Screenshot gallery
 
-The screenshots show all 19 patches in the combined Codex build. The sessions, paths, plan data, and status-line values are synthetic. The spotlight keeps the relevant regions at their original brightness and dims the surrounding terminal. Each caption describes what to look for. The [patch guide](patches.md) gives the steps to verify each feature.
+The screenshots show all 27 patches in the combined Codex build. The sessions, paths, plan data, and status-line values are synthetic. The spotlight keeps the relevant regions at their original brightness and dims the surrounding terminal. Each caption describes what to look for. The [patch guide](patches.md) gives the steps to verify each feature.
 
 ## Contents
 
@@ -23,6 +23,14 @@ The screenshots show all 19 patches in the combined Codex build. The sessions, p
 17. [Restore plans after compaction](#17-restore-plans-after-compaction)
 18. [Compact and continue](#18-compact-and-continue)
 19. [Refresh after a saved reset](#19-refresh-after-a-saved-reset)
+20. [Recover the status line after a slow MCP read](#20-recover-the-status-line-after-a-slow-mcp-read)
+21. [Show server overload in the status line](#21-show-server-overload-in-the-status-line)
+22. [Open local Word documents](#22-open-local-word-documents)
+23. [Select text in the task panel](#23-select-text-in-the-task-panel)
+24. [Continue after a background command](#24-continue-after-a-background-command)
+25. [Manage background commands](#25-manage-background-commands)
+26. [Open the background command panel](#26-open-the-background-command-panel)
+27. [External link handler](#27-external-link-handler)
 - [Active Git project](#active-git-project)
 
 ## 01 Wrapped local links
@@ -147,9 +155,9 @@ When a session has an empty plan, the footer shows `No tasks` in place of the co
 
 ## 14 Align task numbers
 
-Numbers with one, two, or three digits share the same right edge. The first task title wraps in this 52-column terminal.
+Top-level numbers share a right edge. Subtasks start two columns farther right per level. In this 52-column terminal, the long title for `7.20` wraps under its own text.
 
-![Tasks numbered 8, 17, and 123 are right-aligned in the panel](screenshots/14-task-number-alignment.png)
+![Tasks panel showing aligned top-level numbers 7, 17, and 123, two levels of subtasks, and a wrapped subtask title](screenshots/14-task-number-alignment.png)
 
 ## 15 Guide wrapped task details
 
@@ -196,6 +204,73 @@ hides the spent allowance while keeping the weekly usage visible.
 ![The independent session shows the available saved reset](screenshots/19-reset-before.png)
 
 ![The same open session omits the saved reset after redemption in the other window](screenshots/19-reset-after.png)
+
+## 20 Recover the status line after a slow MCP read
+
+The same open TUI keeps the most recent footer while the synthetic MCP
+provider responds late. The next read succeeds and the footer changes
+without a manual restart.
+
+![The prior footer remains visible during the delayed response](screenshots/20-statusline-waiting.png)
+
+![The renewed footer appears after the automatic retry](screenshots/20-statusline-recovered.png)
+
+## 21 Show server overload in the status line
+
+The footer shows the first of five possible retries in red beside `No tasks`.
+The label updates on each overload retry and disappears when the response
+resumes. The capture comes from a running TUI connected to a local
+Responses fixture that emits a server overload error.
+
+![Codex shows Overloaded 1/5 in red before No tasks](screenshots/21-overload-footer.png)
+
+## 22 Open local Word documents
+
+Ctrl+Click either highlighted Word link to use the system's default
+application. In the capture, the draft name contains a space and uses an
+uppercase extension. The source link still opens at line 12, column 3.
+
+![Word document links and a source link with line and column](screenshots/22-local-word-documents.png)
+
+## 23 Select text in the task panel
+
+Drag across the task panel to select text while Codex is working. The screenshot shows a selection that spans the current action and the next step. With Copy on select enabled, Codex copies both rows when you release the mouse button.
+
+![The current action and next step are selected in the Tasks panel during an active turn](screenshots/23-task-panel-selection.png)
+
+
+## 24 Continue after a background command
+
+Codex starts a fresh turn in the same conversation when the sample
+command exits. If the conversation is busy, the completion waits for
+the active turn to finish. Requesting exit while the command is still
+running opens a confirmation.
+
+![The TUI shows the original background command and the automatic follow-up](screenshots/24-background-command-follow-up.png)
+
+![The exit confirmation offers to keep the command running or stop it and quit](screenshots/24-background-command-exit.png)
+
+## 25 Manage background commands
+
+The user asks which checks are still running. Codex lists the commands
+in the conversation and identifies the release check as the one that
+will start a follow-up on exit.
+
+![Codex lists two running checks and identifies which check will start a follow-up](screenshots/25-background-command-management.png)
+
+## 26 Open the background command panel
+
+The footer counter opens a panel with live commands and their elapsed
+times. The archive verification runs without a follow-up. The release
+check will start another turn when it exits.
+
+![Open background panel showing two commands, elapsed time, and different follow-up settings](screenshots/26-background-commands-panel.png)
+
+## 27 External link handler
+
+The highlighted meeting link and custom URI both go to the configured opener on Ctrl-click. Clicking the highlighted `sample.rs:12:3` link opens the editor at line 12, column 3.
+
+![Sample links in the fullscreen transcript, with application and editor destinations](screenshots/27-external-link-handler.png)
 
 ## Active Git project
 

@@ -1,11 +1,11 @@
 diff --git a/codex-rs/app-server/src/request_processors/thread_lifecycle.rs b/codex-rs/app-server/src/request_processors/thread_lifecycle.rs
-index 847633e..de41e32 100644
+index 847633e627c4cf1ca592685cd6748010a2197040..de41e32283795d87bb5be57437fc0c487c92287d 100644
 --- a/codex-rs/app-server/src/request_processors/thread_lifecycle.rs
 +++ b/codex-rs/app-server/src/request_processors/thread_lifecycle.rs
 @@ -1312,17 +1312,43 @@ async fn handle_pending_thread_resume_request(
      let session_id = conversation.startup_metadata().session_id.to_string();
      thread.session_id = session_id;
- 
+
 -    let last_update_plan = match conversation.load_history(/*include_archived*/ true).await {
 -        Ok(history) => super::thread_processor::last_successful_update_plan(&history.items),
 -        Err(error) => {
@@ -55,10 +55,10 @@ index 847633e..de41e32 100644
          thread,
          last_update_plan,
 diff --git a/codex-rs/app-server/src/request_processors/thread_processor.rs b/codex-rs/app-server/src/request_processors/thread_processor.rs
-index 1cb5244..160b43c 100644
+index 0159dd06f4f63b5ece28f4e5c666f571c7c97405..61e07aa68b3dfd9ab0f216f1cbd4e4ef509acaf7 100644
 --- a/codex-rs/app-server/src/request_processors/thread_processor.rs
 +++ b/codex-rs/app-server/src/request_processors/thread_processor.rs
-@@ -3293,7 +3293,8 @@ impl ThreadRequestProcessor {
+@@ -3344,7 +3344,8 @@ impl ThreadRequestProcessor {
                      ))
                  })?;
          let loaded_thread = self.thread_manager.get_thread(thread_id).await.ok();
@@ -68,10 +68,10 @@ index 1cb5244..160b43c 100644
              self.load_live_thread_view(thread_id, include_turns, loaded_thread)
                  .await?
          } else {
-@@ -3304,6 +3305,31 @@ impl ThreadRequestProcessor {
+@@ -3355,6 +3356,31 @@ impl ThreadRequestProcessor {
                  })?
          };
- 
+
 +        if matches!(thread.history_mode, ApiThreadHistoryMode::Paginated) {
 +            if thread.forked_from_id.is_some() {
 +                last_update_plan = None;
@@ -98,11 +98,11 @@ index 1cb5244..160b43c 100644
 +        }
 +
          thread.daybreak_enabled = pending_preference.resolve(thread.daybreak_enabled);
- 
+
          let has_live_in_progress_turn = if let Some(loaded_thread) = loaded_thread.as_ref() {
-@@ -4734,11 +4760,35 @@ impl ThreadRequestProcessor {
+@@ -4806,11 +4832,35 @@ impl ThreadRequestProcessor {
                  }
- 
+
                  let thread_originator = config_snapshot.originator.clone();
 +                let mut last_update_plan =
 +                    last_successful_update_plan(response_history.get_rollout_items());
@@ -140,13 +140,13 @@ index 1cb5244..160b43c 100644
                      model: session_configured.model,
                      model_provider: session_configured.model_provider_id,
 diff --git a/codex-rs/thread-store/src/local/mod.rs b/codex-rs/thread-store/src/local/mod.rs
-index ff3823b..296d3e6 100644
+index 4a93cc4cf57e250414d587806a49191c4027d8df..47192879e979f932ea75e38a3da26d35db5ec431 100644
 --- a/codex-rs/thread-store/src/local/mod.rs
 +++ b/codex-rs/thread-store/src/local/mod.rs
-@@ -690,6 +690,13 @@ impl ThreadStore for LocalThreadStore {
+@@ -715,6 +715,13 @@ impl ThreadStore for LocalThreadStore {
          Box::pin(async move { model_context::load_latest_model_context(self, params).await })
      }
- 
+
 +    fn load_update_plan_items(
 +        &self,
 +        params: LoadThreadHistoryParams,
@@ -158,13 +158,13 @@ index ff3823b..296d3e6 100644
          &self,
          thread_id: ThreadId,
 diff --git a/codex-rs/thread-store/src/local/model_context.rs b/codex-rs/thread-store/src/local/model_context.rs
-index bbe9622..828ca57 100644
+index bbe962200d610bd3ec8ee1ff54f5049d10f7ed4e..828ca57732d25a9b6cba1428297c2c49f877d51c 100644
 --- a/codex-rs/thread-store/src/local/model_context.rs
 +++ b/codex-rs/thread-store/src/local/model_context.rs
 @@ -3,6 +3,8 @@
  use std::io;
  use std::path::Path;
- 
+
 +use codex_protocol::plan_tool::UpdatePlanArgs;
 +use codex_protocol::protocol::EventMsg;
  use codex_protocol::protocol::HistoryPosition;
@@ -173,7 +173,7 @@ index bbe9622..828ca57 100644
 @@ -51,6 +53,106 @@ pub(super) async fn load_latest_model_context(
      load_from_rollout_path(store, params.thread_id, &path).await
  }
- 
+
 +/// Loads only the newest explicit plan state from the current rollout segment.
 +/// Unlike model context, a compaction does not supersede the latest plan snapshot.
 +pub(super) async fn load_update_plan_items(
@@ -278,7 +278,7 @@ index bbe9622..828ca57 100644
      store: &LocalThreadStore,
      thread_id: codex_protocol::ThreadId,
 diff --git a/codex-rs/thread-store/src/local/model_context_tests.rs b/codex-rs/thread-store/src/local/model_context_tests.rs
-index 54533ab..c7ec58f 100644
+index b2171c132e9f6ff1225c38c161e7df007b2b0c33..78412b0ab0c3fe9666d6b368e41b2bc413eb2d31 100644
 --- a/codex-rs/thread-store/src/local/model_context_tests.rs
 +++ b/codex-rs/thread-store/src/local/model_context_tests.rs
 @@ -9,6 +9,7 @@ use codex_protocol::items::TurnItem;
@@ -300,7 +300,7 @@ index 54533ab..c7ec58f 100644
 @@ -88,6 +90,105 @@ async fn model_context_revision_invalidates_after_append_or_removal() {
      );
  }
- 
+
 +#[tokio::test]
 +async fn latest_plan_snapshot_is_restored_after_compaction() {
 +    let home = TempDir::new().expect("temp dir");
@@ -404,12 +404,12 @@ index 54533ab..c7ec58f 100644
  async fn stops_at_newest_usable_compaction_and_keeps_companions() {
      let home = TempDir::new().expect("temp dir");
 diff --git a/codex-rs/thread-store/src/local/rollout_lineage_tests.rs b/codex-rs/thread-store/src/local/rollout_lineage_tests.rs
-index 9e47bd1..b894a9c 100644
+index 9e47bd1594229dfb2ab3058dc7915910c0917f2b..b894a9c45d66cf39d020702b9cca96c561538aa9 100644
 --- a/codex-rs/thread-store/src/local/rollout_lineage_tests.rs
 +++ b/codex-rs/thread-store/src/local/rollout_lineage_tests.rs
 @@ -3,6 +3,8 @@ use std::io::Write;
  use std::path::Path;
- 
+
  use codex_protocol::ThreadId;
 +use codex_protocol::plan_tool::UpdatePlanArgs;
 +use codex_protocol::protocol::EventMsg;
@@ -419,7 +419,7 @@ index 9e47bd1..b894a9c 100644
 @@ -266,6 +268,60 @@ async fn unreadable_ancestor_recovers_from_another_copy_of_the_same_rollout() {
      assert_archive_projected(projected).await;
  }
- 
+
 +#[tokio::test]
 +async fn update_plan_scan_does_not_inherit_a_parent_plan() {
 +    let home = TempDir::new().expect("temp dir");
@@ -478,13 +478,13 @@ index 9e47bd1..b894a9c 100644
      let config = test_config(home);
      let state = codex_state::StateRuntime::init(
 diff --git a/codex-rs/thread-store/src/store.rs b/codex-rs/thread-store/src/store.rs
-index a465f92..17eaa98 100644
+index a465f929c51ea245cee945a9739001b14068404c..17eaa98975e9912516441235cb92ec291453cf70 100644
 --- a/codex-rs/thread-store/src/store.rs
 +++ b/codex-rs/thread-store/src/store.rs
 @@ -454,6 +454,15 @@ pub trait ThreadStore: Any + Send + Sync {
          })
      }
- 
+
 +    /// Loads the latest persisted plan state, including plan updates before compaction.
 +    /// Implementations may return only the items needed to reconstruct that state.
 +    fn load_update_plan_items(
