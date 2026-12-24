@@ -33,6 +33,7 @@ The screenshots show the visible changes in the combined Codex build. The sessio
 27. [External link handler](#27-external-link-handler)
 - [30 Live CAT task panel](#30-live-cat-task-panel)
 - [31 Resume an existing plan](#31-resume-an-existing-plan)
+- [33 Why an agent cannot start](#33-why-an-agent-cannot-start)
 - [Active Git project](#active-git-project)
 
 ## 01 Wrapped local links
@@ -285,6 +286,12 @@ The session stayed paused while two nested checks arrived from the journal. This
 Open an older conversation with `/resume` and press Alt+T. The first visit imports the saved plan. Here the agent changed task 7.20 from reviewing packaging notes to publishing release notes. The second visit shows that change and the completed archive check exactly once. [Configure automatic journals](patches.md#31-automatic-cat-journals-for-new-and-existing-sessions).
 
 ![The reopened session shows one completed archive check and one active publishing step](screenshots/31-auto-cat-journal.png)
+
+## 33 Why an agent cannot start
+
+Press Alt+T to see why Codex declined a worker request. Here another agent holds the only slot. The reason stays above the list while you scroll. If the rolling budget is exhausted, the same line shows the next known renewal time in your local time zone. [How worker usage is counted](patches.md#33-give-workers-a-rolling-budget-and-show-refusals-in-tasks).
+
+![The yellow refusal above the release checklist leaves the active packaging step visible](screenshots/33-agent-usage-window.png)
 
 ## Active Git project
 

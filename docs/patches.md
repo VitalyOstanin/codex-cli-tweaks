@@ -34,6 +34,7 @@
 - [30 Live CAT task panel](#30-live-cat-task-panel)
 - [31 Automatic CAT journals for new and existing sessions](#31-automatic-cat-journals-for-new-and-existing-sessions)
 - [32 Resume the lead after a worker report](#32-resume-the-lead-after-a-worker-report)
+- [33 Give workers a rolling budget and show refusals in Tasks](#33-give-workers-a-rolling-budget-and-show-refusals-in-tasks)
 - [Translating task progress labels](#translating-task-progress-labels)
 
 Apply the patches in the order listed in [the patch series](../patches/series). Screenshots show the combined build. Each acceptance check explains how to exercise the corresponding behavior.
@@ -557,6 +558,8 @@ call followed by overload does not repeat. It uses no account credentials.
 
 ## 29 Automatic work budgets
 
+Patch 33 replaces the worker admission rules below in the full series.
+
 A goal can resume on its own after a turn ends. To keep unattended work
 within a predictable budget, the server checks the following before a goal
 continuation or a child turn and again before each sampling attempt.
@@ -699,3 +702,30 @@ available. Wake permissions are process-local and bounded to 1,024 worker
 bindings. A restart loses outstanding permissions. Inspect the worker history
 before resuming manually after an ambiguous interruption. This patch does
 not replay work or guarantee delivery across a crash.
+
+## 33 Give workers a rolling budget and show refusals in Tasks
+
+[Patch 33](../patches/0033-agent-usage-window.patch) changes how patches 29
+and 32 handle workers. A lead can delegate without setting a native goal.
+An existing goal must be active. Its explicit token limit still applies.
+The lead's cumulative usage no longer consumes the worker pool. Ordinary
+automatic goal turns keep the original goal checks.
+
+The server holds one worker slot per profile. Before a worker turn it
+reserves `agent_tokens` (30,000 by default) against a rolling 24-hour
+pool of `goal_tokens` (200,000 by default). A normal final reply replaces
+the reservation with the increase in uncached input plus output tokens.
+Missing usage or an interrupted turn leaves the reservation in place.
+A single response can exceed its reservation. The next request checks
+the limit again. Both subscription windows still apply.
+
+The local server stores timestamp and token pairs in `agent-usage-v1`
+under `CODEX_HOME`. A restart keeps these charges. Each expires 24 hours
+after its own timestamp. A damaged ledger blocks new workers.
+
+Press Alt+T to read the last refusal below the Tasks header, even with
+an empty plan. The line stays above the scrolling list. A successful worker
+admission clears it. A known renewal time uses the local clock.
+The server and TUI must share a local profile for this notice. Only the
+originating thread reads its reason code. Label overrides use
+`CODEX_TASK_PROGRESS_LABELS` like the other task details.

@@ -1,0 +1,876 @@
+--- a/codex-rs/core/src/automation_budget.rs
++++ b/codex-rs/core/src/automation_budget.rs
+@@ -64,6 +64,7 @@
+         (0..explicit.unwrap_or(self.goal_tokens).min(self.goal_tokens)).contains(&used)
+     }
+ 
++    #[cfg(test)]
+     pub fn permits_agent(self, input: i64, cached: i64, output: i64) -> bool {
+         cached >= 0
+             && input >= cached
+@@ -186,3 +187,259 @@
+         }
+     }
+ }
++
++const WINDOW: u64 = 86400;
++const LEDGER: &str = "agent-usage-v1";
++
++fn timestamp() -> Option<u64> {
++    std::time::SystemTime::now()
++        .duration_since(std::time::UNIX_EPOCH)
++        .ok()
++        .map(|d| d.as_secs())
++}
++
++fn recent(text: &str, now: u64) -> Option<Vec<(u64, i64)>> {
++    if text.is_empty() || !text.ends_with('\n') {
++        return None;
++    }
++    let mut entries = Vec::new();
++    let mut previous = 0;
++    for line in text.lines() {
++        let (at, amount) = line.split_once(' ')?;
++        let at: u64 = at.parse().ok()?;
++        let amount: i64 = amount.parse().ok()?;
++        if at < previous || at > now || amount <= 0 || format!("{at} {amount}") != line {
++            return None;
++        }
++        previous = at;
++        if now - at < WINDOW {
++            entries.push((at, amount));
++        }
++    }
++    Some(entries)
++}
++
++// The caller holds the exclusive profile slot until settlement. Write the
++// reservation before the first request so cancellation never refunds unknown use.
++pub(crate) struct Reservation {
++    path: std::path::PathBuf,
++    entries: Vec<(u64, i64)>,
++    pub limits: Limits,
++    pub baseline: i64,
++}
++
++impl Reservation {
++    pub fn start(home: &Path, limits: Limits, baseline: i64) -> Result<Self, &'static str> {
++        let invalid = "agent usage unavailable";
++        let now = timestamp().ok_or(invalid)?;
++        let path = home.join(LEDGER);
++        let mut entries = match path.symlink_metadata() {
++            Err(err) if err.kind() == std::io::ErrorKind::NotFound => Vec::new(),
++            Ok(m) if m.is_file() && m.len() <= 8_388_608 => {
++                recent(&std::fs::read_to_string(&path).map_err(|_| invalid)?, now).ok_or(invalid)?
++            }
++            _ => return Err(invalid),
++        };
++        let total = entries
++            .iter()
++            .try_fold(limits.agent_tokens, |sum, (_, n)| sum.checked_add(*n));
++        if !matches!(total,Some(n) if n<=limits.goal_tokens) {
++            return Err("agent rolling budget exhausted");
++        }
++        entries.push((now, limits.agent_tokens));
++        let result = Self {
++            path,
++            entries,
++            limits,
++            baseline,
++        };
++        result.write(now, limits.agent_tokens).ok_or(invalid)?;
++        Ok(result)
++    }
++
++    fn write(&self, now: u64, charge: i64) -> Option<()> {
++        use std::io::Write;
++        let temp = self
++            .path
++            .with_extension(format!("tmp-{}-{now}", std::process::id()));
++        let mut options = std::fs::OpenOptions::new();
++        options.write(true).create_new(true);
++        #[cfg(unix)]
++        {
++            use std::os::unix::fs::OpenOptionsExt;
++            options.mode(0o600);
++        }
++        let mut file = options.open(&temp).ok()?;
++        let result = (|| -> std::io::Result<()> {
++            let mut out = std::io::BufWriter::new(&mut file);
++            for (at, n) in &self.entries[..self.entries.len() - 1] {
++                writeln!(out, "{at} {n}")?;
++            }
++            writeln!(out, "{now} {charge}")?;
++            out.flush()?;
++            drop(out);
++            file.sync_all()?;
++            drop(file);
++            std::fs::rename(&temp, &self.path)?;
++            #[cfg(unix)]
++            std::fs::File::open(self.path.parent().unwrap())?.sync_all()?;
++            Ok(())
++        })();
++        if result.is_err() {
++            let _ = std::fs::remove_file(temp);
++        }
++        result.ok()
++    }
++
++    pub fn settle(&self, total: i64) -> Option<()> {
++        let used = total.checked_sub(self.baseline)?;
++        let now = timestamp()?;
++        if used <= 0 || now < self.entries.last()?.0 {
++            return None;
++        }
++        self.write(now, used)
++    }
++}
++
++#[cfg(test)]
++mod rolling_tests {
++    use super::*;
++    #[test]
++    fn exact_boundary_and_invalid_data() {
++        assert_eq!(recent("1 40\n2 30\n", 86401), Some(vec![(2, 30)]));
++        for text in ["", "1 2", "2 1\n1 2\n", "1 -1\n", "999 1\n", "1 0\n"] {
++            assert!(recent(text, 10).is_none());
++        }
++    }
++    #[test]
++    fn crash_retains_reservation_and_success_settles_delta() {
++        let home = std::env::temp_dir().join(format!("window-{}", std::process::id()));
++        std::fs::create_dir(&home).unwrap();
++        let limits = Limits {
++            goal_tokens: 65,
++            agent_tokens: 30,
++            ..Limits::default()
++        };
++        drop(Reservation::start(&home, limits, 0).unwrap());
++        let next = Reservation::start(&home, limits, 999999).unwrap();
++        assert!(next.settle(999999).is_none());
++        assert!(Reservation::start(&home, limits, 0).is_err());
++        next.settle(1000004).unwrap();
++        let last = Reservation::start(&home, limits, 0).unwrap();
++        last.settle(40).unwrap();
++        assert!(!report_has_budget(&home, limits));
++        assert!(next_release(&home, timestamp().unwrap()).is_none());
++        assert!(Reservation::start(&home, limits, 0).is_err());
++        std::fs::remove_file(home.join(LEDGER)).unwrap();
++        std::fs::remove_dir(home).unwrap();
++    }
++}
++
++pub(crate) fn report_has_budget(home: &Path, limits: Limits) -> bool {
++    let Some(now) = timestamp() else {
++        return false;
++    };
++    let path = home.join(LEDGER);
++    if !path
++        .symlink_metadata()
++        .is_ok_and(|m| m.is_file() && m.len() <= 8388608)
++    {
++        return false;
++    }
++    let Some(items) = std::fs::read_to_string(path)
++        .ok()
++        .and_then(|s| recent(&s, now))
++    else {
++        return false;
++    };
++    limits.agent_tokens <= limits.goal_tokens
++        && items
++            .iter()
++            .try_fold(0i64, |sum, (_, n)| sum.checked_add(*n))
++            .is_some_and(|n| n <= limits.goal_tokens)
++}
++
++fn next_release(home: &Path, now: u64) -> Option<u64> {
++    let limits = Limits::load(home)?;
++    let path = home.join(LEDGER);
++    if path.metadata().ok()?.len() > 8388608 {
++        return None;
++    }
++    let entries = recent(&std::fs::read_to_string(path).ok()?, now)?;
++    let mut total = entries
++        .iter()
++        .try_fold(limits.agent_tokens, |sum, (_, n)| sum.checked_add(*n))?;
++    if total <= limits.goal_tokens {
++        return None;
++    }
++    for (at, n) in entries {
++        total -= n;
++        if total <= limits.goal_tokens {
++            return at.checked_add(WINDOW);
++        }
++    }
++    None
++}
++
++pub(crate) fn report(home: &Path, parent: &str, reason: Option<&str>) {
++    let path = home.join(format!("agent-notice-{parent}"));
++    let Some(reason) = reason else {
++        let _ = std::fs::remove_file(path);
++        return;
++    };
++    let Some(now) = timestamp() else {
++        return;
++    };
++    let code = match reason {
++        "another agent is active" => "busy",
++        "agent rolling budget exhausted" => "budget",
++        "usage limit reached" => "quota",
++        "usage data unavailable" => "unknown",
++        "goal paused" => "paused",
++        "goal inactive" => "inactive",
++        "goal budget exhausted" => "goal",
++        "goal or settings changed" => "changed",
++        _ => "accounting",
++    };
++    let code = if code == "budget" {
++        next_release(home, now)
++            .map(|t| format!("budget-{t}"))
++            .unwrap_or_else(|| code.to_owned())
++    } else {
++        code.to_owned()
++    };
++    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
++    let tmp = path.with_extension(format!(
++        "{}-{now}-{}.tmp",
++        std::process::id(),
++        NEXT.fetch_add(1, Ordering::Relaxed)
++    ));
++    if let Ok(mut file) = std::fs::OpenOptions::new()
++        .write(true)
++        .create_new(true)
++        .open(&tmp)
++    {
++        use std::io::Write;
++        if writeln!(file, "{now} {code}").is_ok() {
++            drop(file);
++            let _ = std::fs::rename(&tmp, path);
++        }
++        let _ = std::fs::remove_file(tmp);
++    }
++}
++
++#[test]
++fn scoped_notice_clears_after_success() {
++    let home = std::env::temp_dir().join(format!("notice-{}", std::process::id()));
++    std::fs::create_dir(&home).unwrap();
++    report(&home, "abc", Some("another agent is active"));
++    assert!(
++        std::fs::read_to_string(home.join("agent-notice-abc"))
++            .unwrap()
++            .ends_with(" busy\n")
++    );
++    assert!(!home.join("agent-notice-def").exists());
++    report(&home, "abc", None);
++    assert!(!home.join("agent-notice-abc").exists());
++    std::fs::remove_dir(home).unwrap();
++}
+--- a/codex-rs/core/src/session/turn.rs
++++ b/codex-rs/core/src/session/turn.rs
+@@ -1142,6 +1142,11 @@
+         }
+     }
+ 
++    if let Some(permit) = &permit
++        && last_agent_message.is_some()
++    {
++        permit.settle(&sess).await;
++    }
+     Ok(last_agent_message)
+ }
+ 
+--- a/codex-rs/core/src/session/turn/budget.rs
++++ b/codex-rs/core/src/session/turn/budget.rs
+@@ -1,5 +1,5 @@
+ use super::{CodexErr, CodexResult, Session, TurnContext};
+-use crate::automation_budget::Limits;
++use crate::automation_budget::{Limits, Reservation};
+ use codex_protocol::protocol::RateLimitWindow;
+ use std::fs::File;
+ use std::time::{Duration, SystemTime, UNIX_EPOCH};
+@@ -50,6 +50,9 @@
+         .into_iter()
+         .find(|s| s.limit_id.as_deref() == Some("codex"))?;
+     let now = i64::try_from(SystemTime::now().duration_since(UNIX_EPOCH).ok()?.as_secs()).ok()?;
++    if s.primary.as_ref()?.resets_at? <= now || s.secondary.as_ref()?.resets_at? <= now {
++        return None;
++    }
+     Some(
+         s.spend_control_reached != Some(true)
+             && s.rate_limit_reached_type.is_none()
+@@ -59,7 +62,11 @@
+ 
+ use crate::automation_budget::{WakeOwner, bind_child};
+ 
+-fn owner(sess: &Session, turn: &TurnContext, goal: &codex_state::ThreadGoal) -> Option<WakeOwner> {
++fn owner(
++    sess: &Session,
++    turn: &TurnContext,
++    goal: Option<&codex_state::ThreadGoal>,
++) -> Option<WakeOwner> {
+     let parent = turn
+         .session_source
+         .parent_thread_id()
+@@ -78,8 +85,8 @@
+             let item: serde_json::Value = serde_json::from_slice(&bytes).ok()?;
+             let now = SystemTime::now().duration_since(UNIX_EPOCH).ok()?.as_secs();
+             if item["thread"].as_str()? != parent
+-                || item["native"].as_str()? != goal.goal_id
+-                || item["objective"].as_str()? != goal.objective
++                || item["native"].as_str()? != goal?.goal_id
++                || item["objective"].as_str()? != goal?.objective
+                 || item["expires"].as_u64()? <= now
+                 || !matches!(item["state"].as_str()?, "waiting" | "ready" | "verify")
+                 || item["revision"].as_u64()? == 0
+@@ -96,19 +103,55 @@
+     };
+     Some(WakeOwner {
+         parent,
+-        goal: goal.goal_id.clone(),
++        goal: goal.map(|g| g.goal_id.clone()).unwrap_or_default(),
+         graph,
+     })
+ }
+ 
++async fn usage(sess: &Session) -> CodexResult<i64> {
++    let u = sess.total_token_usage().await.unwrap_or_default();
++    if u.cached_input_tokens < 0 || u.input_tokens < u.cached_input_tokens || u.output_tokens < 0 {
++        return Err(denied("invalid agent accounting"));
++    }
++    (u.input_tokens - u.cached_input_tokens)
++        .checked_add(u.output_tokens)
++        .ok_or_else(|| denied("invalid agent accounting"))
++}
++
+ pub(crate) struct Permit {
+     wake_owner: Option<WakeOwner>,
+     _slot: Option<File>,
+-    goal_id: String,
++    goal_id: Option<String>,
++    reservation: Option<Reservation>,
++}
++
++fn notify(turn: &TurnContext, error: Option<&CodexErr>) {
++    let Some(parent) = turn.session_source.parent_thread_id() else {
++        return;
++    };
++    let reason = match error.map(CodexErr::details) {
++        Some(super::CodexErrorDetails::Fatal(message)) => message
++            .strip_prefix("Automatic work stopped (")
++            .and_then(|s| s.split_once(")."))
++            .map(|p| p.0),
++        Some(_) => return,
++        None => None,
++    };
++    crate::automation_budget::report(
++        turn.config.codex_home.as_path(),
++        &parent.to_string(),
++        reason,
++    );
+ }
+ 
+ impl Permit {
+     pub(super) async fn admit(sess: &Session, turn: &TurnContext) -> CodexResult<Option<Self>> {
++        let result = Self::try_admit(sess, turn).await;
++        notify(turn, result.as_ref().err());
++        result
++    }
++
++    async fn try_admit(sess: &Session, turn: &TurnContext) -> CodexResult<Option<Self>> {
+         let child = turn.session_source.parent_thread_id().is_some();
+         if child {
+             bind_child(sess.thread_id().to_string(), None);
+@@ -136,29 +179,48 @@
+             None
+         };
+         let limits = Self::limits(turn)?;
+-        let goal = Self::check_goal(sess, turn, limits).await?;
+-        let binding = owner(sess, turn, &goal);
+-        if child {
+-            bind_child(sess.thread_id().to_string(), binding);
+-        }
+-        let goal_id = goal.goal_id;
+-        let permit = Self {
++        let goal = Self::check_goal(sess, turn, limits, child, true).await?;
++        let mut permit = Self {
+             wake_owner: None,
+             _slot: slot,
+-            goal_id,
++            goal_id: goal.as_ref().map(|g| g.goal_id.clone()),
++            reservation: None,
+         };
+-
+         permit.check_quota(sess, turn, limits).await?;
++        if child {
++            let baseline = usage(sess).await?;
++            permit.reservation = Some(
++                Reservation::start(turn.config.codex_home.as_path(), limits, baseline)
++                    .map_err(denied)?,
++            );
++            bind_child(
++                sess.thread_id().to_string(),
++                owner(sess, turn, goal.as_ref()),
++            );
++        }
+         Ok(Some(permit))
+     }
+ 
++    pub(super) async fn settle(&self, sess: &Session) {
++        if let Some(reservation) = &self.reservation
++            && let Ok(total) = usage(sess).await
++        {
++            if reservation.settle(total).is_none() {
++                tracing::warn!(thread=%sess.thread_id(),"Agent usage unavailable, retaining reservation");
++            }
++        }
++    }
++
+     pub(crate) async fn admit_report(sess: &Session, turn: &TurnContext) -> Option<Self> {
+         let limits = Self::limits(turn).ok()?;
+-        let goal = Self::check_goal(sess, turn, limits).await.ok()?;
+-        let expected = owner(sess, turn, &goal)?;
++        let goal = Self::check_goal(sess, turn, limits, true, false)
++            .await
++            .ok()?;
++        let expected = owner(sess, turn, goal.as_ref())?;
+         let permit = Self {
+             _slot: None,
+-            goal_id: goal.goal_id,
++            goal_id: goal.map(|g| g.goal_id),
++            reservation: None,
+             wake_owner: Some(expected.clone()),
+         };
+         if !sess
+@@ -186,26 +248,41 @@
+         sess: &Session,
+         turn: &TurnContext,
+         limits: Limits,
+-    ) -> CodexResult<codex_state::ThreadGoal> {
++        agent_path: bool,
++        admission: bool,
++    ) -> CodexResult<Option<codex_state::ThreadGoal>> {
+         let parent = turn.session_source.parent_thread_id();
+-        if parent.is_some() {
+-            let u = sess.total_token_usage().await.unwrap_or_default();
+-            if !limits.permits_agent(u.input_tokens, u.cached_input_tokens, u.output_tokens) {
+-                return Err(denied("agent token allowance exhausted or invalid"));
+-            }
+-        }
+         let goal = sess
+             .state_db()
+             .ok_or_else(|| denied("goal store unavailable"))?
+             .thread_goals()
+             .get_thread_goal(parent.unwrap_or_else(|| sess.thread_id()))
+             .await
+-            .map_err(|_| denied("goal unavailable"))?
+-            .ok_or_else(|| denied("an active goal is required"))?;
+-        if goal.status != codex_state::ThreadGoalStatus::Active
+-            || !limits.permits_goal(goal.tokens_used, goal.token_budget)
+-        {
+-            return Err(denied("goal inactive or token allowance exhausted"));
++            .map_err(|_| denied("goal unavailable"))?;
++        let Some(g) = goal.as_ref() else {
++            return if agent_path {
++                Ok(None)
++            } else {
++                Err(denied("an active goal is required"))
++            };
++        };
++        if g.status == codex_state::ThreadGoalStatus::Paused {
++            return Err(denied("goal paused"));
++        }
++        if g.status != codex_state::ThreadGoalStatus::Active {
++            return Err(denied("goal inactive"));
++        }
++        let allowed = if agent_path {
++            g.tokens_used >= 0
++                && g.token_budget.is_none_or(|cap| {
++                    cap.saturating_sub(g.tokens_used)
++                        >= if admission { limits.agent_tokens } else { 1 }
++                })
++        } else {
++            limits.permits_goal(g.tokens_used, g.token_budget)
++        };
++        if !allowed {
++            return Err(denied("goal budget exhausted"));
+         }
+         Ok(goal)
+     }
+@@ -218,18 +295,41 @@
+     ) -> CodexResult<()> {
+         match tokio::time::timeout(Duration::from_secs(8), quota(sess, turn, limits)).await {
+             Ok(Some(true)) => Ok(()),
+-            _ => Err(denied("quota unavailable, expired or threshold reached")),
++            Ok(Some(false)) => Err(denied("usage limit reached")),
++            _ => Err(denied("usage data unavailable")),
+         }
+     }
+ 
+     pub(super) async fn recheck(&self, sess: &Session, turn: &TurnContext) -> CodexResult<()> {
++        let result = self.try_recheck(sess, turn).await;
++        if let Err(error) = &result {
++            notify(turn, Some(error));
++        }
++        result
++    }
++    async fn try_recheck(&self, sess: &Session, turn: &TurnContext) -> CodexResult<()> {
+         let limits = Self::limits(turn)?;
+         self.check_quota(sess, turn, limits).await?;
+-        let goal = Self::check_goal(sess, turn, limits).await?;
++        let agent_path = self.reservation.is_some() || self.wake_owner.is_some();
++        let goal = Self::check_goal(sess, turn, limits, agent_path, false).await?;
++        if let Some(r) = &self.reservation {
++            let used = usage(sess).await?.saturating_sub(r.baseline);
++            if limits != r.limits || !(0..limits.agent_tokens).contains(&used) {
++                return Err(denied("agent token allowance exhausted or invalid"));
++            }
++        }
++        if self.wake_owner.is_some()
++            && !crate::automation_budget::report_has_budget(
++                turn.config.codex_home.as_path(),
++                limits,
++            )
++        {
++            return Err(denied("agent rolling budget exhausted"));
++        }
+         if Self::limits(turn)? != limits
+-            || goal.goal_id != self.goal_id
++            || goal.as_ref().map(|g| &g.goal_id) != self.goal_id.as_ref()
+             || self.wake_owner.as_ref().is_some_and(|expected| {
+-                owner(sess, turn, &goal).as_ref() != Some(expected) || sess.is_interrupted()
++                owner(sess, turn, goal.as_ref()).as_ref() != Some(expected) || sess.is_interrupted()
+             })
+         {
+             return Err(denied("goal or settings changed"));
+--- a/codex-rs/tui/src/lib.rs
++++ b/codex-rs/tui/src/lib.rs
+@@ -109,6 +109,7 @@
+ 
+ mod activation_key_guard;
+ mod additional_dirs;
++mod agent_notice;
+ mod analytics;
+ mod app;
+ mod app_backtrack;
+--- /dev/null
++++ b/codex-rs/tui/src/agent_notice.rs
+@@ -0,0 +1,77 @@
++use std::path::Path;
++const WINDOW: u64 = 86400;
++fn timestamp() -> Option<u64> {
++    std::time::SystemTime::now()
++        .duration_since(std::time::UNIX_EPOCH)
++        .ok()
++        .map(|d| d.as_secs())
++}
++
++#[derive(Clone, Copy, Debug, Eq, PartialEq)]
++pub enum AgentNotice {
++    Busy,
++    Budget(Option<u64>),
++    Quota,
++    Unknown,
++    Paused,
++    Inactive,
++    GoalBudget,
++    Changed,
++    Accounting,
++}
++
++pub fn agent_notice(home: &Path, parent: &str) -> Option<AgentNotice> {
++    if parent.is_empty() || !parent.bytes().all(|b| b.is_ascii_hexdigit() || b == b'-') {
++        return None;
++    }
++    let path = home.join(format!("agent-notice-{parent}"));
++    let m = path.symlink_metadata().ok()?;
++    if !m.is_file() || m.len() > 80 {
++        return None;
++    }
++    let data = std::fs::read_to_string(path).ok()?;
++    let (at, code) = data.trim_end().split_once(' ')?;
++    let now = timestamp()?;
++    if now.checked_sub(at.parse().ok()?)? >= WINDOW {
++        return None;
++    }
++    Some(match code {
++        "busy" => AgentNotice::Busy,
++        "budget" => AgentNotice::Budget(None),
++        "quota" => AgentNotice::Quota,
++        "unknown" => AgentNotice::Unknown,
++        "paused" => AgentNotice::Paused,
++        "inactive" => AgentNotice::Inactive,
++        "goal" => AgentNotice::GoalBudget,
++        "changed" => AgentNotice::Changed,
++        "accounting" => AgentNotice::Accounting,
++        _ if code.starts_with("budget-") => {
++            let until: u64 = code.strip_prefix("budget-")?.parse().ok()?;
++            if until <= now || until - now > WINDOW {
++                return None;
++            }
++            AgentNotice::Budget(Some(until))
++        }
++        _ => return None,
++    })
++}
++
++#[test]
++fn rejects_stale_or_arbitrary_notices() {
++    let home = std::env::temp_dir().join(format!("notice-read-{}", std::process::id()));
++    std::fs::create_dir(&home).unwrap();
++    let path = home.join("agent-notice-abc");
++    for code in [
++        "0 busy".to_string(),
++        format!("{} forged", timestamp().unwrap()),
++        format!("{} budget-1", timestamp().unwrap()),
++    ] {
++        std::fs::write(&path, code).unwrap();
++        assert_eq!(agent_notice(&home, "abc"), None);
++    }
++    std::fs::write(&path, format!("{} busy", timestamp().unwrap())).unwrap();
++    assert_eq!(agent_notice(&home, "abc"), Some(AgentNotice::Busy));
++    assert_eq!(agent_notice(&home, "def"), None);
++    std::fs::remove_file(path).unwrap();
++    std::fs::remove_dir(home).unwrap();
++}
+--- a/codex-rs/tui/src/chatwidget/turn_runtime.rs
++++ b/codex-rs/tui/src/chatwidget/turn_runtime.rs
+@@ -661,22 +661,31 @@
+             (total > 0).then_some((completed, total))
+         });
+         self.transcript.last_plan = update;
+-        if self.transcript.last_plan.is_none() {
++        if self.transcript.last_plan.is_none() && self.agent_notice().is_none() {
+             self.transcript.show_tasks = false;
+         }
+         self.refresh_status_surfaces();
+     }
+ 
++    pub(super) fn agent_notice(&self) -> Option<crate::agent_notice::AgentNotice> {
++        crate::agent_notice::agent_notice(
++            self.config.codex_home.as_path(),
++            &self.thread_id?.to_string(),
++        )
++    }
++
+     pub(crate) fn toggle_tasks(&mut self) {
+         if self
+             .transcript
+             .last_plan
+             .as_ref()
+             .is_some_and(|plan| !plan.plan.is_empty())
++            || self.agent_notice().is_some()
+         {
+             self.transcript.show_tasks = !self.transcript.show_tasks;
+             self.request_redraw();
+         } else {
++            self.transcript.show_tasks = false;
+             self.bottom_pane
+                 .show_status_action_feedback(std::time::Duration::from_secs(1));
+             self.request_redraw();
+@@ -699,6 +708,7 @@
+     }
+ 
+     pub(crate) fn tasks_visible(&self) -> bool {
+-        self.transcript.show_tasks && self.transcript.last_plan.is_some()
++        self.transcript.show_tasks
++            && (self.transcript.last_plan.is_some() || self.agent_notice().is_some())
+     }
+ }
+--- a/codex-rs/tui/src/chatwidget/rendering.rs
++++ b/codex-rs/tui/src/chatwidget/rendering.rs
+@@ -407,6 +407,17 @@
+         mut options: crate::bottom_pane::ComposerRenderOptions<'a>,
+     ) -> RenderableItem<'a> {
+         options.tasks = self.tasks_plan();
++        if self.transcript.show_tasks {
++            options.agent_notice = self.agent_notice();
++            if options.agent_notice.is_some() && options.tasks.is_none() {
++                static EMPTY: codex_protocol::plan_tool::UpdatePlanArgs =
++                    codex_protocol::plan_tool::UpdatePlanArgs {
++                        explanation: None,
++                        plan: Vec::new(),
++                    };
++                options.tasks = Some(&EMPTY);
++            }
++        }
+         options.tasks_now = options.tasks.map(|_| chrono::Local::now());
+         if self.fork_in_progress {
+             RenderableItem::Owned(Box::new(
+--- a/codex-rs/tui/src/bottom_pane/chat_composer.rs
++++ b/codex-rs/tui/src/bottom_pane/chat_composer.rs
+@@ -4867,6 +4867,7 @@
+                 popup_rect,
+                 buf,
+                 tasks,
++                options.agent_notice,
+                 self.footer.toggle_tasks_key,
+                 self.footer.tasks_scroll_offset.get(),
+                 options.tasks_now.unwrap_or_else(chrono::Local::now),
+@@ -4885,7 +4886,10 @@
+             self.footer.tasks_panel_area.set(popup_rect);
+             self.footer
+                 .tasks_selection_area
+-                .set(composer_layout::tasks_panel_text_area(popup_rect));
++                .set(composer_layout::tasks_panel_text_area(
++                    popup_rect,
++                    options.agent_notice.is_some(),
++                ));
+             self.footer.tasks_scroll_max.set(max_scroll);
+             self.footer
+                 .tasks_scroll_offset
+--- a/codex-rs/tui/src/bottom_pane/chat_composer/composer_layout.rs
++++ b/codex-rs/tui/src/bottom_pane/chat_composer/composer_layout.rs
+@@ -113,6 +113,7 @@
+     area: Rect,
+     buf: &mut Buffer,
+     tasks: &codex_protocol::plan_tool::UpdatePlanArgs,
++    notice: Option<crate::agent_notice::AgentNotice>,
+     hint: Option<crate::key_hint::ShortcutHint>,
+     scroll_offset: u16,
+     now: chrono::DateTime<chrono::Local>,
+@@ -153,7 +154,21 @@
+         return 0;
+     }
+     Paragraph::new(Line::from(header)).render(Rect { height: 1, ..inner }, buf);
+-    let body = tasks_panel_text_area(area);
++    if let Some(reason) = notice
++        && inner.height > 1
++    {
++        Paragraph::new(super::tasks_progress::agent_line(reason))
++            .style(Style::default().fg(Color::Yellow))
++            .render(
++                Rect {
++                    y: inner.y.saturating_add(1),
++                    height: 1,
++                    ..inner
++                },
++                buf,
++            );
++    }
++    let body = tasks_panel_text_area(area, notice.is_some());
+     if body.is_empty() {
+         return 0;
+     }
+@@ -169,11 +184,12 @@
+     max_scroll
+ }
+ 
+-pub(super) fn tasks_panel_text_area(area: Rect) -> Rect {
++pub(super) fn tasks_panel_text_area(area: Rect, notice: bool) -> Rect {
++    let rows = 1 + u16::from(notice);
+     let inner = tasks_panel_block().inner(area);
+     Rect {
+-        y: inner.y.saturating_add(1),
+-        height: inner.height.saturating_sub(1),
++        y: inner.y.saturating_add(rows),
++        height: inner.height.saturating_sub(rows),
+         ..inner
+     }
+ }
+@@ -610,7 +626,8 @@
+                     .iter()
+                     .map(|line| line.row_count(content_width))
+                     .sum::<usize>();
+-                rows.saturating_add(3).min(usize::from(u16::MAX)) as u16
++                rows.saturating_add(3 + usize::from(options.agent_notice.is_some()))
++                    .min(usize::from(u16::MAX)) as u16
+             })
+         } else {
+             0
+@@ -849,3 +866,14 @@
+         assert_eq!(buffer[(0, 1)].symbol(), "│");
+     }
+ }
++
++#[test]
++fn notice_stays_above_scroll_and_outside_selection() {
++    let area = Rect::new(1, 2, 52, 7);
++    let plain = tasks_panel_text_area(area, false);
++    let shifted = tasks_panel_text_area(area, true);
++    assert_eq!(shifted.y, plain.y + 1);
++    assert_eq!(shifted.bottom(), plain.bottom());
++    assert_eq!(shifted.width, plain.width);
++    assert_eq!(tasks_panel_text_area(Rect::new(0, 0, 4, 2), true).height, 0);
++}
+--- a/codex-rs/tui/src/bottom_pane/chat_composer/footer_state.rs
++++ b/codex-rs/tui/src/bottom_pane/chat_composer/footer_state.rs
+@@ -101,6 +101,7 @@
+     pub(crate) footer: Option<&'a TranscriptFooter>,
+     /// Full update_plan snapshot shown above the composer while the task list is expanded.
+     pub(crate) tasks: Option<&'a codex_protocol::plan_tool::UpdatePlanArgs>,
++    pub(crate) agent_notice: Option<crate::agent_notice::AgentNotice>,
+     /// Clock shared by task panel measurement and painting.
+     pub(crate) tasks_now: Option<chrono::DateTime<chrono::Local>>,
+ }
+--- a/codex-rs/tui/src/bottom_pane/chat_composer/tasks_progress.rs
++++ b/codex-rs/tui/src/bottom_pane/chat_composer/tasks_progress.rs
+@@ -8,6 +8,17 @@
+ #[derive(serde::Deserialize)]
+ #[serde(default, deny_unknown_fields)]
+ struct TaskProgressLabels {
++    agent_paused: String,
++    agent_busy: String,
++    agent_limit: String,
++    agent_unavailable: String,
++    agent_budget: String,
++    agent_renew: String,
++    agent_goal: String,
++    agent_hold: String,
++    agent_inactive: String,
++    agent_changed: String,
++    agent_accounting: String,
+     elapsed: String,
+     remaining: String,
+     eta: String,
+@@ -25,6 +36,17 @@
+ impl Default for TaskProgressLabels {
+     fn default() -> Self {
+         Self {
++            agent_paused: "Agent paused".into(),
++            agent_busy: "another agent is running".into(),
++            agent_limit: "usage limit reached".into(),
++            agent_unavailable: "usage data unavailable".into(),
++            agent_budget: "agent budget exhausted".into(),
++            agent_renew: "budget renews at".into(),
++            agent_goal: "goal budget exhausted".into(),
++            agent_hold: "goal paused".into(),
++            agent_inactive: "goal inactive".into(),
++            agent_changed: "goal or settings changed".into(),
++            agent_accounting: "check usage or settings".into(),
+             elapsed: "Elapsed".into(),
+             remaining: "Remaining".into(),
+             eta: "ETA".into(),
+@@ -226,3 +248,30 @@
+         }
+     }
+ }
++
++pub(super) fn agent_line(reason: crate::agent_notice::AgentNotice) -> String {
++    use crate::agent_notice::AgentNotice::*;
++    let l = task_progress_labels();
++    let message = match reason {
++        Busy => &l.agent_busy,
++        Quota => &l.agent_limit,
++        Unknown => &l.agent_unavailable,
++        Paused => &l.agent_hold,
++        Inactive => &l.agent_inactive,
++        GoalBudget => &l.agent_goal,
++        Changed => &l.agent_changed,
++        Accounting => &l.agent_accounting,
++        Budget(at) => {
++            if let Some(time) = at.and_then(|ts| DateTime::from_timestamp(ts as i64, 0)) {
++                return format!(
++                    "│ {}: {} {}",
++                    l.agent_paused,
++                    l.agent_renew,
++                    time.with_timezone(&Local).format("%H:%M")
++                );
++            }
++            &l.agent_budget
++        }
++    };
++    format!("│ {}: {message}", l.agent_paused)
++}
