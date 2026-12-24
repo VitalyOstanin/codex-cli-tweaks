@@ -29,8 +29,11 @@
 - [25 Manage background commands](#25-manage-background-commands)
 - [26 Open the background command panel](#26-open-the-background-command-panel)
 - [27 External link handler](#27-external-link-handler)
+- [28 Goal graph checkpoints](#28-goal-graph-checkpoints)
+- [29 Automatic work budgets](#29-automatic-work-budgets)
 - [30 Live CAT task panel](#30-live-cat-task-panel)
 - [31 Automatic CAT journals for new and existing sessions](#31-automatic-cat-journals-for-new-and-existing-sessions)
+- [32 Resume the lead after a worker report](#32-resume-the-lead-after-a-worker-report)
 - [Translating task progress labels](#translating-task-progress-labels)
 
 Apply the patches in the order listed in [the patch series](../patches/series). Screenshots show the combined build. Each acceptance check explains how to exercise the corresponding behavior.
@@ -463,6 +466,143 @@ editor position.
 
 [Screenshot](screenshots.md#27-external-link-handler)
 
+## 28 Goal graph checkpoints
+
+For a unified [CAT](https://github.com/VitalyOstanin/coding-agent-tweaks) journal,
+use [cat_checkpoint.py](../examples/goal-graph/cat_checkpoint.py) with a staged
+adapter supporting the snapshot request and Node.js 26. Start with a new paused
+goal and a private journal directory. Set CAT_NODE and CAT_CODEX_HELPER to the
+absolute executable and staged server.ts paths. Test with synthetic data first.
+
+```sh
+python3 examples/goal-graph/probe.py "$CODEX_BINARY" cat wait
+python3 examples/goal-graph/cat_checkpoint.py "$CODEX_HOME" "$CAT_NODE" "$CAT_CODEX_HELPER" "$CAT_HISTORY_DIR" "$CAT_WORKSPACE" "$THREAD" "$NATIVE" --bind
+```
+
+Bind creates the root or revises its objective. Use the CAT journal to define
+children, outcomes and acceptance checks. Repeat the second command without
+`--bind` after edits while paused. Check the revision and selected ID before
+resuming. A competing group on the same binding blocks publication even after
+expiry. Keep the goal paused on any error. This is a manual checkpoint, with
+no live synchronization, tool interception or automatic import of older plans.
+To roll back, pause the goal, move the new checkpoint out of the graph directory
+and restore any saved original file before resuming the previous scheduler.
+Keep the journal for reconciliation.
+
+A local scheduler can tell the goal extension which task is ready after a
+restart. The scheduler owns dependencies and the full plan. The server
+adds the group, revision, member IDs and next ID to the automatic turn
+context. The agent must reconcile the full ledger and update the visible
+plan. The snapshot grants no permissions and contains no task descriptions.
+
+Use the same patched server as the CLI. With a single trusted writer,
+pass [publish.py](../examples/goal-graph/publish.py) the SQLite directory,
+canonical thread ID, native goal ID, exact objective and a fresh JSON file.
+Read the IDs and objective from the matching row in the local
+`thread_goals` table of `goals_1.sqlite`. Keep that database private.
+Use the Python function directly for sensitive objectives to avoid shell
+history. Publish after each change and before resuming. Example input for
+a scheduler that has already verified the first task:
+
+```json
+{"goal":"demo","revision":2,"members":["1","2"],"state":"ready",
+ "selected":"2","ready":["2"],"waiting":{},"reconcile":{}}
+```
+
+A nonempty reconcile map suspends automatic work. For waiting or verify
+use a null selection and an empty ready list. Waiting suppresses automatic
+turns. Verification asks the agent to check the result. Updating the file
+does not wake an idle thread. Resume the goal after resolving a hold.
+Snapshots expire after one hour. Refresh before expiry. Invalid or expired
+snapshots prevent automatic continuation for that binding. A different
+native goal ignores the old binding.
+
+For automatic binding, store the exact goal text in the group's first
+task as `nativeObjective`. On each checkpoint use this sequence in the
+scheduler, with the current session's own thread ID and a validated plan.
+
+```python
+def save_graph(home, thread, first_task, plan):
+    from publish import publish, resolve_binding
+    binding = resolve_binding(home, thread, first_task)
+    publish(home, thread, binding["native"], binding["objective"], plan)
+    first_task["nativeBinding"] = binding
+```
+
+Persist the updated first task with the plan. A different thread, changed
+objective or replacement goal with the same text requires a fresh group.
+Only active and paused goals accept publication. A paused goal stays paused.
+
+On an automatic turn, an overload, connection failure or dropped stream
+can trigger up to two extra attempts per checkpoint revision. Connection
+errors qualify only without a status or with HTTP 502 through 504. Exhausted
+transport attempts qualify only with those HTTP codes. A stream that closes
+before `response.completed` qualifies by its exact internal error detail,
+even when the public error category is `other`. An unknown error alone
+does not qualify. Delays are two and
+eight seconds. Each attempt requires an unchanged ready snapshot, an active
+goal, available budget and no recorded activity or tool dispatch. Keep the
+exclusive retry markers in `goal-graph` across restarts. Refreshing the
+expiry alone does not replenish attempts. Advance the revision only when
+the plan changes. Persistent errors still block the goal. The server never
+resumes an already paused or blocked goal. To opt out, pause the goal
+and remove only its thread JSON file. The budget checks in patch 29 still apply.
+
+Run `python3 -B examples/goal-graph/probe.py /absolute/path/to/codex`
+with a local loopback port available. The probe starts an isolated server,
+disables transport retries and compares request counts after overload,
+pause, pending reconciliation, expiry and a dropped stream. It also checks
+that an unknown error stops the goal and that a successful `printf` tool
+call followed by overload does not repeat. It uses no account credentials.
+
+## 29 Automatic work budgets
+
+A goal can resume on its own after a turn ends. To keep unattended work
+within a predictable budget, the server checks the following before a goal
+continuation or a child turn and again before each sampling attempt.
+
+- Both Codex usage windows must report less than 90% used, with distinct
+  durations and future reset times. A failed quota lookup, an expired window
+  or a provider without Codex subscription data stops automatic work.
+- The active goal must still match and have used fewer than 200,000 tokens.
+  A smaller explicit goal budget takes precedence. Retries reuse the same
+  goal counter. Changing the graph revision does not reset that counter.
+- A child needs an active parent goal and less than 30,000 accumulated
+  uncached input and output tokens. A file lock under `CODEX_HOME` allows
+  one active child turn per profile. Separate homes have separate locks.
+
+To override the defaults, create a regular file named
+`automation-budget.conf` in `CODEX_HOME` alongside the goal database.
+Use one positive decimal integer per key. Omitted keys keep their defaults.
+For example, to stop sooner on the weekly window and reduce child usage, use
+
+```ini
+short_percent=90
+weekly_percent=85
+goal_tokens=200000
+agent_tokens=20000
+```
+
+Percentages range from 1 to 100. Reaching either threshold stops admission.
+The server rereads the file before sampling. Remove the file to restore the
+defaults. Empty files, duplicate or unknown keys, invalid values and files
+over 4096 bytes block automation. The single child slot remains fixed.
+Child usage is recorded against the parent goal after each usage report,
+even if the parent is idle. A shared baseline prevents counting it again
+when the parent resumes.
+
+These checks control admission. Usage arrives after a response, so a request
+already in flight can cross a threshold. The guard does not cap billing or
+coordinate separate profiles. A direct prompt in the main thread bypasses
+these automation checks and remains subject to the provider's own limits.
+
+Run the [loopback probe](../examples/goal-graph/probe.py) as described in
+[patch 28](#28-goal-graph-checkpoints). It uses synthetic account data.
+Check that a missing or expired window, either window at 90%, and exhausted
+goal budgets each produce zero automatic model requests. A quota change
+after overload must prevent the next attempt. The manual case must complete
+one direct request even when automatic work is denied.
+
 ## 30 Live CAT task panel
 
 [Patch 30](../patches/0030-cat-task-panel.patch) lets one local conversation
@@ -540,3 +680,22 @@ session to retry. Unset `CAT_PANEL_AUTO` to disable automatic journals.
 
 Run [the isolated tests](../examples/goal-graph/test_auto.mjs) with
 `"$CAT_NODE" examples/goal-graph/test_auto.mjs "$CAT_PANEL_RUNTIME"`.
+
+## 32 Resume the lead after a worker report
+
+[Patch 32](../patches/0032-agent-report-wake.patch) requires the automation
+budget in patch 29. Enable `wake_on_agent_messages = true` under `[features]`
+on the server running the conversation. Leave it off to keep manual pickup.
+
+The lead can finish its turn and accept unrelated input while a worker runs.
+A terminal result or an explicit worker report to the parent can wake the
+idle lead once per live worker turn. A completion indicator alone has no
+message to deliver. The native mailbox handles messages during active turns.
+
+The server checks the parent, active goal, optional graph group and revision,
+token budget and both usage windows. A pause, interruption, expired checkpoint
+or unavailable quota prevents automatic sampling. Manual prompts remain
+available. Wake permissions are process-local and bounded to 1,024 worker
+bindings. A restart loses outstanding permissions. Inspect the worker history
+before resuming manually after an ambiguous interruption. This patch does
+not replay work or guarantee delivery across a crash.

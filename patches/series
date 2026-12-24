@@ -25,5 +25,8 @@
 0025-manage-background-commands.patch
 0026-background-commands-panel.patch
 0027-external-link-handler.patch
+0028-goal-graph-checkpoint.patch
+0029-automation-budget.patch
 0030-cat-task-panel.patch
 0031-auto-cat-journal.patch
+0032-agent-report-wake.patch

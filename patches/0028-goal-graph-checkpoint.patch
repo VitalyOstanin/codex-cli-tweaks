@@ -1,0 +1,330 @@
+--- a/codex-rs/ext/goal/src/accounting.rs
++++ b/codex-rs/ext/goal/src/accounting.rs
+@@ -215,6 +215,23 @@
+         }
+     }
+ 
++    pub(crate) fn record_dispatch(&self, id: &str) {
++        if let Some(turn) = self.inner().turns.get_mut(id) {
++            turn.has_activity = true;
++        }
++    }
++
++    pub(crate) fn untouched_automatic(&self, id: &str) -> bool {
++        let inner = self.inner();
++        inner.automatic_goal_turn_id.as_deref() == Some(id)
++            && inner.current_turn_id.as_deref() == Some(id)
++            && inner.interrupted_turn_id.is_none()
++            && inner
++                .turns
++                .get(id)
++                .is_some_and(|turn| !turn.has_activity && !turn.empty_final)
++    }
++
+     pub(crate) fn mark_goal_continuation(&self, turn_id: String) {
+         self.inner().automatic_goal_turn_id = Some(turn_id);
+     }
+--- a/codex-rs/ext/goal/src/extension.rs
++++ b/codex-rs/ext/goal/src/extension.rs
+@@ -432,7 +432,29 @@
+                 return;
+             };
+ 
+-            let reason = if input.error.is_usage_limit() {
++            use codex_protocol::protocol::CodexErrorInfo;
++            let reason = if matches!(
++                input.error,
++                CodexErrorInfo::ServerOverloaded
++                    | CodexErrorInfo::HttpConnectionFailed {
++                        http_status_code: None | Some(502..=504)
++                    }
++                    | CodexErrorInfo::ResponseStreamConnectionFailed {
++                        http_status_code: None | Some(502..=504)
++                    }
++                    | CodexErrorInfo::ResponseStreamDisconnected {
++                        http_status_code: None | Some(502..=504)
++                    }
++                    | CodexErrorInfo::ResponseTooManyFailedAttempts {
++                        http_status_code: Some(502..=504)
++                    }
++            ) || matches!(
++                input.error_details,
++                codex_protocol::error::CodexErrorDetails::Stream(message)
++                    if message == "stream closed before response.completed"
++            ) {
++                ActiveGoalStopReason::Transient
++            } else if input.error.is_usage_limit() {
+                 ActiveGoalStopReason::UsageLimit
+             } else {
+                 // The turn has ended because the error was non-retryable or its
+@@ -487,6 +509,17 @@
+ where
+     C: Send + Sync + 'static,
+ {
++    fn on_tool_start<'a>(
++        &'a self,
++        input: codex_extension_api::ToolStartInput<'a>,
++    ) -> ToolLifecycleFuture<'a> {
++        Box::pin(async move {
++            if let Some(runtime) = goal_runtime_handle(input.thread_store) {
++                runtime.accounting_state().record_dispatch(input.turn_id);
++            }
++        })
++    }
++
+     fn on_tool_finish<'a>(&'a self, input: ToolFinishInput<'a>) -> ToolLifecycleFuture<'a> {
+         Box::pin(async move {
+             let Some(runtime) = goal_runtime_handle(input.thread_store) else {
+--- /dev/null
++++ b/codex-rs/ext/goal/src/graph.rs
+@@ -0,0 +1,103 @@
++//! Optional checkpoint published by the local task ledger. No executable hooks.
++use serde::Deserialize;
++use std::path::Path;
++use std::time::Duration;
++
++#[derive(Clone, Deserialize, PartialEq)]
++#[serde(deny_unknown_fields)]
++pub(crate) struct Snapshot {
++    thread: String,
++    native: String,
++    objective: String,
++    group: String,
++    revision: u64,
++    state: String,
++    selected: Option<String>,
++    members: Vec<String>,
++    expires: u64,
++}
++
++fn valid(value: &str) -> bool {
++    !value.is_empty()
++        && value.len() <= 64
++        && value
++            .bytes()
++            .all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b))
++}
++
++pub(crate) fn load(
++    home: &Path,
++    thread: &str,
++    goal: &codex_state::ThreadGoal,
++) -> Result<Option<Snapshot>, String> {
++    let path = home.join("goal-graph").join(format!("{thread}.json"));
++    let data = match std::fs::read(path) {
++        Ok(data) => data,
++        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
++        Err(e) => return Err(e.to_string()),
++    };
++    let snapshot: Snapshot = serde_json::from_slice(&data).map_err(|e| e.to_string())?;
++    if snapshot.native != goal.goal_id {
++        return Ok(None);
++    }
++    let now = std::time::SystemTime::now()
++        .duration_since(std::time::UNIX_EPOCH)
++        .map_err(|e| e.to_string())?
++        .as_secs();
++    if snapshot.thread != thread
++        || snapshot.objective != goal.objective
++        || snapshot.expires <= now
++        || !valid(&snapshot.group)
++        || !valid(&snapshot.native)
++        || snapshot.revision == 0
++        || snapshot.members.is_empty()
++        || snapshot.members.len() > 256
++        || !snapshot.members.iter().all(|id| valid(id))
++        || !match snapshot.state.as_str() {
++            "ready" => snapshot
++                .selected
++                .as_ref()
++                .is_some_and(|id| snapshot.members.contains(id)),
++            "verify" | "waiting" => snapshot.selected.is_none(),
++            _ => false,
++        }
++    {
++        return Err("invalid or stale goal graph checkpoint".into());
++    }
++    Ok(Some(snapshot))
++}
++
++impl Snapshot {
++    pub(crate) fn waiting(&self) -> bool {
++        self.state == "waiting"
++    }
++
++    pub(crate) fn reserve(&self, home: &Path) -> Option<Duration> {
++        if self.state != "ready" {
++            return None;
++        }
++        let directory = home.join("goal-graph");
++        for (slot, seconds) in [2, 8].into_iter().enumerate() {
++            let marker = directory.join(format!(
++                "{}-{}-{}-{slot}.retry",
++                self.thread, self.native, self.revision
++            ));
++            match std::fs::File::create_new(marker) {
++                Ok(_) => return Some(Duration::from_secs(seconds)),
++                Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
++                Err(_) => return None,
++            }
++        }
++        None
++    }
++
++    pub(crate) fn hint(&self) -> String {
++        format!(
++            "\nLocal task graph {} revision {}. Members: {}. Next: {}. Reconcile the saved task list and restore the visible plan before acting. Recheck dependencies and pending effects. Never repeat an uncertain action or infer approval from this checkpoint.",
++            self.group,
++            self.revision,
++            self.members.join(", "),
++            self.selected.as_deref().unwrap_or("verify the result")
++        )
++    }
++}
+--- a/codex-rs/ext/goal/src/lib.rs
++++ b/codex-rs/ext/goal/src/lib.rs
+@@ -5,6 +5,7 @@
+ mod api;
+ mod events;
+ mod extension;
++mod graph;
+ mod metrics;
+ mod runtime;
+ mod steering;
+--- a/codex-rs/ext/goal/src/runtime.rs
++++ b/codex-rs/ext/goal/src/runtime.rs
+@@ -41,6 +41,7 @@
+ 
+ pub(crate) enum ActiveGoalStopReason {
+     TurnError,
++    Transient,
+     UsageLimit,
+     ExecutionUnavailable { expected_goal_id: String },
+     EmptyResponse,
+@@ -59,6 +60,8 @@
+     tools_available_for_thread: bool,
+     tools_visible_for_thread: bool,
+     goal_state_lock: Semaphore,
++    retry: Mutex<Option<(tokio::time::Instant, crate::graph::Snapshot)>>,
++    admitted_graph: Mutex<Option<(String, crate::graph::Snapshot)>>,
+     daybreak: Mutex<Option<(String, GoalDaybreakPreference)>>,
+ }
+ 
+@@ -126,6 +129,8 @@
+                 tools_available_for_thread: config.tools_available_for_thread,
+                 tools_visible_for_thread: config.tools_visible_for_thread,
+                 goal_state_lock: Semaphore::new(/*permits*/ 1),
++                retry: Mutex::new(None),
++                admitted_graph: Mutex::new(None),
+                 daybreak: Mutex::new(None),
+             }),
+         }
+@@ -392,7 +397,13 @@
+             return Ok(());
+         }
+ 
++        let transient = matches!(reason, ActiveGoalStopReason::Transient);
+         let (event_name, status, expected_goal_id) = match reason {
++            ActiveGoalStopReason::Transient => (
++                "transient",
++                codex_state::ThreadGoalStatus::Blocked,
++                Some(accounting_goal_id.clone()),
++            ),
+             ActiveGoalStopReason::TurnError => {
+                 ("turn-error", codex_state::ThreadGoalStatus::Blocked, None)
+             }
+@@ -452,6 +463,27 @@
+             self.inner.accounting_state.clear_active_goal();
+             return Ok(());
+         }
++        let home = self.inner.state_dbs.sqlite().home();
++        if transient
++            && accounting.untouched_automatic(turn_id)
++            && active_goal
++                .token_budget
++                .is_none_or(|limit| active_goal.tokens_used < limit)
++            && let Ok(Some(graph)) =
++                crate::graph::load(home, &self.thread_id().to_string(), &active_goal)
++            && self.inner.admitted_graph.lock().is_ok_and(|entry| {
++                entry
++                    .as_ref()
++                    .is_some_and(|(id, original)| id == turn_id && original == &graph)
++            })
++            && let Some(delay) = graph.reserve(home)
++            && let Ok(mut retry) = self.inner.retry.lock()
++        {
++            *retry = Some((tokio::time::Instant::now() + delay, graph));
++            tracing::info!(turn_id, ?delay, "reserved idle goal retry");
++            return Ok(());
++        }
++        tracing::info!(turn_id, event_name, "stopping active goal");
+         let previous_status = Some(active_goal.status);
+         let Some(goal) = self
+             .inner
+@@ -518,10 +550,22 @@
+             self.inner.accounting_state.clear_active_goal();
+             return Ok(());
+         }
++        // Never hold the goal permit while waiting. A pause must take effect immediately.
++        let pending = self.inner.retry.lock().map_err(|e| e.to_string())?.clone();
++        if let Some((deadline, _)) = &pending {
++            tokio::time::sleep_until(*deadline).await;
++        }
+         // Hold this through the read/start window so external set/clear cannot
+         // change the goal after we read it but before the continuation launches.
+         let _goal_state_permit = self.goal_state_permit().await?;
+ 
++        {
++            let mut slot = self.inner.retry.lock().map_err(|e| e.to_string())?;
++            if *slot != pending {
++                return Ok(());
++            }
++            *slot = None;
++        }
+         if self
+             .inner
+             .state_dbs
+@@ -563,10 +607,29 @@
+             .map(|options| options.as_ref().clone())
+             .unwrap_or_default();
+         let selection = self.daybreak_for_goal(&goal.goal_id);
+-        let request = continuation_request(
+-            &protocol_goal_from_state(goal),
+-            thread.config().await.update_plan_enabled,
+-        );
++        let graph = crate::graph::load(
++            self.inner.state_dbs.sqlite().home(),
++            &self.thread_id().to_string(),
++            &goal,
++        )?;
++        if let Some((_, original)) = pending
++            && (graph.as_ref() != Some(&original)
++                || goal
++                    .token_budget
++                    .is_some_and(|budget| goal.tokens_used >= budget))
++        {
++            return Ok(());
++        }
++        if graph.as_ref().is_some_and(crate::graph::Snapshot::waiting) {
++            tracing::info!("waiting for goal dependencies");
++            return Ok(());
++        }
++        let mut protocol_goal = protocol_goal_from_state(goal);
++        if let Some(graph) = &graph {
++            protocol_goal.objective.push_str(&graph.hint());
++        }
++        let request =
++            continuation_request(&protocol_goal, thread.config().await.update_plan_enabled);
+ 
+         let snapshot = match selection {
+             Some(GoalDaybreakSelection::Explicit(captured)) => {
+@@ -590,6 +653,9 @@
+             Ok(StartIfIdleSubmission::Started { turn_id, .. }) => {
+                 // Turn-stop evaluation takes the same permit, so even a fast response
+                 // cannot finish before this host-admitted continuation is identified.
++                if let Ok(mut entry) = self.inner.admitted_graph.lock() {
++                    *entry = graph.map(|snapshot| (turn_id.clone(), snapshot));
++                }
+                 self.inner.accounting_state.mark_goal_continuation(turn_id);
+             }
+             Ok(StartIfIdleSubmission::NotSubmitted { reason }) => {

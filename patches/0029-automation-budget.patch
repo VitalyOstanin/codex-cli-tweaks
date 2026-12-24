@@ -1,0 +1,575 @@
+--- a/codex-rs/core/src/lib.rs
++++ b/codex-rs/core/src/lib.rs
+@@ -5,6 +5,7 @@
+ // the TUI or the tracing stack).
+ #![deny(clippy::print_stdout, clippy::print_stderr)]
+ 
++pub mod automation_budget;
+ mod apply_patch;
+ mod apps;
+ mod client;
+--- /dev/null
++++ b/codex-rs/core/src/automation_budget.rs
+@@ -0,0 +1,118 @@
++use std::path::Path;
++
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++pub struct Limits {
++    pub goal_tokens: i64,
++    pub agent_tokens: i64,
++    pub short_percent: i64,
++    pub weekly_percent: i64,
++}
++
++impl Default for Limits {
++    fn default() -> Self {
++        Self {
++            goal_tokens: 200_000,
++            agent_tokens: 30_000,
++            short_percent: 90,
++            weekly_percent: 90,
++        }
++    }
++}
++
++impl Limits {
++    pub fn load(home: &Path) -> Option<Self> {
++        let path = home.join("automation-budget.conf");
++        match std::fs::symlink_metadata(&path) {
++            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Some(Self::default()),
++            Ok(m) if m.is_file() && m.len() <= 4096 => {
++                Self::parse(&std::fs::read_to_string(path).ok()?)
++            }
++            _ => None,
++        }
++    }
++
++    fn parse(text: &str) -> Option<Self> {
++        let mut limits = Self::default();
++        let mut seen = std::collections::HashSet::new();
++        for line in text
++            .lines()
++            .map(str::trim)
++            .filter(|s| !s.is_empty() && !s.starts_with('#'))
++        {
++            let (key, value) = line.split_once('=')?;
++            let key = key.trim();
++            let value = value.trim();
++            if !seen.insert(key) || !value.bytes().all(|b| b.is_ascii_digit()) {
++                return None;
++            }
++            let n = value.parse::<i64>().ok()?;
++            if n == 0 {
++                return None;
++            }
++            match key {
++                "goal_tokens" => limits.goal_tokens = n,
++                "agent_tokens" => limits.agent_tokens = n,
++                "short_percent" if n <= 100 => limits.short_percent = n,
++                "weekly_percent" if n <= 100 => limits.weekly_percent = n,
++                _ => return None,
++            }
++        }
++        (!seen.is_empty()).then_some(limits)
++    }
++
++    pub fn permits_goal(self, used: i64, explicit: Option<i64>) -> bool {
++        (0..explicit.unwrap_or(self.goal_tokens).min(self.goal_tokens)).contains(&used)
++    }
++
++    pub fn permits_agent(self, input: i64, cached: i64, output: i64) -> bool {
++        cached >= 0
++            && input >= cached
++            && output >= 0
++            && (input - cached).saturating_add(output) < self.agent_tokens
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    #[test]
++    fn thresholds() {
++        let d = Limits::default();
++        assert!(d.permits_goal(199999, None));
++        assert!(!d.permits_goal(200000, Some(300000)));
++        assert!(!d.permits_goal(-1, None));
++        assert!(!d.permits_goal(10, Some(10)));
++        assert!(d.permits_agent(30001, 3, 1));
++        assert!(!d.permits_agent(30001, 3, 2));
++        assert!(!d.permits_agent(1, 2, 0));
++        assert!(!d.permits_agent(i64::MAX, 0, 1));
++        let c = Limits::parse(
++            "# profile\ngoal_tokens = 20\nagent_tokens=3\nweekly_percent=80\nshort_percent=70",
++        )
++        .unwrap();
++        assert!(c.permits_goal(19, None));
++        assert!(!c.permits_goal(20, None));
++        assert!(!c.permits_agent(4, 2, 1));
++        assert_eq!((c.weekly_percent, c.short_percent), (80, 70));
++        assert_eq!(
++            Limits::parse("short_percent=75").unwrap().goal_tokens,
++            200000
++        );
++    }
++    #[test]
++    fn invalid_settings() {
++        for s in [
++            "",
++            "#",
++            "unknown=1",
++            "weekly_percent=101",
++            "short_percent=0",
++            "agent_tokens=-5",
++            "goal_tokens=1\ngoal_tokens=2",
++            "goal_tokens=9223372036854775808",
++            "agent_tokens=+3",
++        ] {
++            assert_eq!(Limits::parse(s), None);
++        }
++    }
++}
+--- a/codex-rs/ext/goal/src/accounting.rs
++++ b/codex-rs/ext/goal/src/accounting.rs
+@@ -706,3 +706,42 @@
+         | ThreadGoalStatus::Complete => true,
+     }
+ }
++
++#[cfg(test)]
++mod descendant_budget_tests {
++    use super::*;
++    #[test]
++    fn child_usage_survives_pending_write_and_is_charged_once() {
++        let state = GoalAccountingState::default();
++        state.mark_idle_goal_active("demo");
++        let record = |input_tokens| {
++            state.record_descendant_token_usage(&TokenUsage {
++                input_tokens,
++                cached_input_tokens: 2,
++                output_tokens: 1,
++                ..Default::default()
++            })
++        };
++        record(30000);
++        let first = state.idle_progress_snapshot().unwrap();
++        assert_eq!(first.token_delta, 29999);
++        record(7);
++        assert_eq!(state.idle_progress_snapshot().unwrap().token_delta, 30005);
++        state.mark_idle_progress_accounted_for_status(
++            &first,
++            ThreadGoalStatus::Active,
++            BudgetLimitedGoalDisposition::ClearActive,
++        );
++        let next = state.idle_progress_snapshot().unwrap();
++        assert_eq!(next.token_delta, 6);
++        state.mark_idle_progress_accounted_for_status(
++            &next,
++            ThreadGoalStatus::Active,
++            BudgetLimitedGoalDisposition::ClearActive,
++        );
++        assert_eq!(
++            state.idle_progress_snapshot().map_or(0, |s| s.token_delta),
++            0
++        );
++    }
++}
+--- a/codex-rs/core/Cargo.toml
++++ b/codex-rs/core/Cargo.toml
+@@ -12,6 +12,7 @@
+ workspace = true
+ 
+ [dependencies]
++codex-backend-client = { workspace = true }
+ codex-thread-context-ids = { workspace = true }
+ codex-utils-process = { workspace = true }
+ anyhow = { workspace = true }
+@@ -153,7 +154,6 @@
+ 
+ [dev-dependencies]
+ codex-thread-context-ids-test-support = { workspace = true }
+-codex-backend-client = { workspace = true }
+ codex-message-board = { workspace = true }
+ codex-agent-message-board-host = { workspace = true }
+ assert_cmd = { workspace = true }
+--- a/codex-rs/core/src/session/turn.rs
++++ b/codex-rs/core/src/session/turn.rs
+@@ -1,3 +1,5 @@
++mod budget;
++
+ use std::borrow::Cow;
+ use std::collections::HashMap;
+ use std::collections::HashSet;
+@@ -239,6 +241,7 @@
+     cancellation_token: CancellationToken,
+     compact_and_continue: Arc<std::sync::Mutex<Option<CompactAndContinuePhase>>>,
+ ) -> CodexResult<Option<String>> {
++    let permit = budget::Permit::admit(&sess, &turn_context).await?;
+     let model_info = turn_context.capture_current_model_info();
+     if !model_info.input_modalities.contains(&InputModality::Audio)
+         && input.iter().any(turn_input_has_uploaded_audio_file)
+@@ -683,6 +686,7 @@
+                 .await;
+ 
+             let Some((output, notifications)) = run_sampling_request(
++                permit.as_ref(),
+                 Arc::clone(&sess),
+                 Arc::clone(&step_context),
+                 Arc::clone(&turn_context.extension_data),
+@@ -2245,6 +2249,7 @@
+     )
+ )]
+ async fn run_sampling_request(
++    permit: Option<&budget::Permit>,
+     sess: Arc<Session>,
+     step_context: Arc<StepContext>,
+     turn_store: Arc<codex_extension_api::ExtensionData>,
+@@ -2407,6 +2412,9 @@
+         drop(history);
+         let mut draining_for_mailbox = false;
+         let tool_cancellation = cancellation_token.child_token();
++        if let Some(permit) = permit {
++            permit.recheck(&sess, &turn_context).await?;
++        }
+         let result = try_run_sampling_request(
+             &mut sampling_request,
+             tool_runtime.clone(),
+--- /dev/null
++++ b/codex-rs/core/src/session/turn/budget.rs
+@@ -0,0 +1,196 @@
++use super::{CodexErr, CodexResult, Session, TurnContext};
++use crate::automation_budget::Limits;
++use codex_protocol::protocol::RateLimitWindow;
++use std::fs::File;
++use std::time::{Duration, SystemTime, UNIX_EPOCH};
++
++fn denied(reason: &str) -> CodexErr {
++    CodexErr::Fatal(format!(
++        "Automatic work stopped ({reason}). Manual prompts remain available."
++    ))
++}
++
++fn windows(
++    short: Option<RateLimitWindow>,
++    week: Option<RateLimitWindow>,
++    now: i64,
++    limits: Limits,
++) -> bool {
++    let (Some(a), Some(b)) = (short, week) else {
++        return false;
++    };
++    matches!((a.window_minutes,b.window_minutes),(Some(x),Some(y)) if x > 0 && x < y)
++        && [a, b]
++            .iter()
++            .zip([limits.short_percent, limits.weekly_percent])
++            .all(|(w, threshold)| {
++                (0.0..threshold as f64).contains(&w.used_percent)
++                    && w.resets_at.is_some_and(|t| t > now)
++            })
++}
++
++async fn quota(sess: &Session, turn: &TurnContext, limits: Limits) -> Option<bool> {
++    let (auth, factory) = sess
++        .services
++        .auth_manager
++        .auth_with_http_client_factory()
++        .await?;
++    if !auth.uses_codex_backend() {
++        return None;
++    }
++    let client = codex_backend_client::Client::from_auth(
++        turn.config.chatgpt_base_url.clone(),
++        &auth,
++        factory,
++    );
++    let s = client
++        .get_rate_limits_many()
++        .await
++        .ok()?
++        .into_iter()
++        .find(|s| s.limit_id.as_deref() == Some("codex"))?;
++    let now = i64::try_from(SystemTime::now().duration_since(UNIX_EPOCH).ok()?.as_secs()).ok()?;
++    Some(
++        s.spend_control_reached != Some(true)
++            && s.rate_limit_reached_type.is_none()
++            && windows(s.primary, s.secondary, now, limits),
++    )
++}
++
++pub(super) struct Permit {
++    _slot: Option<File>,
++    goal_id: String,
++}
++
++impl Permit {
++    pub(super) async fn admit(sess: &Session, turn: &TurnContext) -> CodexResult<Option<Self>> {
++        let child = turn.session_source.parent_thread_id().is_some();
++        if !child && turn.turn_metadata_state.current_turn_trigger().as_deref() != Some("goal") {
++            return Ok(None);
++        }
++        let slot = if child {
++            let file = File::options()
++                .create(true)
++                .truncate(false)
++                .read(true)
++                .write(true)
++                .open(
++                    turn.config
++                        .codex_home
++                        .as_path()
++                        .join("automation-agent.lock"),
++                )
++                .map_err(|_| denied("profile lock unavailable"))?;
++            file.try_lock()
++                .map_err(|_| denied("another agent is active"))?;
++            Some(file)
++        } else {
++            None
++        };
++        let limits = Self::limits(turn)?;
++        let goal_id = Self::check_goal(sess, turn, limits).await?;
++        let permit = Self {
++            _slot: slot,
++            goal_id,
++        };
++
++        permit.check_quota(sess, turn, limits).await?;
++        Ok(Some(permit))
++    }
++
++    fn limits(turn: &TurnContext) -> CodexResult<Limits> {
++        Limits::load(turn.config.codex_home.as_path())
++            .ok_or_else(|| denied("invalid automation-budget.conf"))
++    }
++
++    async fn check_goal(sess: &Session, turn: &TurnContext, limits: Limits) -> CodexResult<String> {
++        let parent = turn.session_source.parent_thread_id();
++        if parent.is_some() {
++            let u = sess.total_token_usage().await.unwrap_or_default();
++            if !limits.permits_agent(u.input_tokens, u.cached_input_tokens, u.output_tokens) {
++                return Err(denied("agent token allowance exhausted or invalid"));
++            }
++        }
++        let goal = sess
++            .state_db()
++            .ok_or_else(|| denied("goal store unavailable"))?
++            .thread_goals()
++            .get_thread_goal(parent.unwrap_or_else(|| sess.thread_id()))
++            .await
++            .map_err(|_| denied("goal unavailable"))?
++            .ok_or_else(|| denied("an active goal is required"))?;
++        if goal.status != codex_state::ThreadGoalStatus::Active
++            || !limits.permits_goal(goal.tokens_used, goal.token_budget)
++        {
++            return Err(denied("goal inactive or token allowance exhausted"));
++        }
++        Ok(goal.goal_id)
++    }
++
++    async fn check_quota(
++        &self,
++        sess: &Session,
++        turn: &TurnContext,
++        limits: Limits,
++    ) -> CodexResult<()> {
++        match tokio::time::timeout(Duration::from_secs(8), quota(sess, turn, limits)).await {
++            Ok(Some(true)) => Ok(()),
++            _ => Err(denied("quota unavailable, expired or threshold reached")),
++        }
++    }
++
++    pub(super) async fn recheck(&self, sess: &Session, turn: &TurnContext) -> CodexResult<()> {
++        let limits = Self::limits(turn)?;
++        self.check_quota(sess, turn, limits).await?;
++        if Self::limits(turn)? != limits
++            || Self::check_goal(sess, turn, limits).await? != self.goal_id
++        {
++            return Err(denied("goal or settings changed"));
++        }
++        Ok(())
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    #[test]
++    fn both_live_windows_must_have_headroom() {
++        let a = RateLimitWindow {
++            used_percent: 89.9,
++            window_minutes: Some(300),
++            resets_at: Some(101),
++        };
++        let b = RateLimitWindow {
++            window_minutes: Some(10080),
++            ..a
++        };
++        assert!(windows(
++            Some(a.clone()),
++            Some(b.clone()),
++            100,
++            Limits::default()
++        ));
++        assert!(!windows(Some(a.clone()), None, 100, Limits::default()));
++        assert!(!windows(
++            Some(a.clone()),
++            Some(b.clone()),
++            101,
++            Limits::default()
++        ));
++        for used_percent in [90., 100., -1., f64::NAN] {
++            assert!(!windows(
++                Some(RateLimitWindow { used_percent, ..a }),
++                Some(b.clone()),
++                100,
++                Limits::default()
++            ));
++            assert!(!windows(
++                Some(a.clone()),
++                Some(RateLimitWindow { used_percent, ..b }),
++                100,
++                Limits::default()
++            ));
++        }
++    }
++}
+--- a/codex-rs/ext/goal/src/runtime.rs
++++ b/codex-rs/ext/goal/src/runtime.rs
+@@ -36,7 +36,7 @@
+     pub(crate) enabled: bool,
+     pub(crate) tools_available_for_thread: bool,
+     pub(crate) tools_visible_for_thread: bool,
+-    pub(crate) root_accounting_state: Option<Arc<GoalAccountingState>>,
++    pub(crate) root_runtime: Option<Arc<GoalRuntimeHandle>>,
+ }
+ 
+ pub(crate) enum ActiveGoalStopReason {
+@@ -55,7 +55,7 @@
+     metrics: GoalMetrics,
+     thread_manager: Weak<ThreadManager>,
+     accounting_state: Arc<GoalAccountingState>,
+-    root_accounting_state: Option<Arc<GoalAccountingState>>,
++    root_runtime: Option<Arc<GoalRuntimeHandle>>,
+     enabled: AtomicBool,
+     tools_available_for_thread: bool,
+     tools_visible_for_thread: bool,
+@@ -124,7 +124,7 @@
+                 metrics,
+                 thread_manager,
+                 accounting_state,
+-                root_accounting_state: config.root_accounting_state,
++                root_runtime: config.root_runtime,
+                 enabled: AtomicBool::new(config.enabled),
+                 tools_available_for_thread: config.tools_available_for_thread,
+                 tools_visible_for_thread: config.tools_visible_for_thread,
+@@ -160,8 +160,8 @@
+         Arc::clone(&self.inner.accounting_state)
+     }
+ 
+-    pub(crate) fn root_accounting_state(&self) -> Option<Arc<GoalAccountingState>> {
+-        self.inner.root_accounting_state.clone()
++    pub(crate) fn root_runtime(&self) -> Option<Arc<GoalRuntimeHandle>> {
++        self.inner.root_runtime.clone()
+     }
+ 
+     pub(crate) async fn live_thread(&self) -> Option<Arc<CodexThread>> {
+@@ -466,9 +466,9 @@
+         let home = self.inner.state_dbs.sqlite().home();
+         if transient
+             && accounting.untouched_automatic(turn_id)
+-            && active_goal
+-                .token_budget
+-                .is_none_or(|limit| active_goal.tokens_used < limit)
++            && codex_core::automation_budget::Limits::load(home).is_some_and(|limits| {
++                limits.permits_goal(active_goal.tokens_used, active_goal.token_budget)
++            })
+             && let Ok(Some(graph)) =
+                 crate::graph::load(home, &self.thread_id().to_string(), &active_goal)
+             && self.inner.admitted_graph.lock().is_ok_and(|entry| {
+@@ -597,7 +597,10 @@
+             self.inner.accounting_state.clear_active_goal();
+             return Ok(());
+         };
+-        if goal.status != codex_state::ThreadGoalStatus::Active {
++        if goal.status != codex_state::ThreadGoalStatus::Active
++            || !codex_core::automation_budget::Limits::load(self.inner.state_dbs.sqlite().home())
++                .is_some_and(|limits| limits.permits_goal(goal.tokens_used, goal.token_budget))
++        {
+             self.inner.accounting_state.clear_active_goal();
+             return Ok(());
+         }
+@@ -768,6 +771,28 @@
+         })
+     }
+ 
++    pub(crate) async fn account_descendant(
++        &self,
++        turn_id: &str,
++        usage: &codex_protocol::protocol::TokenUsage,
++    ) {
++        self.inner
++            .accounting_state
++            .record_descendant_token_usage(usage);
++        // Flush even when the parent has finished. The accounting permit and
++        // shared descendant baseline serialize this with parent turn updates.
++        if let Err(error) = self
++            .account_idle_goal_progress(
++                &format!("{turn_id}:child-usage"),
++                codex_state::GoalAccountingMode::ActiveOnly,
++                BudgetLimitedGoalDisposition::ClearActive,
++            )
++            .await
++        {
++            tracing::warn!(%turn_id, %error, "could not flush child usage");
++        }
++    }
++
+     async fn account_idle_goal_progress(
+         &self,
+         event_id: &str,
+--- a/codex-rs/ext/goal/src/extension.rs
++++ b/codex-rs/ext/goal/src/extension.rs
+@@ -122,7 +122,7 @@
+             let Ok(thread_id) = ThreadId::from_string(input.thread_store.level_id()) else {
+                 return;
+             };
+-            let root_accounting_state = input
++            let root_runtime = input
+                 .session_source
+                 .parent_thread_id()
+                 .or_else(|| {
+@@ -141,11 +141,7 @@
+                                 })
+                         })
+                 })
+-                .map(|parent| {
+-                    parent
+-                        .root_accounting_state()
+-                        .unwrap_or_else(|| parent.accounting_state())
+-                });
++                .map(|parent| parent.root_runtime().unwrap_or(parent));
+             let runtime = input.thread_store.get_or_init::<GoalRuntimeHandle>(|| {
+                 GoalRuntimeHandle::new(
+                     thread_id,
+@@ -159,7 +155,7 @@
+                         enabled,
+                         tools_available_for_thread,
+                         tools_visible_for_thread,
+-                        root_accounting_state,
++                        root_runtime,
+                     },
+                 )
+             });
+@@ -495,8 +491,10 @@
+                 return;
+             }
+ 
+-            if let Some(root_accounting_state) = runtime.root_accounting_state() {
+-                root_accounting_state.record_descendant_token_usage(&token_usage.last_token_usage);
++            if let Some(root_runtime) = runtime.root_runtime() {
++                root_runtime
++                    .account_descendant(turn_store.level_id(), &token_usage.last_token_usage)
++                    .await;
+             }
+             let _ = runtime
+                 .accounting_state()

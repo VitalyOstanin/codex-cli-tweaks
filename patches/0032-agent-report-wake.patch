@@ -1,0 +1,301 @@
+--- a/codex-rs/core/src/automation_budget.rs
++++ b/codex-rs/core/src/automation_budget.rs
+@@ -72,6 +72,76 @@
+     }
+ }
+ 
++// Live child attempts only. Missing ownership, including after process loss,
++// leaves mail available for manual review without authorizing another request.
++#[derive(Clone, Debug, PartialEq, Eq)]
++pub(crate) struct WakeOwner {
++    pub parent: String,
++    pub goal: String,
++    pub graph: Option<(String, u64)>,
++}
++
++use std::collections::BTreeMap;
++use std::sync::atomic::{AtomicBool, Ordering};
++use std::sync::{Arc, Mutex};
++
++static OWNERS: Mutex<BTreeMap<String, WakeTicket>> = Mutex::new(BTreeMap::new());
++
++pub(crate) fn bind_child(child: String, owner: Option<WakeOwner>) {
++    let Ok(mut owners) = OWNERS.lock() else {
++        return;
++    };
++    owners.remove(&child);
++    if let Some(owner) = owner {
++        if owners.len() >= 1024 {
++            owners.pop_first();
++        }
++        owners.insert(child, WakeTicket(owner, Arc::new(AtomicBool::new(false))));
++    }
++}
++
++#[derive(Clone)]
++pub(crate) struct WakeTicket(WakeOwner, Arc<AtomicBool>);
++
++impl WakeTicket {
++    pub(crate) fn issue(child: &str) -> Option<Self> {
++        OWNERS.lock().ok()?.get(child).cloned()
++    }
++
++    pub(crate) fn claim(&self, owner: &WakeOwner) -> bool {
++        &self.0 == owner && !self.1.swap(true, Ordering::AcqRel)
++    }
++}
++
++#[cfg(test)]
++mod wake_tests {
++    use super::*;
++    #[test]
++    fn only_bound_owner_can_claim_once() {
++        let mut owner = WakeOwner {
++            parent: "p".into(),
++            goal: "a".into(),
++            graph: Some(("g".into(), 1)),
++        };
++        bind_child("child".into(), Some(owner.clone()));
++        let ticket = WakeTicket::issue("child").unwrap();
++        let duplicate = WakeTicket::issue("child").unwrap();
++        bind_child("child".into(), None);
++        assert!(WakeTicket::issue("child").is_none());
++        let original = owner.clone();
++        owner.graph = Some(("g".into(), 2));
++        assert!(!ticket.claim(&owner));
++        owner.graph = original.graph.clone();
++        owner.goal = "b".into();
++        assert!(!ticket.claim(&owner));
++        owner.goal = "a".into();
++        owner.parent = "other".into();
++        assert!(!ticket.claim(&owner));
++        assert!(ticket.clone().claim(&original));
++        assert!(!duplicate.claim(&original));
++    }
++}
++
+ #[cfg(test)]
+ mod tests {
+     use super::*;
+--- a/codex-rs/core/src/agent_communication.rs
++++ b/codex-rs/core/src/agent_communication.rs
+@@ -228,6 +228,7 @@
+ /// Clones follow one logical delivery through queues and share its consumption state.
+ #[derive(Clone)]
+ pub(crate) struct MessageDelivery {
++    pub(crate) wake: Option<crate::automation_budget::WakeTicket>,
+     kind: AgentCommunicationKind,
+     pub(crate) source_tool_call_id: Option<ToolCallId>,
+     publication: Option<Arc<Mutex<Option<MessagePublication>>>>,
+@@ -240,6 +241,14 @@
+         unconfirmed_results: Option<&Arc<AtomicUsize>>,
+     ) -> Self {
+         let mut delivery = Self {
++            wake: match context.kind {
++                AgentCommunicationKind::ParentMessage | AgentCommunicationKind::Result => {
++                    crate::automation_budget::WakeTicket::issue(
++                        &context.sender_thread_id.to_string(),
++                    )
++                }
++                _ => None,
++            },
+             kind: context.kind,
+             source_tool_call_id: context.source_tool_call_id.clone(),
+             publication: None,
+--- a/codex-rs/core/src/session/turn.rs
++++ b/codex-rs/core/src/session/turn.rs
+@@ -1,4 +1,4 @@
+-mod budget;
++pub(crate) mod budget;
+ 
+ use std::borrow::Cow;
+ use std::collections::HashMap;
+@@ -241,7 +241,12 @@
+     cancellation_token: CancellationToken,
+     compact_and_continue: Arc<std::sync::Mutex<Option<CompactAndContinuePhase>>>,
+ ) -> CodexResult<Option<String>> {
+-    let permit = budget::Permit::admit(&sess, &turn_context).await?;
++    let permit = match turn_context.extension_data.remove::<budget::Permit>() {
++        Some(permit) => Some(permit),
++        None => budget::Permit::admit(&sess, &turn_context)
++            .await?
++            .map(Arc::new),
++    };
+     let model_info = turn_context.capture_current_model_info();
+     if !model_info.input_modalities.contains(&InputModality::Audio)
+         && input.iter().any(turn_input_has_uploaded_audio_file)
+@@ -686,7 +691,7 @@
+                 .await;
+ 
+             let Some((output, notifications)) = run_sampling_request(
+-                permit.as_ref(),
++                permit.as_deref(),
+                 Arc::clone(&sess),
+                 Arc::clone(&step_context),
+                 Arc::clone(&turn_context.extension_data),
+--- a/codex-rs/core/src/session/turn/budget.rs
++++ b/codex-rs/core/src/session/turn/budget.rs
+@@ -57,7 +57,52 @@
+     )
+ }
+ 
+-pub(super) struct Permit {
++use crate::automation_budget::{WakeOwner, bind_child};
++
++fn owner(sess: &Session, turn: &TurnContext, goal: &codex_state::ThreadGoal) -> Option<WakeOwner> {
++    let parent = turn
++        .session_source
++        .parent_thread_id()
++        .unwrap_or_else(|| sess.thread_id())
++        .to_string();
++    let path = turn
++        .config
++        .codex_home
++        .as_path()
++        .join("goal-graph")
++        .join(format!("{parent}.json"));
++    let graph = match std::fs::read(path) {
++        Err(err) if err.kind() == std::io::ErrorKind::NotFound => None,
++        Err(_) => return None,
++        Ok(bytes) => {
++            let item: serde_json::Value = serde_json::from_slice(&bytes).ok()?;
++            let now = SystemTime::now().duration_since(UNIX_EPOCH).ok()?.as_secs();
++            if item["thread"].as_str()? != parent
++                || item["native"].as_str()? != goal.goal_id
++                || item["objective"].as_str()? != goal.objective
++                || item["expires"].as_u64()? <= now
++                || !matches!(item["state"].as_str()?, "waiting" | "ready" | "verify")
++                || item["revision"].as_u64()? == 0
++                || item["group"].as_str()?.is_empty()
++                || item["members"].as_array()?.is_empty()
++            {
++                return None;
++            }
++            Some((
++                item["group"].as_str()?.to_owned(),
++                item["revision"].as_u64()?,
++            ))
++        }
++    };
++    Some(WakeOwner {
++        parent,
++        goal: goal.goal_id.clone(),
++        graph,
++    })
++}
++
++pub(crate) struct Permit {
++    wake_owner: Option<WakeOwner>,
+     _slot: Option<File>,
+     goal_id: String,
+ }
+@@ -65,6 +110,9 @@
+ impl Permit {
+     pub(super) async fn admit(sess: &Session, turn: &TurnContext) -> CodexResult<Option<Self>> {
+         let child = turn.session_source.parent_thread_id().is_some();
++        if child {
++            bind_child(sess.thread_id().to_string(), None);
++        }
+         if !child && turn.turn_metadata_state.current_turn_trigger().as_deref() != Some("goal") {
+             return Ok(None);
+         }
+@@ -88,8 +136,14 @@
+             None
+         };
+         let limits = Self::limits(turn)?;
+-        let goal_id = Self::check_goal(sess, turn, limits).await?;
++        let goal = Self::check_goal(sess, turn, limits).await?;
++        let binding = owner(sess, turn, &goal);
++        if child {
++            bind_child(sess.thread_id().to_string(), binding);
++        }
++        let goal_id = goal.goal_id;
+         let permit = Self {
++            wake_owner: None,
+             _slot: slot,
+             goal_id,
+         };
+@@ -98,12 +152,41 @@
+         Ok(Some(permit))
+     }
+ 
++    pub(crate) async fn admit_report(sess: &Session, turn: &TurnContext) -> Option<Self> {
++        let limits = Self::limits(turn).ok()?;
++        let goal = Self::check_goal(sess, turn, limits).await.ok()?;
++        let expected = owner(sess, turn, &goal)?;
++        let permit = Self {
++            _slot: None,
++            goal_id: goal.goal_id,
++            wake_owner: Some(expected.clone()),
++        };
++        if !sess
++            .input_queue
++            .has_mailbox_items_matching(|mail| {
++                mail.delivery
++                    .as_ref()
++                    .and_then(|d| d.wake.as_ref())
++                    .is_some_and(|ticket| ticket.claim(&expected))
++            })
++            .await
++        {
++            return None;
++        }
++        permit.recheck(sess, turn).await.ok()?;
++        Some(permit)
++    }
++
+     fn limits(turn: &TurnContext) -> CodexResult<Limits> {
+         Limits::load(turn.config.codex_home.as_path())
+             .ok_or_else(|| denied("invalid automation-budget.conf"))
+     }
+ 
+-    async fn check_goal(sess: &Session, turn: &TurnContext, limits: Limits) -> CodexResult<String> {
++    async fn check_goal(
++        sess: &Session,
++        turn: &TurnContext,
++        limits: Limits,
++    ) -> CodexResult<codex_state::ThreadGoal> {
+         let parent = turn.session_source.parent_thread_id();
+         if parent.is_some() {
+             let u = sess.total_token_usage().await.unwrap_or_default();
+@@ -124,7 +207,7 @@
+         {
+             return Err(denied("goal inactive or token allowance exhausted"));
+         }
+-        Ok(goal.goal_id)
++        Ok(goal)
+     }
+ 
+     async fn check_quota(
+@@ -142,8 +225,12 @@
+     pub(super) async fn recheck(&self, sess: &Session, turn: &TurnContext) -> CodexResult<()> {
+         let limits = Self::limits(turn)?;
+         self.check_quota(sess, turn, limits).await?;
++        let goal = Self::check_goal(sess, turn, limits).await?;
+         if Self::limits(turn)? != limits
+-            || Self::check_goal(sess, turn, limits).await? != self.goal_id
++            || goal.goal_id != self.goal_id
++            || self.wake_owner.as_ref().is_some_and(|expected| {
++                owner(sess, turn, &goal).as_ref() != Some(expected) || sess.is_interrupted()
++            })
+         {
+             return Err(denied("goal or settings changed"));
+         }
+--- a/codex-rs/core/src/tasks/mod.rs
++++ b/codex-rs/core/src/tasks/mod.rs
+@@ -668,6 +668,15 @@
+         let turn_context = self
+             .new_turn_with_configuration(sub_id, configuration, options)
+             .await;
++        if !triggered && !self.has_outstanding_durable_sleep() {
++            let Some(permit) =
++                crate::session::turn::budget::Permit::admit_report(self, &turn_context).await
++            else {
++                self.clear_taskless_turn(&turn_state).await;
++                return;
++            };
++            turn_context.extension_data.insert(permit);
++        }
+         if let Some(trigger) = start_options.turn_trigger {
+             turn_context.turn_metadata_state.set_turn_trigger(trigger);
+         }
