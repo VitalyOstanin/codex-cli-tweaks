@@ -25,3 +25,5 @@
 0025-manage-background-commands.patch
 0026-background-commands-panel.patch
 0027-external-link-handler.patch
+0030-cat-task-panel.patch
+0031-auto-cat-journal.patch

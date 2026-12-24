@@ -1,6 +1,6 @@
 # Screenshot gallery
 
-The screenshots show all 27 patches in the combined Codex build. The sessions, paths, plan data, and status-line values are synthetic. The spotlight keeps the relevant regions at their original brightness and dims the surrounding terminal. Each caption describes what to look for. The [patch guide](patches.md) gives the steps to verify each feature.
+The screenshots show the visible changes in the combined Codex build. The sessions, paths, plan data, and status-line values are synthetic. The spotlight keeps the relevant regions at their original brightness and dims the surrounding terminal. Each caption describes what to look for. The [patch guide](patches.md) gives the steps to verify each feature.
 
 ## Contents
 
@@ -31,6 +31,8 @@ The screenshots show all 27 patches in the combined Codex build. The sessions, p
 25. [Manage background commands](#25-manage-background-commands)
 26. [Open the background command panel](#26-open-the-background-command-panel)
 27. [External link handler](#27-external-link-handler)
+- [30 Live CAT task panel](#30-live-cat-task-panel)
+- [31 Resume an existing plan](#31-resume-an-existing-plan)
 - [Active Git project](#active-git-project)
 
 ## 01 Wrapped local links
@@ -271,6 +273,18 @@ check will start another turn when it exits.
 The highlighted meeting link and custom URI both go to the configured opener on Ctrl-click. Clicking the highlighted `sample.rs:12:3` link opens the editor at line 12, column 3.
 
 ![Sample links in the fullscreen transcript, with application and editor destinations](screenshots/27-external-link-handler.png)
+
+## 30 Live CAT task panel
+
+The session stayed paused while two nested checks arrived from the journal. This terminal capture shows all four rows after reopening the session. Press Alt+T to inspect the plan. [Set up the journal reader](patches.md#30-live-cat-task-panel).
+
+![A paused release plan with a package check, an archive check and a nested checksum check](screenshots/30-cat-task-panel.png)
+
+## 31 Resume an existing plan
+
+Open an older conversation with `/resume` and press Alt+T. The first visit imports the saved plan. Here the agent changed task 7.20 from reviewing packaging notes to publishing release notes. The second visit shows that change and the completed archive check exactly once. [Configure automatic journals](patches.md#31-automatic-cat-journals-for-new-and-existing-sessions).
+
+![The reopened session shows one completed archive check and one active publishing step](screenshots/31-auto-cat-journal.png)
 
 ## Active Git project
 

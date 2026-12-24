@@ -1,0 +1,332 @@
+--- a/codex-rs/tui/src/chatwidget/cat_panel.rs
++++ b/codex-rs/tui/src/chatwidget/cat_panel.rs
+@@ -1,4 +1,4 @@
+-//! Optional local display channel. It has no access to the turn sender.
++//! Optional local plan journal. It has no access to the turn sender.
+ use super::ChatWidget;
+ use super::FrameRequester;
+ use super::UpdatePlanArgs;
+@@ -6,13 +6,16 @@
+ use std::process::Stdio;
+ use std::time::Duration;
+ use tokio::io::AsyncBufReadExt;
++use tokio::io::AsyncWriteExt;
+ use tokio::io::BufReader;
+ use tokio::process::Command;
++use tokio::sync::mpsc;
+ use tokio::sync::watch;
+ 
+ #[derive(Default)]
+ pub(super) struct Panel {
+     attempted: bool,
++    input: Option<mpsc::Sender<Vec<u8>>>,
+     worker: Option<tokio::task::JoinHandle<()>>,
+     updates: Option<watch::Receiver<Option<UpdatePlanArgs>>>,
+     pub(super) overlay: Option<UpdatePlanArgs>,
+@@ -35,8 +38,32 @@
+     update: UpdatePlanArgs,
+ }
+ 
+-fn command(thread: &str, home: &std::path::Path) -> Option<Command> {
+-    if std::env::var("CAT_PANEL_THREAD").ok()?.as_str() != thread {
++impl Panel {
++    pub(super) fn disabled() -> Self {
++        let mut panel = Self::default();
++        panel.attempted = true;
++        panel
++    }
++
++    fn send(&mut self, thread: &str, turn: Option<&str>, update: Option<&UpdatePlanArgs>) {
++        let Some(input) = &self.input else { return };
++        let Ok(mut line) = serde_json::to_vec(&(thread, turn, update)) else {
++            return;
++        };
++        line.push(b'\n');
++        if line.len() > 262144 || input.try_send(line).is_err() {
++            self.input = None;
++            if let Some(worker) = self.worker.take() {
++                worker.abort();
++            }
++            self.updates = None;
++            self.overlay = None;
++        }
++    }
++}
++
++fn command(thread: &str, home: &std::path::Path, auto: bool) -> Option<Command> {
++    if !auto && std::env::var("CAT_PANEL_THREAD").ok()?.as_str() != thread {
+         return None;
+     }
+     let path = |name| {
+@@ -53,28 +80,44 @@
+         .arg(path("CAT_PANEL_RUNTIME")?)
+         .env_clear()
+         .current_dir(home)
+-        .stdin(Stdio::null())
++        .stdin(if auto { Stdio::piped() } else { Stdio::null() })
+         .stdout(Stdio::piped())
+         .stderr(Stdio::null())
+         .kill_on_drop(true);
+     Some(cmd)
+ }
+ 
++#[cfg(test)]
+ async fn read_frames(
++    cmd: Command,
++    thread: String,
++    tx: &watch::Sender<Option<UpdatePlanArgs>>,
++    draw: &FrameRequester,
++) -> Option<()> {
++    read_channel(cmd, thread, tx, draw, None).await
++}
++
++async fn read_channel(
+     mut cmd: Command,
+     thread: String,
+     tx: &watch::Sender<Option<UpdatePlanArgs>>,
+     draw: &FrameRequester,
++    mut input: Option<mpsc::Receiver<Vec<u8>>>,
+ ) -> Option<()> {
+     let mut child = cmd.spawn().ok()?;
++    let mut stdin = child.stdin.take();
+     let mut lines = BufReader::new(child.stdout.take()?).lines();
+     let mut previous: Option<(String, u64)> = None;
+     loop {
+-        let line = tokio::time::timeout(Duration::from_secs(5), lines.next_line())
+-            .await
+-            .ok()?
+-            .ok()??;
+-        if line.is_empty() && previous.is_some() {
++        let line = tokio::select! {
++            data = async { input.as_mut()?.recv().await }, if input.is_some() => {
++                let bytes = data?;
++                tokio::time::timeout(Duration::from_secs(2), stdin.as_mut()?.write_all(&bytes)).await.ok()?.ok()?;
++                continue;
++            }
++            result = tokio::time::timeout(Duration::from_secs(5), lines.next_line()) => result.ok()?.ok()??,
++        };
++        if line.is_empty() && (previous.is_some() || input.is_some()) {
+             continue;
+         }
+         let frame: Frame = serde_json::from_str(&line).ok()?;
+@@ -93,7 +136,31 @@
+     }
+ }
+ 
++// Embedded sessions have no connection metadata. The local daemon does.
++fn allows_local_journal(is_local_daemon: Option<bool>) -> bool {
++    is_local_daemon.unwrap_or(true)
++}
++
+ impl ChatWidget {
++    pub(crate) fn restore_thread_plan(&mut self, thread: String, update: Option<UpdatePlanArgs>) {
++        if std::env::var("CAT_PANEL_AUTO").as_deref() == Ok("1") {
++            self.transcript.cat_seed = Some((thread.clone(), update.clone()));
++            if self.thread_id.is_some_and(|id| id.to_string() != thread) {
++                return;
++            }
++        }
++        self.restore_plan_update(update);
++    }
++
++    pub(super) fn publish_cat_plan(&mut self, thread: &str, turn: &str, update: &UpdatePlanArgs) {
++        if self.thread_id.is_some_and(|id| id.to_string() == thread) {
++            self.tick_cat_panel();
++            self.transcript
++                .cat_panel
++                .send(thread, Some(turn), Some(update));
++        }
++    }
++
+     pub(super) fn tick_cat_panel(&mut self) {
+         let panel = &mut self.transcript.cat_panel;
+         if !panel.attempted
+@@ -101,15 +168,42 @@
+         {
+             panel.attempted = true;
+             let thread = id.to_string();
+-            if let Some(cmd) = command(&thread, self.local_settings.codex_home.as_path()) {
++            let auto = std::env::var("CAT_PANEL_AUTO").as_deref() == Ok("1")
++                && std::env::var_os("CAT_PANEL_THREAD").is_none();
++            if allows_local_journal(self.remote_connection.as_ref().map(|c| c.is_local_daemon))
++                && let Some(cmd) = command(&thread, self.local_settings.codex_home.as_path(), auto)
++            {
++                let input = auto.then(|| {
++                    let (sender, receiver) = mpsc::channel(16);
++                    panel.input = Some(sender);
++                    receiver
++                });
+                 let (tx, rx) = watch::channel(None);
+                 panel.updates = Some(rx);
+                 let draw = self.frame_requester.clone();
+                 panel.worker = Some(tokio::spawn(async move {
+-                    let _ = read_frames(cmd, thread, &tx, &draw).await;
++                    let _ = read_channel(cmd, thread, &tx, &draw, input).await;
+                     let _ = tx.send(None);
+                     draw.schedule_frame();
+                 }));
++            }
++        }
++        if let Some(id) = self.thread_id
++            && panel.input.is_some()
++        {
++            let thread = id.to_string();
++            if self
++                .transcript
++                .cat_seed
++                .as_ref()
++                .is_some_and(|(key, _)| key == &thread)
++                && let Some((_, seed)) = self.transcript.cat_seed.take()
++            {
++                panel.send(&thread, None, seed.as_ref());
++                if panel.updates.is_none() {
++                    self.display_tasks_plan(seed);
++                    return;
++                }
+             }
+         }
+         let Some(rx) = &mut panel.updates else { return };
+@@ -120,6 +214,7 @@
+         if rx.has_changed().is_err() {
+             update = None;
+             panel.updates = None;
++            panel.input = None;
+             tracing::warn!("CAT panel disconnected, restoring native plan");
+         }
+         if panel.overlay == update {
+@@ -137,6 +232,35 @@
+ #[cfg(all(test, unix))]
+ mod tests {
+     use super::*;
++
++    #[test]
++    fn only_embedded_and_local_daemon_sessions_use_local_journals() {
++        assert!(allows_local_journal(None));
++        assert!(allows_local_journal(Some(true)));
++        assert!(!allows_local_journal(Some(false)));
++    }
++
++    #[tokio::test]
++    async fn snapshots_keep_thread_and_turn_separate() {
++        let (tx, mut rx) = mpsc::channel(2);
++        let mut panel = Panel::default();
++        panel.input = Some(tx);
++        let update: UpdatePlanArgs = serde_json::from_str(r#"{"plan":[]}"#).unwrap();
++        panel.send("one", None, Some(&update));
++        panel.send("one", Some("new"), Some(&update));
++        for turn in [None, Some("new")] {
++            let line = rx.recv().await.unwrap();
++            let (id, received, plan): (String, Option<String>, UpdatePlanArgs) =
++                serde_json::from_slice(&line).unwrap();
++            assert_eq!(id, "one");
++            assert_eq!(received.as_deref(), turn);
++            assert_eq!(plan, update);
++        }
++        drop(rx);
++        panel.overlay = Some(update.clone());
++        panel.send("one", Some("closed"), Some(&update));
++        assert!(panel.overlay.is_none());
++    }
+ 
+     #[tokio::test]
+     async fn stale_or_foreign_frames_cannot_replace_the_display() {
+--- a/codex-rs/tui/src/chatwidget/transcript.rs
++++ b/codex-rs/tui/src/chatwidget/transcript.rs
+@@ -31,6 +31,7 @@
+ 
+ #[derive(Default)]
+ pub(super) struct TranscriptState {
++    pub(super) cat_seed: Option<(String, Option<UpdatePlanArgs>)>,
+     pub(super) cat_panel: super::cat_panel::Panel,
+     pub(super) active_cell: Option<Box<dyn HistoryCell>>,
+     /// Background command rows awaiting an exit, even after turn cleanup or /stop.
+--- a/codex-rs/tui/src/chatwidget/session_flow.rs
++++ b/codex-rs/tui/src/chatwidget/session_flow.rs
+@@ -187,6 +187,13 @@
+             });
+         }
+         self.transcript.cat_panel = Default::default();
++        if let Some((key, seed)) = &self.transcript.cat_seed {
++            if key == &session.thread_id.to_string() {
++                self.display_tasks_plan(seed.clone());
++            } else {
++                self.transcript.cat_seed = None;
++            }
++        }
+         self.turn_lifecycle.has_turn_history = has_turn_history;
+         self.safety_recourse = None;
+         self.clear_safety_buffering();
+@@ -419,7 +426,8 @@
+             /*last_agent_message*/ None, /*completion*/ None, /*from_replay*/ true,
+         );
+         self.turn_lifecycle.reset_thread();
+-        self.transcript.cat_panel = Default::default();
++        self.transcript.cat_panel = super::cat_panel::Panel::disabled();
++        self.transcript.cat_seed = None;
+         self.review = Default::default();
+         self.transcript.take_active_cell();
+         self.transcript.pending_command_rows.clear();
+--- a/codex-rs/tui/src/app/startup.rs
++++ b/codex-rs/tui/src/app/startup.rs
+@@ -1305,8 +1305,10 @@
+             let thread_id = started.session.thread_id;
+             app.chat_widget
+                 .set_task_mentions_enabled(started.task_tools_available);
+-            app.chat_widget
+-                .restore_plan_update(started.last_update_plan.clone());
++            app.chat_widget.restore_thread_plan(
++                started.session.thread_id.to_string(),
++                started.last_update_plan.clone(),
++            );
+             if started.blocks_direct_input {
+                 app.mark_primary_thread_parent_owned(thread_id);
+             }
+--- a/codex-rs/tui/src/app/session_lifecycle.rs
++++ b/codex-rs/tui/src/app/session_lifecycle.rs
+@@ -553,7 +553,8 @@
+             }
+         };
+         if self.primary_thread_id == Some(thread_id) {
+-            self.chat_widget.restore_plan_update(last_update_plan);
++            self.chat_widget
++                .restore_thread_plan(thread_id.to_string(), last_update_plan);
+         }
+         let live_attached = live_attached
+             && !closed
+@@ -1924,8 +1925,10 @@
+         }
+         self.chat_widget
+             .set_task_mentions_enabled(started.task_tools_available);
+-        self.chat_widget
+-            .restore_plan_update(started.last_update_plan.clone());
++        self.chat_widget.restore_thread_plan(
++            started.session.thread_id.to_string(),
++            started.last_update_plan.clone(),
++        );
+         self.chat_widget
+             .note_rendered_width(tui.terminal.last_known_screen_size.width);
+         if started.blocks_direct_input {
+--- a/codex-rs/tui/src/chatwidget/protocol.rs
++++ b/codex-rs/tui/src/chatwidget/protocol.rs
+@@ -278,7 +278,7 @@
+                 self.on_turn_diff(notification.diff)
+             }
+             ServerNotification::TurnPlanUpdated(notification) => {
+-                self.on_plan_update(UpdatePlanArgs {
++                let update = UpdatePlanArgs {
+                     explanation: notification.explanation,
+                     plan: notification
+                         .plan
+@@ -293,7 +293,11 @@
+                             progress: step.progress.map(Into::into),
+                         })
+                         .collect(),
+-                })
++                };
++                if !from_replay {
++                    self.publish_cat_plan(&notification.thread_id, &notification.turn_id, &update);
++                }
++                self.on_plan_update(update);
+             }
+             ServerNotification::HookStarted(notification) => {
+                 self.on_hook_started(notification.run);

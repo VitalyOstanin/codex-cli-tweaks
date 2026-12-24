@@ -29,6 +29,8 @@
 - [25 Manage background commands](#25-manage-background-commands)
 - [26 Open the background command panel](#26-open-the-background-command-panel)
 - [27 External link handler](#27-external-link-handler)
+- [30 Live CAT task panel](#30-live-cat-task-panel)
+- [31 Automatic CAT journals for new and existing sessions](#31-automatic-cat-journals-for-new-and-existing-sessions)
 - [Translating task progress labels](#translating-task-progress-labels)
 
 Apply the patches in the order listed in [the patch series](../patches/series). Screenshots show the combined build. Each acceptance check explains how to exercise the corresponding behavior.
@@ -460,3 +462,81 @@ nonzero exit status, an internal session link, and a local file and
 editor position.
 
 [Screenshot](screenshots.md#27-external-link-handler)
+
+## 30 Live CAT task panel
+
+[Patch 30](../patches/0030-cat-task-panel.patch) lets one local conversation
+display its unified task tree in the existing Tasks panel. Use Alt+T or click
+the task count. The root uses its journal label and child rows keep their IDs.
+A paused session can display completed and pending tasks without starting a turn.
+
+Use a private Node.js 26 runtime and an existing [CAT](https://github.com/VitalyOstanin/coding-agent-tweaks) journal bound to the same conversation and native goal.
+The local goal checkpoint must match the thread, goal ID, objective and revision. Set the following variables for the
+local TUI only. Use trusted absolute paths outside writable project directories.
+The runtime directory contains the staged opencode and codex directories.
+
+```sh
+export CAT_NODE CAT_HISTORY_DIR CAT_WORKSPACE
+export CAT_PANEL_RUNTIME="$RUNTIME"
+export CAT_PANEL_HELPER="$EXAMPLES/goal-graph/cat_panel.mjs"
+export CAT_PANEL_THREAD="$THREAD"
+codex resume "$THREAD"
+```
+
+The [reader](../examples/goal-graph/cat_panel.mjs) opens both databases
+read-only and checks the session, native goal, objective and revision once
+per second. An expired checkpoint can identify the branch for display.
+Reading it never extends the execution lease. The journal owns the displayed
+plan while connected. Native updates are retained for fallback. On a changed
+binding, a revision below the checkpoint or the last observed revision,
+or five seconds without a response, the TUI returns to its native plan.
+Reopen the session to reconnect. Unset CAT_PANEL_THREAD to disable the reader.
+No server restart is required. This channel does not import native plan edits
+into the journal or schedule work.
+
+Run the [isolated check](../examples/goal-graph/test_panel.py) with
+`python3 examples/goal-graph/test_panel.py "$CAT_NODE" "$CAT_PANEL_RUNTIME"`.
+It appends nested tasks in a temporary journal, reopens it and checks that
+a changed goal or stale revision stops the reader.
+
+## 31 Automatic CAT journals for new and existing sessions
+
+[Patch 31](../patches/0031-auto-cat-journal.patch) selects a local journal
+after the TUI learns the conversation ID. Starting Codex still opens the
+normal interface. Creating a conversation opens a new journal. Selecting
+an older conversation with `/resume` imports the latest available native
+plan on first use. Reopening it keeps the journal's newer snapshot, including
+an explicitly cleared plan. The helper does not scan other conversations.
+
+Use the staged runtime from [patch 30](#30-live-cat-task-panel) with the
+[automatic reader and writer](../examples/goal-graph/cat_auto.mjs).
+Choose a separate private history directory for each local profile.
+Use trusted absolute paths for the runtime, helper and Node.js 26 executable.
+
+```sh
+unset CAT_PANEL_THREAD
+export CAT_PANEL_AUTO=1 CAT_NODE CAT_WORKSPACE CAT_PANEL_RUNTIME
+export CAT_PANEL_HELPER="$EXAMPLES/goal-graph/cat_auto.mjs"
+export CAT_HISTORY_DIR="${CODEX_HOME:-$HOME/.codex}/cat-history"
+mkdir -m 700 -p "$CAT_HISTORY_DIR"
+codex
+```
+
+The optional file `$CAT_HISTORY_DIR/<thread>.source` associates one existing
+task list with one conversation. Only the owner may read or write this file
+(mode 0600). Its JSON fields are `thread`, `workspace`, `home` (the canonical
+Codex home) and `path` (an absolute path to the owner's task list). Each
+entry needs a unique string ID in `id`, a `subject` and a `status`.
+Dependencies in `blockedBy` must resolve within that list. With no native
+plan, the first import uses the unfinished entries. With no mapping, only
+fields supplied by the native plan are available.
+
+Live `update_plan` notifications append CAT `planSnapshot` events. Each
+snapshot retains the visible plan and available ledger metadata, including
+priorities and dependencies. Displaying completion never grants approval,
+changes scheduler bindings or starts a turn. The original task list stays
+untouched. If the helper fails, the TUI uses the native plan. Reopen the
+session to retry. Unset `CAT_PANEL_AUTO` to disable automatic journals.
+
+Run [the isolated tests](../examples/goal-graph/test_auto.mjs) with
+`"$CAT_NODE" examples/goal-graph/test_auto.mjs "$CAT_PANEL_RUNTIME"`.
